@@ -1,8 +1,9 @@
 import Foundation
 
 enum M3UParser {
-    /// The app's single audio extension set. AIFF and M4A were added after the L1 playback gate passed.
-    static let supportedExtensions: Set<String> = ["mp3", "flac", "wav", "aif", "aiff", "m4a"]
+    /// The app's single audio extension set. AIFF and M4A were added after the L1 playback gate passed;
+    /// Opus and Ogg Vorbis decode natively (CoreAudio's Ogg reader).
+    static let supportedExtensions: Set<String> = ["mp3", "flac", "wav", "aif", "aiff", "m4a", "opus", "ogg"]
 
     static func isSupportedAudioExtension(_ ext: String) -> Bool {
         self.supportedExtensions.contains(ext.lowercased())
