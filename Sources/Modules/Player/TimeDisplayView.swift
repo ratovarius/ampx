@@ -45,8 +45,6 @@ final class TimeDisplayView: AmpXContinuousView {
     private let segmentDigits: AmpXSegmentDigits
     private let presentationState: AmpXPlayerPresentationState
     private var modeSubscription: AnyCancellable?
-    private var blinkOff = false
-    private var lastBlinkToggle: TimeInterval = 0
     private var decodedDurationTrackID: UUID?
     private var durationSubscriptions = Set<AnyCancellable>()
 
@@ -88,8 +86,7 @@ final class TimeDisplayView: AmpXContinuousView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func tick(at time: TimeInterval) {
-        if self.style == .compact { self.updateBlinkState(at: time) }
+    override func tick(at _: TimeInterval) {
         setNeedsDisplay(bounds)
     }
 
@@ -113,10 +110,8 @@ final class TimeDisplayView: AmpXContinuousView {
             // Malformed/extreme reference strings cannot escape the timer's reserved cell.
             context.saveGState()
             context.clip(to: self.bounds)
-            if self.referenceText != nil || !self.blinkOff {
-                AmpXSegmentDigits(skin: self.skin, metrics: AmpXCompactTimeLayout.metrics(for: text, in: self.bounds))
-                    .draw(text, in: self.bounds, context: context)
-            }
+            AmpXSegmentDigits(skin: self.skin, metrics: AmpXCompactTimeLayout.metrics(for: text, in: self.bounds))
+                .draw(text, in: self.bounds, context: context)
             context.restoreGState()
             self.drawCompactFocusRing(in: context)
             return
@@ -137,21 +132,5 @@ final class TimeDisplayView: AmpXContinuousView {
 
         let text = AmpXTimeFormatting.format(displayTime, showNegative: self.showRemainingTime)
         self.segmentDigits.draw(text, in: bounds, context: context)
-    }
-
-    private func updateBlinkState(at time: TimeInterval) {
-        guard let audioPlayer else {
-            self.blinkOff = false
-            return
-        }
-        let paused = !audioPlayer.isPlaying && audioPlayer.duration > 0
-        guard paused else {
-            self.blinkOff = false
-            return
-        }
-        if time - self.lastBlinkToggle >= 0.5 {
-            self.blinkOff.toggle()
-            self.lastBlinkToggle = time
-        }
     }
 }

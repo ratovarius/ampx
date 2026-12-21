@@ -5,7 +5,7 @@ enum AmpXFaceStyle {
     /// Midnight Hardware key face shared by every button and handle; glyphs use `faceInk`.
     case normal
     case hovered
-    /// Transient mechanical press; the bevel stays raised and the ink sinks 0.5 pt.
+    /// Transient mechanical press; the bevel reverses and the ink sinks 1 pt.
     case pressed
     /// Orange menu button; glyphs stay light (`text`).
     case menu

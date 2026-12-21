@@ -85,6 +85,17 @@ final class AmpXLayoutStore {
             guard let id = AmpXModuleID(rawValue: rawID), let frame = frameDTO.cgRect, self.isValidFrame(frame) else { continue }
             saved[id] = frame
         }
+        // Older expanded stacks can retain the former 226 pt EQ spacing after a resize.
+        if dto.stackGeometryVersion == nil, state.collapsed.isDisjoint(with: [.player, .equalizer, .playlist]),
+           !state.closed.contains(.equalizer), !state.closed.contains(.playlist),
+           let player = saved[.player], let eq = saved[.equalizer], let playlist = saved[.playlist],
+           player.minX == eq.minX, eq.minX == playlist.minX, player.minY == eq.maxY,
+           eq.maxY - playlist.maxY == 226, eq.height == 226 || eq.height == AmpXMetrics.equalizerHeight.rounded()
+        {
+            let height = AmpXMetrics.equalizerHeight.rounded()
+            saved[.equalizer] = CGRect(x: eq.minX, y: eq.maxY - height, width: eq.width, height: height)
+            saved[.playlist] = playlist.offsetBy(dx: 0, dy: eq.maxY - height - playlist.maxY)
+        }
         // Modules without a saved frame fall back to the default arrangement around the Player.
         let anchor = saved[.player].map { CGPoint(x: $0.minX, y: $0.maxY) }
             ?? AmpXLayout.defaultAnchor(visibleFrame: screen.visibleFrame)
@@ -258,6 +269,7 @@ final class AmpXLayoutStore {
 
 private struct AmpXLayoutV2DTO: Codable {
     let version: Int
+    let stackGeometryVersion: Int?
     let collapsed: [String]
     let closed: [String]
     let frames: [String: AmpXFrameDTO]?
@@ -270,6 +282,7 @@ private struct AmpXLayoutV2DTO: Codable {
 
     init(layout: AmpXSavedLayout) {
         self.version = 2
+        self.stackGeometryVersion = 1
         self.collapsed = layout.state.collapsed.map(\.rawValue).sorted()
         self.closed = layout.state.closed.map(\.rawValue).sorted()
         self.frames = Dictionary(uniqueKeysWithValues: layout.frames.map { ($0.key.rawValue, AmpXFrameDTO($0.value)) })

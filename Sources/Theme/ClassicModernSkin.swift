@@ -105,12 +105,12 @@ struct ClassicModernSkin: AmpXSkin {
     }
 
     /// Midnight Hardware: one navy key material for every button and handle. Hover lifts the face and
-    /// brightens the bevel; a press darkens both but keeps the bevel raised.
+    /// brightens the bevel; a press reverses the light and shadow.
     private enum Hardware {
         static let radius: CGFloat = 2
         static let face: [(CGFloat, NSColor)] = [(0, rgb(49, 64, 89)), (0.48, rgb(39, 53, 78)), (1, rgb(30, 42, 64))]
         static let hovered: [(CGFloat, NSColor)] = [(0, rgb(57, 72, 97)), (0.48, rgb(47, 61, 86)), (1, rgb(38, 50, 72))]
-        static let pressed: [(CGFloat, NSColor)] = [(0, rgb(39, 54, 79)), (0.48, rgb(31, 45, 69)), (1, rgb(24, 36, 56))]
+        static let pressed: [(CGFloat, NSColor)] = [(0, rgb(24, 36, 56)), (0.48, rgb(31, 45, 69)), (1, rgb(39, 54, 79))]
         static let edges = Edges(
             top: [rgb(6, 9, 16), rgb(93, 112, 141), rgb(62, 79, 106)],
             left: [rgb(6, 9, 16), rgb(76, 95, 124), rgb(52, 69, 96)],
@@ -126,8 +126,7 @@ struct ClassicModernSkin: AmpXSkin {
             bottom: [rgb(11, 6, 14), rgb(122, 46, 14), rgb(203, 80, 9), rgb(200, 93, 13)],
             right: [rgb(11, 6, 14), rgb(150, 70, 15), rgb(215, 110, 20)]
         )
-        static let hoverBands: CGFloat = 1.12
-        static let pressedBands: CGFloat = 0.78
+        static let hoverBands: CGFloat = 1.35
     }
 
     func raisedFace(_ rect: CGRect, style: AmpXFaceStyle, in context: CGContext, backingScale: CGFloat) {
@@ -145,7 +144,7 @@ struct ClassicModernSkin: AmpXSkin {
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.scaled(Hardware.hoverBands))
         case .pressed:
             self.drawGradient(in: face, stops: Hardware.pressed, context: context)
-            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.scaled(Hardware.pressedBands))
+            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.recessed)
         case .menu:
             self.drawGradient(in: face, stops: Hardware.menuFace, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges)
@@ -154,7 +153,7 @@ struct ClassicModernSkin: AmpXSkin {
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.scaled(Hardware.hoverBands))
         case .menuPressed:
             self.drawGradient(in: face, stops: Hardware.menuPressed, context: context)
-            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.scaled(Hardware.pressedBands))
+            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.recessed)
         case .surface:
             self.drawGradient(
                 in: face,
@@ -269,7 +268,7 @@ struct ClassicModernSkin: AmpXSkin {
     ) {
         let thumb = self.snapped(rect, backingScale: backingScale)
         self.raisedFace(thumb, style: style, in: context, backingScale: backingScale)
-        let sink: CGFloat = style.isPressed ? 0.5 : 0
+        let sink: CGFloat = style.isPressed ? AmpXButton.pressedInkOffset : 0
         context.setFillColor(self.faceInk.cgColor)
         for offset: CGFloat in [-3, 0, 3] {
             let cut = material.travelsVertically
@@ -303,6 +302,10 @@ struct ClassicModernSkin: AmpXSkin {
         var left: [NSColor]
         var bottom: [NSColor]
         var right: [NSColor]
+
+        var recessed: Edges {
+            Edges(top: self.bottom, left: self.right, bottom: self.top, right: self.left)
+        }
 
         /// Every band's RGB multiplied by `factor`, clamped to 1.
         func scaled(_ factor: CGFloat) -> Edges {

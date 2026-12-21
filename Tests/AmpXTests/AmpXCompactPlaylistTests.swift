@@ -47,6 +47,7 @@ final class AmpXCompactPlaylistTests: XCTestCase {
             let rect = CGRect(x: 90, y: 5, width: width - 200, height: 18)
             let durationWidth = AmpXLabel(text: summary.duration, color: .green, fontSize: 12).measuredSize(skin: ClassicModernSkin()).width
             let columns = AmpXCompactPlaylistSummary.textRects(in: rect, durationWidth: durationWidth)
+            XCTAssertEqual(columns.title.minX, rect.minX + 5)
             XCTAssertLessThan(columns.title.maxX, columns.duration.minX)
             XCTAssertEqual(columns.duration.width, durationWidth)
             XCTAssertEqual(columns.duration.maxX, rect.maxX)

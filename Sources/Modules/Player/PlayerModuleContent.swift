@@ -228,6 +228,9 @@ final class PlayerModuleContent: AmpXModuleContent {
     }
 
     private func bindModels() {
+        self.audioPlayer.$isPaused.removeDuplicates().sink { [weak self] paused in
+            self?.transportButtons[safe: 2]?.isActive = paused
+        }.store(in: &self.cancellables)
         self.audioPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isPlaying in
@@ -327,6 +330,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.eqToggle.displayActiveOverride = reference?.equalizerOpen
         self.plToggle.displayActiveOverride = reference?.playlistOpen
         self.transportButtons[safe: 1]?.displayActiveOverride = reference?.isPlaying
+        self.transportButtons[safe: 2]?.displayActiveOverride = reference == nil ? nil : false
         self.transportButtons[safe: 6]?.displayActiveOverride = reference?.shuffleEnabled
         self.transportButtons[safe: 7]?.displayActiveOverride = reference?.repeatEnabled
         needsDisplay = true

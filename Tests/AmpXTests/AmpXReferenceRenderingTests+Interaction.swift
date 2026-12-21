@@ -49,6 +49,7 @@ extension AmpXReferenceRenderingTests {
         content.referencePresentation = active
         let states = try self.deterministicPNG(of: module)
         XCTAssertTrue(previous.isHovered)
+        XCTAssertEqual(AmpXButton.pressedInkOffset, 1)
         XCTAssertTrue(pause.isPressed)
         XCTAssertNotEqual(states, reference, "Hover, pressed, disabled, focus and active states must be visible")
         try self.export(states, named: "player-interactive-states.png", backingScale: window.backingScaleFactor)

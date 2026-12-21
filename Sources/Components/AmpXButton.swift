@@ -69,8 +69,7 @@ final class AmpXButton: AmpXControlView {
     /// Shared key label weight; size is `AmpXMetrics.keyLabelFontSize`.
     static let keyLabelWeight: NSFont.Weight = .medium
 
-    /// Pressed ink sinks this far, so the key reads as travelling without inverting its bevel.
-    static let pressedInkOffset: CGFloat = 0.5
+    nonisolated static let pressedInkOffset: CGFloat = 1
 
     func applyKeyLabelStyle() {
         self.labelFontSize = AmpXMetrics.keyLabelFontSize

@@ -94,9 +94,6 @@ class AmpXControlView: AmpXDrawingView {
     func drawFocusRing(in context: CGContext, backingScale: CGFloat) {
         guard self.showsFocusRing else { return }
         let ring = bounds.insetBy(dx: self.focusRingInset, dy: self.focusRingInset)
-        let aligned = AmpXPixelGrid.strokeRect(ring, lineWidth: 1, backingScale: backingScale)
-        context.setStrokeColor(skin.green.cgColor)
-        context.setLineWidth(1 / backingScale)
-        context.stroke(aligned)
+        self.strokeFocusRing(ring, in: context, backingScale: backingScale)
     }
 }
