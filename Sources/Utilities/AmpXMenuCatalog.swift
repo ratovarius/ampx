@@ -23,6 +23,8 @@ enum AmpXMenuCatalog {
         case `repeat` = "Repeat"
         case automix = "Automix"
         case automixOptions = "Automix Options"
+        case rehearseTransitions = "Rehearse Transitions"
+        case rehearseMarkedOnly = "Rehearse Marked Only"
     }
 
     /// Playback ▸ Automix Options (DJ mode spec Revision 2 § User-facing settings); values as the spec names them.

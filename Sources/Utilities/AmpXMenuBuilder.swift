@@ -205,6 +205,17 @@ enum AmpXMenuBuilder {
             target: application
         )
         menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
+        menu.addItem(.separator())
+        menu.addItem(
+            toggle: AmpXMenuCatalog.PlaybackItem.rehearseTransitions.rawValue,
+            action: #selector(AmpXApplicationController.toggleRehearseTransitions(_:)),
+            target: application
+        )
+        menu.addItem(
+            toggle: AmpXMenuCatalog.PlaybackItem.rehearseMarkedOnly.rawValue,
+            action: #selector(AmpXApplicationController.toggleRehearseMarkedOnly(_:)),
+            target: application
+        )
     }
 
     /// Radio groups under section headers, plus the two toggles (DJ mode spec Revision 2 § User-facing settings).

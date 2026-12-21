@@ -50,6 +50,14 @@ final class PlayerModuleContent: AmpXModuleContent {
 
     private var isPlaying = false
     private var trackTitle = ""
+    /// Rehearse Transitions' caption; replaces the title while set.
+    var rehearsalCaption: String? {
+        didSet { self.trackTitleView.title = self.displayedTitle }
+    }
+
+    private var displayedTitle: String {
+        self.referencePresentation?.trackTitle ?? self.rehearsalCaption ?? self.trackTitle
+    }
     private var bitrateText = "128"
     private var sampleRateText = "48"
     private var isMono = false
@@ -323,7 +331,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.volumeSlider.displayValueOverride = reference?.volume
         self.balanceSlider.displayValueOverride = reference?.balance
         self.positionBar.referenceFraction = reference?.position
-        self.trackTitleView.title = reference?.trackTitle ?? self.trackTitle
+        self.trackTitleView.title = self.displayedTitle
         self.trackTitleView.isScrollingSuppressed = reference != nil
         self.eqToggle.displayActiveOverride = reference?.equalizerOpen
         self.plToggle.displayActiveOverride = reference?.playlistOpen
@@ -341,7 +349,7 @@ final class PlayerModuleContent: AmpXModuleContent {
     }
 
     private func refreshTrackTitle() {
-        defer { trackTitleView.title = referencePresentation?.trackTitle ?? trackTitle }
+        defer { trackTitleView.title = self.displayedTitle }
         let displayTrack = self.playlistManager.currentTrack ?? self.audioPlayer.currentTrack
         guard let displayTrack else {
             self.trackTitle = ""

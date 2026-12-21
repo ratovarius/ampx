@@ -55,6 +55,8 @@ final class AutomixCoordinator: ObservableObject {
 
     /// The live deck's local BPM × its rate; nil when unknown. MIXES WELL and the continuation match against it.
     @Published private(set) var effectiveTempo: Double?
+    /// Sends the incoming track each time a blend switches the live deck to it (Rehearse Transitions).
+    let blendSwitched = PassthroughSubject<Track, Never>()
     /// Library rows played since Automix was turned on: never picked again.
     private(set) var playedRowIDs: Set<UUID> = []
 
@@ -307,6 +309,7 @@ final class AutomixCoordinator: ObservableObject {
         self.phase = .idle
         self.lastGlideBar = nil
         self.continuationTriedFor = nil
+        self.blendSwitched.send(track)
     }
 
     // MARK: - Glide back

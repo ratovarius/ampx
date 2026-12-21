@@ -3,6 +3,16 @@ import XCTest
 
 @MainActor
 final class AmpXKeyRouterTests: XCTestCase {
+    /// Rehearse Transitions: G marks the pair good, R marks it to practise, outside text fields only.
+    func testRehearsalMarkKeys() {
+        let player = AmpXFocusContext(module: .player, control: .button)
+        XCTAssertEqual(AmpXKeyRouter.rehearsalMark(for: self.keyDown(keyCode: 5, characters: "g"), context: player), .good)
+        XCTAssertEqual(AmpXKeyRouter.rehearsalMark(for: self.keyDown(keyCode: 15, characters: "r"), context: player), .practise)
+        XCTAssertNil(AmpXKeyRouter.rehearsalMark(for: self.keyDown(keyCode: 15, characters: "R", modifierFlags: .shift), context: player))
+        XCTAssertNil(AmpXKeyRouter.rehearsalMark(for: self.keyDown(keyCode: 5, characters: "g"), context: AmpXFocusContext(textResponderActive: true)))
+        XCTAssertNil(AmpXKeyRouter.rehearsalMark(for: self.keyDown(keyCode: 3, characters: "f"), context: player))
+    }
+
     func testSpaceWithFocusedButtonRoutesToGlobalPlayPause() {
         let event = self.keyDown(keyCode: 49, characters: " ")
         let context = AmpXFocusContext(module: .player, control: .button)

@@ -122,4 +122,19 @@ private enum AmpXReferenceFixtures {
             repeatEnabled: false
         )
     }
+
+    /// Rehearse Transitions: the caption replaces the title while rehearsing, and the title returns after.
+    @MainActor
+    func testRehearsalCaptionReplacesTheTitle() {
+        let manager = PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false, alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        let content = PlayerModuleContent(
+            skin: ClassicModernSkin(), audioPlayer: AudioPlayer(installRemoteCommands: false), playlistManager: manager, onToggleModule: { _ in }
+        )
+        content.rehearsalCaption = "1/2  A → B  out bar 177"
+        XCTAssertEqual(content.trackTitleView.title, "1/2  A → B  out bar 177")
+        content.rehearsalCaption = nil
+        XCTAssertEqual(content.trackTitleView.title, "")
+    }
 }

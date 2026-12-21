@@ -29,6 +29,8 @@ final class AmpXMenuCatalogTests: XCTestCase {
                 "Repeat",
                 "Automix",
                 "Automix Options",
+                "Rehearse Transitions",
+                "Rehearse Marked Only",
             ]
         )
     }

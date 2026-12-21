@@ -198,6 +198,18 @@ enum AmpXKeyRouter {
         )
     }
 
+    /// Rehearse Transitions' marks: G (good) and R (practise), without modifiers, outside text fields.
+    static func rehearsalMark(for event: NSEvent, context: AmpXFocusContext) -> PairMark? {
+        guard !context.textResponderActive, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            return nil
+        }
+        switch event.keyCode {
+        case 5: return .good
+        case 15: return .practise
+        default: return nil
+        }
+    }
+
     /// Windows that take the whole keyboard themselves: the Practice Decks map Z, X, C… to the console.
     static func yieldsKeys(to window: NSWindow?) -> Bool {
         window?.windowController is DecksWindowController
@@ -211,9 +223,15 @@ enum AmpXKeyRouter {
         playlistManager: PlaylistManager?,
         entheaTheater: AmpXEntheaTheaterHandling?,
         moduleCommandHandler: ((AmpXModuleCommand) -> Void)?,
-        playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil
+        playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil,
+        rehearsal: RehearsalCoordinator? = nil
     ) -> NSEvent? {
         guard let window, window.isKeyWindow, !self.yieldsKeys(to: window) else { return event }
+
+        if let rehearsal, rehearsal.isOn, let mark = self.rehearsalMark(for: event, context: self.focusContext(from: window)) {
+            rehearsal.mark(mark)
+            return nil
+        }
 
         if let entheaTheater, entheaTheater.isInTheater {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])

@@ -68,6 +68,23 @@ final class AmpXMenuBuilderTests: XCTestCase {
         )
     }
 
+    func testRehearseMarkedOnlyToggles() throws {
+        let application = self.makeApplication()
+        let playback = try XCTUnwrap(AmpXMenuBuilder.makeMainMenu(application: application).item(withTitle: "Playback")?.submenu)
+        let markedOnly = try XCTUnwrap(playback.item(withTitle: "Rehearse Marked Only"))
+        XCTAssertEqual(markedOnly.action, #selector(AmpXApplicationController.toggleRehearseMarkedOnly(_:)))
+        XCTAssertEqual(
+            try XCTUnwrap(playback.item(withTitle: "Rehearse Transitions")).action,
+            #selector(AmpXApplicationController.toggleRehearseTransitions(_:))
+        )
+        playback.update()
+        XCTAssertEqual(markedOnly.state, .off)
+        application.toggleRehearseMarkedOnly(nil)
+        playback.update()
+        XCTAssertTrue(application.playlistManager.rehearseMarkedOnly)
+        XCTAssertEqual(markedOnly.state, .on)
+    }
+
     func testViewMenuReflectsModuleVisibility() throws {
         let application = self.makeApplication(entheaEnabled: true)
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
