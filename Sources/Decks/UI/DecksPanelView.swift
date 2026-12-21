@@ -14,6 +14,8 @@ final class DecksPanelView: NSView {
     private let controller: DecksController
     private let layout = DecksPanelLayout()
     private var drag: Drag?
+    /// ⌥ held: each control shows its key.
+    private var showsKeys = false
     /// Seconds of audio one jog turn searches with SHIFT held.
     private static let searchPerTurn = 4.0
     /// View points for a knob's full travel.
@@ -71,6 +73,13 @@ final class DecksPanelView: NSView {
         NSBezierPath(roundedRect: CGRect(origin: .zero, size: DecksPanelLayout.size), xRadius: 18, yRadius: 18).fill()
         for item in self.layout.items {
             DecksControlDrawing.draw(item, state: self.state(of: item.control))
+        }
+        if self.showsKeys {
+            for item in self.layout.items {
+                if let label = DecksKeyMap.label(for: item.control) {
+                    DecksControlDrawing.keyTag(label, on: item.rect)
+                }
+            }
         }
         context.restoreGState()
     }
@@ -309,5 +318,58 @@ final class DecksPanelView: NSView {
         default: break
         }
         self.controller.shiftHeld = false
+    }
+
+    // MARK: - Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        guard !event.modifierFlags.contains(.command), let action = DecksKeyMap.action(keyCode: event.keyCode) else {
+            super.keyDown(with: event)
+            return
+        }
+        if event.isARepeat, !action.repeats {
+            return
+        }
+        self.perform(action)
+        self.needsDisplay = true
+    }
+
+    override func keyUp(with event: NSEvent) {
+        switch DecksKeyMap.action(keyCode: event.keyCode) {
+        case let .cue(deck):
+            self.controller.cueUp(deck: deck)
+        case let .jog(deck, _):
+            self.controller.setBend(0, deck: deck)
+        case .none:
+            super.keyUp(with: event)
+        default:
+            break
+        }
+        self.needsDisplay = true
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        self.controller.shiftHeld = event.modifierFlags.contains(.shift)
+        self.showsKeys = event.modifierFlags.contains(.option)
+        self.needsDisplay = true
+    }
+
+    private func perform(_ action: DecksKeyAction) {
+        switch action {
+        case let .cue(deck): self.controller.cueDown(deck: deck)
+        case let .play(deck): self.controller.playPressed(deck: deck)
+        case let .jog(deck, bend): self.controller.setBend(bend, deck: deck)
+        case let .tempoStep(deck, points): self.controller.stepTempo(points, deck: deck)
+        case let .sync(deck): self.controller.syncPressed(deck: deck)
+        case let .hotCue(deck, pad): self.controller.pad(pad, deck: deck)
+        case let .faderStep(deck, step):
+            self.controller.mixer.channels[deck].fader = min(max(self.controller.mixer.channels[deck].fader + step, 0), 1)
+        case let .headphonesCue(deck): self.controller.mixer.channels[deck].cue.toggle()
+        case let .load(deck): self.controller.load(deck: deck)
+        case let .crossfader(step): self.controller.mixer.crossfader = min(max(self.controller.mixer.crossfader + step, 0), 1)
+        case .crossfaderCentre: self.controller.mixer.crossfader = 0.5
+        case let .browse(rows): self.controller.browse.move(rows, count: self.controller.playlistCount)
+        case .loadIdle: self.controller.loadHighlightedIntoIdleDeck()
+        }
     }
 }

@@ -34,6 +34,7 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
         window.contentMinSize = Self.minimumContentSize
         window.contentAspectRatio = Self.minimumContentSize
         window.contentView = self.content
+        window.initialFirstResponder = self.content.panel
         window.center()
         window.setFrameAutosaveName("AmpX.Decks")
         super.init(window: window)
@@ -59,6 +60,12 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
             self.startClock()
         }
         super.showWindow(sender)
+        self.window?.makeFirstResponder(self.content.panel)
+    }
+
+    /// The panel takes the keyboard.
+    var panelView: DecksPanelView? {
+        self.content.panel
     }
 
     func windowWillClose(_: Notification) {
@@ -127,8 +134,14 @@ final class DecksContentView: NSView {
         self.panel.frame = CGRect(x: 0, y: stripHeight, width: self.bounds.width, height: panelHeight)
     }
 
-    /// ⌘+ (or ⌘=) and ⌘− zoom both decks' waveforms.
+    /// ⌘+ (or ⌘=) and ⌘− zoom both decks' waveforms. Console keys without ⌘ go to the panel before the
+    /// menu sees them: bare L and ⇧L are also File-menu shortcuts.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control])
+        if flags.isEmpty, event.type == .keyDown, DecksKeyMap.action(keyCode: event.keyCode) != nil {
+            self.panel.keyDown(with: event)
+            return true
+        }
         guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command else {
             return super.performKeyEquivalent(with: event)
         }

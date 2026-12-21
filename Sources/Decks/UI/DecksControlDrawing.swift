@@ -154,6 +154,16 @@ enum DecksControlDrawing {
         }
     }
 
+    /// A key cap over a control, shown while ⌥ is held.
+    static func keyTag(_ label: String, on rect: CGRect) {
+        let attributed = self.attributed(label, color: self.dark, size: 13)
+        let size = attributed.size()
+        let tag = CGRect(x: rect.midX - size.width / 2 - 5, y: rect.midY - size.height / 2 - 2, width: size.width + 10, height: size.height + 4)
+        NSColor.systemYellow.setFill()
+        NSBezierPath(roundedRect: tag, xRadius: 4, yRadius: 4).fill()
+        attributed.draw(at: CGPoint(x: tag.minX + 5, y: tag.minY + 2))
+    }
+
     // MARK: - Labels
 
     static func text(_ string: String, in rect: CGRect, color: NSColor, size: CGFloat) {

@@ -64,6 +64,67 @@ final class DecksWindowTests: XCTestCase {
         self.window.close()
         XCTAssertTrue(closed)
     }
+
+    private func key(_ code: Int, down: Bool = true, repeat isRepeat: Bool = false, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: down ? .keyDown : .keyUp, location: .zero, modifierFlags: flags, timestamp: 0,
+            windowNumber: self.window.window?.windowNumber ?? 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+            isARepeat: isRepeat, keyCode: UInt16(code)
+        ))
+    }
+
+    /// The app's Winamp hotkeys (Z/X/C/V/B) match in any key window; DECKS keeps its keys.
+    func testAppKeyRouterYieldsToDecks() throws {
+        XCTAssertTrue(AmpXKeyRouter.yieldsKeys(to: try XCTUnwrap(self.window.window)))
+        XCTAssertFalse(AmpXKeyRouter.yieldsKeys(to: NSWindow()))
+        XCTAssertFalse(AmpXKeyRouter.yieldsKeys(to: nil))
+    }
+
+    /// Bare L is File ▸ Add Files…; in DECKS it is deck 2's jog, so the window claims it before the menu.
+    func testConsoleKeysWinOverBareMenuShortcuts() throws {
+        self.window.showWindow(nil)
+        let content = try XCTUnwrap(self.window.window?.contentView)
+        XCTAssertTrue(content.performKeyEquivalent(with: try self.key(37))) // L
+        XCTAssertEqual(self.controller.decks[1].tempo.bend, 0.03, accuracy: 1e-9)
+        XCTAssertFalse(content.performKeyEquivalent(with: try self.key(5))) // G: unmapped
+        XCTAssertFalse(content.performKeyEquivalent(with: try self.key(37, flags: .command))) // ⌘L stays the menu's
+    }
+
+    func testKeysDriveTheMixer() throws {
+        self.window.showWindow(nil)
+        let panel = try XCTUnwrap(self.window.panelView)
+        XCTAssertTrue(self.window.window?.firstResponder === panel)
+        panel.keyDown(with: try self.key(3)) // F: fader 1 up
+        panel.keyDown(with: try self.key(3, repeat: true))
+        XCTAssertEqual(self.controller.mixer.channels[0].fader, 0.2, accuracy: 1e-9)
+        panel.keyDown(with: try self.key(123)) // ←
+        XCTAssertEqual(self.controller.mixer.crossfader, 0.45, accuracy: 1e-9)
+        panel.keyDown(with: try self.key(49)) // Space
+        XCTAssertEqual(self.controller.mixer.crossfader, 0.5, accuracy: 1e-9)
+        panel.keyDown(with: try self.key(8)) // C: headphones cue 1
+        panel.keyDown(with: try self.key(8, repeat: true))
+        XCTAssertTrue(self.controller.mixer.channels[0].cue)
+    }
+
+    func testJogKeyBendsWhileHeld() throws {
+        self.window.showWindow(nil)
+        let panel = try XCTUnwrap(self.window.panelView)
+        panel.keyDown(with: try self.key(1)) // S: jog deck 1 +3%
+        XCTAssertEqual(self.controller.decks[0].tempo.bend, 0.03, accuracy: 1e-9)
+        panel.keyUp(with: try self.key(1, down: false))
+        XCTAssertEqual(self.controller.decks[0].tempo.bend, 0)
+    }
+
+    func testShiftKeyIsTheConsoleShift() throws {
+        self.window.showWindow(nil)
+        let panel = try XCTUnwrap(self.window.panelView)
+        let shift = try XCTUnwrap(NSEvent.keyEvent(
+            with: .flagsChanged, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 56
+        ))
+        panel.flagsChanged(with: shift)
+        XCTAssertTrue(self.controller.shiftHeld)
+    }
 }
 
 private struct EmptyDecksTrackSource: DecksTrackSource {

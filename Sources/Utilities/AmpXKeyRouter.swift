@@ -198,6 +198,11 @@ enum AmpXKeyRouter {
         )
     }
 
+    /// Windows that take the whole keyboard themselves: the Practice Decks map Z, X, C… to the console.
+    static func yieldsKeys(to window: NSWindow?) -> Bool {
+        window?.windowController is DecksWindowController
+    }
+
     @discardableResult
     static func handle(
         _ event: NSEvent,
@@ -208,7 +213,7 @@ enum AmpXKeyRouter {
         moduleCommandHandler: ((AmpXModuleCommand) -> Void)?,
         playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil
     ) -> NSEvent? {
-        guard let window, window.isKeyWindow else { return event }
+        guard let window, window.isKeyWindow, !self.yieldsKeys(to: window) else { return event }
 
         if let entheaTheater, entheaTheater.isInTheater {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
