@@ -32,7 +32,6 @@ class AmpXCompactModuleView: AmpXModuleContent {
         self.setAccessibilityRole(.group)
         self.setAccessibilityLabel("\(moduleID.rawValue.capitalized) compact")
         for button in [self.expandButton, self.closeButton] + [self.minimizeButton].compactMap({ $0 }) {
-            button.setAccessibilityElement(true)
             button.confinesHitTestingToBounds = true
             button.focusRingInset = 1
             self.addSubview(button)

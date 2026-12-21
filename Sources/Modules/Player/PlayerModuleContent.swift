@@ -113,13 +113,13 @@ final class PlayerModuleContent: AmpXModuleContent {
             slider.thumbCrossOffset = AmpXMetrics.playerSliderThumbOffset
         }
         self.volumeSlider.artwork = .pill(.volume)
-        self.volumeSlider.accessibilityTitle = "Volume"
+        self.volumeSlider.describeAsVolume()
         self.volumeSlider.onChange = { [weak audioPlayer] value in
             audioPlayer?.setVolume(Float(value))
         }
 
         self.balanceSlider.artwork = .pill(.balance)
-        self.balanceSlider.accessibilityTitle = "Balance"
+        self.balanceSlider.describeAsBalance()
         self.balanceSlider.onChange = { [weak audioPlayer] value in
             audioPlayer?.setBalance(Float(value * 2 - 1))
         }

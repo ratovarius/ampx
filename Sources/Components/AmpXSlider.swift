@@ -64,7 +64,6 @@ final class AmpXSlider: AmpXControlView {
     }
 
     var accessibilityTitle: String?
-    var accessibilityStep: Double?
     var accessibilityRangeOverride: ClosedRange<Double>?
     var accessibilityValueFormatter: ((Double) -> Any)?
 
@@ -78,6 +77,7 @@ final class AmpXSlider: AmpXControlView {
 
     override init(skin: any AmpXSkin) {
         super.init(skin: skin)
+        setAccessibilityElement(true)
         setAccessibilityRole(.slider)
     }
 
@@ -251,6 +251,21 @@ final class AmpXSlider: AmpXControlView {
         self.setValue(self.value + Double(direction) * increment, sendChange: true)
     }
 
+    func describeAsVolume() {
+        self.accessibilityTitle = "Volume"
+        self.accessibilityRangeOverride = 0 ... 100
+        self.accessibilityValueFormatter = { "\(Int(($0 * 100).rounded()))%" }
+    }
+
+    func describeAsBalance() {
+        self.accessibilityTitle = "Balance"
+        self.accessibilityRangeOverride = -100 ... 100
+        self.accessibilityValueFormatter = {
+            let balance = Int((($0 * 2 - 1) * 100).rounded())
+            return balance == 0 ? "Center" : "\(balance < 0 ? "Left" : "Right") \(abs(balance))%"
+        }
+    }
+
     override func accessibilityLabel() -> String? {
         self.accessibilityTitle ?? super.accessibilityLabel()
     }
@@ -267,30 +282,32 @@ final class AmpXSlider: AmpXControlView {
         (self.accessibilityRangeOverride ?? self.range).upperBound
     }
 
+    /// One arrow-key or VoiceOver step.
+    private var nudge: Double {
+        self.step > 0 ? self.step : (self.range.upperBound - self.range.lowerBound) / 20
+    }
+
     override func accessibilityPerformIncrement() -> Bool {
         guard isEnabled else { return false }
-        let increment = self.accessibilityStep ?? (self.step > 0 ? self.step : 1)
-        self.setValue(self.value + increment, sendChange: true)
+        self.setValue(self.value + self.nudge, sendChange: true)
         return true
     }
 
     override func accessibilityPerformDecrement() -> Bool {
         guard isEnabled else { return false }
-        let increment = self.accessibilityStep ?? (self.step > 0 ? self.step : 1)
-        self.setValue(self.value - increment, sendChange: true)
+        self.setValue(self.value - self.nudge, sendChange: true)
         return true
     }
 
     @discardableResult
     func handleArrowKey(_ event: NSEvent) -> Bool {
         guard isEnabled else { return false }
-        let increment = self.step > 0 ? self.step : (self.range.upperBound - self.range.lowerBound) / 20
         switch event.keyCode {
         case 123, 125:
-            self.setValue(self.value - increment, sendChange: true)
+            self.setValue(self.value - self.nudge, sendChange: true)
             return true
         case 124, 126:
-            self.setValue(self.value + increment, sendChange: true)
+            self.setValue(self.value + self.nudge, sendChange: true)
             return true
         default:
             return false

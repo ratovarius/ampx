@@ -43,6 +43,7 @@ final class AmpXScrollbar: AmpXControlView {
 
     override init(skin: any AmpXSkin) {
         super.init(skin: skin)
+        setAccessibilityElement(true)
         setAccessibilityRole(.scrollBar)
     }
 

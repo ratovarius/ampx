@@ -140,10 +140,13 @@ extension AmpXReferenceRenderingTests {
             XCTAssertTrue(try slider.handleArrowKey(key(125)))
             XCTAssertEqual(slider.value, before, accuracy: 0.0001, "\(name) arrow down")
             XCTAssertEqual(changes.count, 2)
-            XCTAssertEqual(slider.accessibilityValue() as? Double, slider.value)
-            XCTAssertEqual(slider.accessibilityMinValue() as? Double, lower)
-            XCTAssertEqual(slider.accessibilityMaxValue() as? Double, upper)
         }
+        XCTAssertEqual(vertical.accessibilityValue() as? Double, vertical.value)
+        XCTAssertEqual(vertical.accessibilityMinValue() as? Double, vertical.range.lowerBound)
+        XCTAssertEqual(vertical.accessibilityMaxValue() as? Double, vertical.range.upperBound)
+        XCTAssertEqual(horizontal.accessibilityValue() as? String, "50%", "volume reads as in the compact Equalizer")
+        XCTAssertEqual(horizontal.accessibilityMinValue() as? Double, 0)
+        XCTAssertEqual(horizontal.accessibilityMaxValue() as? Double, 100)
 
         // Real mouse press and drag through a module laid out at UI scale 1.35.
         let scaledContent = self.makePlayerContent()

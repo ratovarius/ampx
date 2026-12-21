@@ -3,6 +3,14 @@ import AppKit
 final class AmpXModuleHeaderView: AmpXDrawingView {
     enum HeaderButton {
         case minimize, collapse, close
+
+        var accessibilityLabel: String {
+            switch self {
+            case .minimize: "Minimize"
+            case .collapse: "Collapse"
+            case .close: "Close"
+            }
+        }
     }
 
     let moduleID: AmpXModuleID
@@ -24,6 +32,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
     init(moduleID: AmpXModuleID, skin: any AmpXSkin) {
         self.moduleID = moduleID
         super.init(skin: skin)
+        setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(self.accessibilityTitle(for: moduleID))
         setAccessibilityHelp("Module header")
@@ -345,15 +354,32 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
 
         let released = self.headerButton(at: convert(event.locationInWindow, from: nil))
         // A key fires only when the click that pressed it is released over it.
-        switch pressed == released ? released : nil {
+        if let released, pressed == released {
+            self.perform(released)
+        }
+    }
+
+    private func perform(_ button: HeaderButton) {
+        switch button {
         case .close:
             self.onClose?()
         case .collapse:
             self.onCollapse?()
         case .minimize:
             self.onMinimize?()
-        case nil:
-            break
+        }
+    }
+
+    /// The keys are drawn rather than hosted as views, so they need elements of their own.
+    override func accessibilityChildren() -> [Any]? {
+        self.headerButtonLayout().map { item in
+            let element = AmpXHeaderKeyAccessibilityElement(header: self, frame: item.frame) { [weak self] in
+                self?.perform(item.button)
+            }
+            element.setAccessibilityRole(.button)
+            element.setAccessibilityParent(self)
+            element.setAccessibilityLabel(item.button.accessibilityLabel)
+            return element
         }
     }
 
@@ -382,6 +408,28 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
 
     @objc func accessibilityMinimize() -> Bool {
         self.onMinimize?()
+        return true
+    }
+}
+
+private final class AmpXHeaderKeyAccessibilityElement: NSAccessibilityElement {
+    private weak var header: NSView?
+    private let frame: CGRect
+    private let press: () -> Void
+
+    init(header: NSView, frame: CGRect, press: @escaping () -> Void) {
+        self.header = header
+        self.frame = frame
+        self.press = press
+        super.init()
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        self.header.map { NSAccessibility.screenRect(fromView: $0, rect: self.frame) } ?? .zero
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        self.press()
         return true
     }
 }
