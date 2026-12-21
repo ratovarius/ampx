@@ -16,11 +16,17 @@ The user plays a DJ gig about two weeks from 2026-12-21, on a **Pioneer DDJ-FLX4
 
 **Deadline:** usable by about 2026-12-28, to leave a week of practice. Scope is cut to fit.
 
+**Build order and cuts** (my call, after the builder check):
+
+1. The console runs on **one device in Split** from the first working build, so practice can start before two-device output exists.
+2. Two-device output (the aggregate) follows; its spike runs alongside the console work, not ahead of it.
+3. If the week runs short, cut in this order: three-band waveform colours (plain mono instead), key labels on ⌥, dimmed controls drawn as plain outlines instead of detailed art, waveform zoom keys. **Never cut:** the position of the active controls, headphone cue, BEAT SYNC, QUANTIZE.
+
 ## Goals
 
 - A **DECKS** window that draws the FLX4's top panel, with the controls in their real positions (source: *DDJ-FLX4 Operating Instructions*, DRI1804A, *Top panel* p. 11, *Deck section* p. 15, *Mixer section* p. 25).
 - Above it, a simple screen like rekordbox's two-deck view: track info, overview waveforms and scrolling beat-lined waveforms.
-- **Two outputs:** the mix on the Mac speakers, the headphone cue on a wired USB-C headphone adapter. If only one output is present, **split headphones**: the mix in the left ear and the cue in the right, each in mono.
+- **Two outputs:** the mix on the Mac speakers, the headphone cue on a wired USB-C headphone adapter. With headphones as the only output, **split headphones**: the mix in the left ear and the cue in the right, each in mono.
 - Every control works with the mouse, and the ones needed for a transition have keyboard keys.
 - Controls behave as the FLX4 manual describes for **rekordbox** (Mac/Windows).
 
@@ -97,6 +103,10 @@ Behaviour as the manual gives it for rekordbox, unless marked.
 | **SHIFT** | Modifier, as on the hardware |
 | Loop row, other pad modes | Dimmed, inactive |
 
+**QUANTIZE** (my call, to match rekordbox's performance-mode default): on by default, so CUE, hot cue set and hot cue jumps snap to the nearest beat of the beatgrid. The FLX4 has no QUANTIZE button, so it is a small toggle on the screen strip, not on the panel. Tracks without a grid never snap.
+
+**LOAD positions the track** like rekordbox's Auto Cue (my call): at the first memory cue if the export has one, else at the beatgrid's first downbeat, else at 0:00. The cue point is set there, so the first CUE press already finds the first beat.
+
 **Master tempo** (key lock) is always on: tempo changes keep the pitch (my call; rekordbox's default view shows it as on for most users, and it sounds less confusing while learning).
 
 ### Mixer
@@ -166,16 +176,19 @@ Meters read the trim output. `timePitch.rate = tempo × sync correction × jog b
 
 ### Outputs
 
-- **Outputs** menu (in the DECKS window's menu): **Main output** and **Headphones output**, each a list of current output devices. Defaults: main = the system default output; headphones = the first other output device present, else **Split (same device)**.
+- **Outputs** menu (in the DECKS window's menu): **Main output** and **Headphones output**, each a list of current output devices. Defaults (my call), chosen by device type, not by the system default: main = the built-in speakers; headphones = a USB audio device if present, else the built-in headphone jack ("External Headphones", a separate device on Apple silicon), else **Split** on the main device. The user's choice is remembered by device UID and wins when that device is present.
 - With two devices, the console makes a **private aggregate device** (`AudioHardwareCreateAggregateDevice`, private, not shown to other apps) with the main device as the clock source and drift correction on the headphone device. Master goes to the main device's channels 1–2, headphones to the other device's 1–2.
 - **Split:** master summed to mono on the left channel, headphones summed to mono on the right channel, on one device.
-- Unplugging the adapter falls back to Split on the main device without stopping playback if possible; otherwise playback pauses (my call; logged).
+- **Unplugging the headphones device** (my call): the mix keeps playing on the main device and the cue is muted, as on a real controller when the headphones come out. The screen shows `HEADPHONES DISCONNECTED`. Split is never switched on automatically while the main device is speakers, because it would play the cue track out loud. Plugging back in restores the cue.
+- If Split is chosen with the speakers as the only device, the Outputs menu warns that the cue will be audible.
 - The aggregate is destroyed when the window closes and on app quit.
 
 The 4-channel route through `AVAudioEngine` onto the aggregate (channel map on the output unit, or a multi-channel final mixer) is the riskiest part. **The plan starts with a spike** that proves it: two tones, one per device, from one engine, for 10 minutes with no drift or glitch. If it fails, the fallback is a manual-rendering engine driven by a CoreAudio IOProc on the aggregate.
 
 ## Data
 
+- BROWSE shows AmpX's current Playlist, so the gig sets are loaded the usual way (open an `.m3u8`; the user keeps practice sets in `~/Music/DJ/Practice Sets`). Rehearse Transitions (uses Automix, not this console) and Export for rekordbox (writes a file for rekordbox, not for BROWSE) do not depend on the console.
+- Memory cues from the export (`Num −1`) are used only for Auto Cue on load; hot cues 0–7 map to pads 1–8.
 - Track data comes from the library index: BPM, key, beatgrid and rekordbox hot cues. A track not in the library still plays, with the BPM from its tags, no beat lines and BEAT SYNC disabled.
 - Nothing is written to the library. Output choices are saved in `UserDefaults`.
 
@@ -188,9 +201,9 @@ The 4-channel route through `AVAudioEngine` onto the aggregate (channel map on t
 
 ## Testing
 
-- **Pure logic (unit tests):** CUE state machine (set, Back Cue, held sampler, SHIFT + CUE); TEMPO range cycling and slider mapping; BEAT SYNC rate and phase from two grids; hot cue set/jump/delete; crossfader and MIX curves; LOAD lock; BROWSE advancing; keyboard map.
+- **Pure logic (unit tests):** CUE state machine (set, Back Cue, held sampler, SHIFT + CUE), with and without QUANTIZE; Auto Cue on load (memory cue, first downbeat, 0:00); TEMPO range cycling and slider mapping; BEAT SYNC rate and phase from two grids; hot cue set/jump/delete; crossfader and MIX curves; LOAD lock; BROWSE advancing; keyboard map.
 - **Audio graph (unit tests):** the node chain per deck; the cue send with CUE off is silent; Split routing puts master left and cue right.
-- **Manual checks (the user, with the adapter):** both outputs play in time over a 10-minute mix; unplugging the adapter falls back to Split; beat lines line up with the kick on rekordbox-analysed tracks; a full transition is possible with the keyboard alone.
+- **Manual checks (the user, with the adapter):** both outputs play in time over a 10-minute mix; unplugging the headphones keeps the mix playing with the cue muted; QUANTIZE snaps a sloppy CUE press onto the beat; beat lines line up with the kick on rekordbox-analysed tracks; a full transition is possible with the keyboard alone.
 
 ## Risks
 
