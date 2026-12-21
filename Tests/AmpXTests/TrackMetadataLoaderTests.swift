@@ -20,10 +20,11 @@ final class TrackMetadataLoaderTests: XCTestCase {
         let codecs = [
             "tagged-v23.mp3": "mp3", "tagged-v24.mp3": "mp3", "tagged.flac": "flac",
             "tagged.wav": "wav", "tagged.aiff": "aiff", "tagged.m4a": "m4a",
+            "tagged.opus": "opus", "tagged.ogg": "ogg",
         ]
         for (name, codec) in codecs {
             let metadata = try await TrackMetadataLoader.load(from: self.fixture(name))
-            // FLAC's Vorbis TITLE/ARTIST are not in common metadata; precedence step 1 reads them (Revision 7).
+            // Vorbis-comment TITLE/ARTIST (FLAC, Ogg) are not in common metadata; precedence step 1 reads them (Revision 7).
             XCTAssertEqual(metadata.title, "Library Song", name)
             XCTAssertEqual(metadata.artist, "Library Artist", name)
             XCTAssertEqual(metadata.album, "Library Album", name)
@@ -34,7 +35,8 @@ final class TrackMetadataLoaderTests: XCTestCase {
             XCTAssertEqual(metadata.bpm, 130, name)
             XCTAssertEqual(metadata.musicalKey, "Am", name)
             XCTAssertEqual(metadata.comment, "Library fixture", name)
-            XCTAssertEqual(metadata.sampleRate, 44100, name)
+            // Opus always decodes at 48 kHz.
+            XCTAssertEqual(metadata.sampleRate, codec == "opus" ? 48000 : 44100, name)
             XCTAssertEqual(metadata.channels, 2, name)
             XCTAssertEqual(metadata.codec, codec, name)
             XCTAssertGreaterThan(metadata.bitrate, 0, name)
@@ -85,7 +87,15 @@ final class TrackMetadataLoaderTests: XCTestCase {
     }
 
     func testTrackLoadAgreesWithLoader() async throws {
-        for name in ["tagged-v23.mp3", "tagged.flac", "tagged.m4a", "untagged/Library Song.mp3", "title-only.mp3"] {
+        for name in [
+            "tagged-v23.mp3",
+            "tagged.flac",
+            "tagged.m4a",
+            "tagged.opus",
+            "tagged.ogg",
+            "untagged/Library Song.mp3",
+            "title-only.mp3",
+        ] {
             let url = try self.fixture(name)
             let metadata = await TrackMetadataLoader.load(from: url)
             let track = await Track.load(from: url)
