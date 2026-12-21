@@ -60,6 +60,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     }
 
     func terminate() {
+        self.decksWindow?.close()
         self.hosts.flushLayoutPersistence()
         self.hosts.theaterController.handleApplicationTermination()
     }
@@ -298,7 +299,13 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         }
         let source: DecksTrackSource = self.libraryController?.engine.map { LibraryDecksTrackSource(engine: $0) } ?? TagDecksTrackSource()
         let controller = DecksController(playlist: self.playlistManager, source: source, engine: DecksAudioEngine())
-        let decksWindow = DecksWindowController(controller: controller, mainPlayer: self.audioPlayer)
+        let outputs = DecksOutputSession(hardware: DecksOutputDevices()) { [engine = controller.engine] device, routing in
+            if routing == .twoDevices {
+                try await engine.prepareTwoDevices()
+            }
+            try engine.setOutput(device: device, routing: routing)
+        }
+        let decksWindow = DecksWindowController(controller: controller, mainPlayer: self.audioPlayer, outputs: outputs)
         decksWindow.onClose = { [weak self] in
             self?.decksWindow = nil
         }

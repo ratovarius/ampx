@@ -27,12 +27,14 @@ struct DecksZoom: Equatable {
 @MainActor
 final class DecksScreenView: NSView {
     private let controller: DecksController
+    private let outputs: DecksOutputSession?
     var zoom = DecksZoom()
     private static let visibleRows = 6
     private static let sideColumn: CGFloat = 92
 
-    init(controller: DecksController) {
+    init(controller: DecksController, outputs: DecksOutputSession?) {
         self.controller = controller
+        self.outputs = outputs
         super.init(frame: .zero)
     }
 
@@ -78,6 +80,7 @@ final class DecksScreenView: NSView {
         var zoomed: [CGRect] = []
         var browse = CGRect.zero
         var quantize = CGRect.zero
+        var outputs = CGRect.zero
     }
 
     private var lanes: Lanes {
@@ -100,6 +103,7 @@ final class DecksScreenView: NSView {
         lanes.zoomed = [zoomed1, zoomed2]
         lanes.browse = CGRect(x: 0, y: y + 2, width: width, height: self.bounds.height - y - 2)
         lanes.quantize = CGRect(x: width + 10, y: 10, width: Self.sideColumn - 20, height: 22)
+        lanes.outputs = lanes.quantize.offsetBy(dx: 0, dy: 30)
         return lanes
     }
 
@@ -116,9 +120,12 @@ final class DecksScreenView: NSView {
             WaveformDrawing.zoomed(state, span: self.zoom.span, in: lanes.zoomed[deck])
         }
         self.drawBrowse(in: lanes.browse)
-        self.drawQuantize(in: lanes.quantize)
-        if self.controller.headphonesDisconnected {
-            self.drawBanner()
+        self.drawButton("QUANTIZE", on: self.controller.quantize, in: lanes.quantize)
+        self.drawButton("OUTPUTS", on: false, in: lanes.outputs)
+        switch self.outputs?.notice {
+        case .disconnected: self.drawBanner("HEADPHONES DISCONNECTED")
+        case .notFound: self.drawBanner("NO HEADPHONES")
+        case nil: break
         }
     }
 
@@ -189,22 +196,21 @@ final class DecksScreenView: NSView {
         return inverted ? .black : NSColor(white: 0.85, alpha: 1)
     }
 
-    private func drawQuantize(in rect: CGRect) {
-        let on = self.controller.quantize
+    private func drawButton(_ title: String, on: Bool, in rect: CGRect) {
         let path = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
         (on ? WaveformDrawing.cue : NSColor(white: 0.2, alpha: 1)).setFill()
         path.fill()
         let font = NSFont.systemFont(ofSize: 10, weight: .bold)
-        let attributed = NSAttributedString(string: "QUANTIZE", attributes: [.font: font, .foregroundColor: on ? NSColor.black : NSColor(white: 0.6, alpha: 1)])
+        let attributed = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: on ? NSColor.black : NSColor(white: 0.6, alpha: 1)])
         let size = attributed.size()
         attributed.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
     }
 
-    private func drawBanner() {
+    private func drawBanner(_ title: String) {
         let rect = CGRect(x: self.bounds.midX - 160, y: 6, width: 320, height: 28)
         NSColor.systemRed.setFill()
         NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
-        let attributed = NSAttributedString(string: "HEADPHONES DISCONNECTED", attributes: [
+        let attributed = NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.white,
         ])
         let size = attributed.size()
@@ -241,6 +247,9 @@ final class DecksScreenView: NSView {
         let lanes = self.lanes
         if lanes.quantize.contains(point) {
             self.controller.quantize.toggle()
+        } else if lanes.outputs.contains(point), let outputs = self.outputs {
+            let menu = DecksOutputsMenu(session: outputs)
+            menu.makeMenu().popUp(positioning: nil, at: CGPoint(x: lanes.outputs.minX, y: lanes.outputs.maxY + 4), in: self)
         } else if let deck = lanes.overviews.firstIndex(where: { $0.insetBy(dx: 0, dy: -3).contains(point) }) {
             let rect = lanes.overviews[deck]
             let duration = self.controller.decks[deck].duration

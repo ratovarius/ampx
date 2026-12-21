@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFoundation
 import os
 import Synchronization
@@ -35,6 +36,8 @@ final class DecksAudioEngine {
         let cueSend = AVAudioMixerNode()
         var file: AVAudioFile?
         var segmentStart = 0.0
+        /// The last position read while playing; the engine has none once CoreAudio has stopped it.
+        var lastPosition = 0.0
         var isPlaying = false
 
         var chain: [AVAudioNode] {
@@ -54,9 +57,16 @@ final class DecksAudioEngine {
     private let phonesMix = AVAudioMixerNode()
     private let meters = MeterLevels()
     private var routing = DecksRouting.split
+    /// `.twoDevices`: one converter per device spreads its stereo mix over the aggregate's four channels, and
+    /// `aggregateMix` adds them up. (A matrix mixer would do it alone, but AVAudioEngine throws when tearing one down.)
+    private var converters: (master: AVAudioUnit, headphones: AVAudioUnit)?
+    private let aggregateMix = AVAudioMixerNode()
     /// The graph is built and the meter taps installed (even if `AVAudioEngine.start` then failed).
     private var isStarted = false
     private var mixer = DecksMixer()
+    /// CoreAudio stopped the engine because an output device changed.
+    var onInterruption: (@MainActor () -> Void)?
+    private var configurationObserver: NSObjectProtocol?
     private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
 
     init(engine: AVAudioEngine = AVAudioEngine()) {
@@ -74,6 +84,45 @@ final class DecksAudioEngine {
         self.engine.isRunning
     }
 
+    /// The routing in effect: `.twoDevices` falls back to `.mainOnly` until `prepareTwoDevices()` has run.
+    var activeRouting: DecksRouting {
+        self.routing == .twoDevices && self.converters == nil ? .mainOnly : self.routing
+    }
+
+    /// Loads the converters `.twoDevices` needs. Call before routing to two devices.
+    func prepareTwoDevices() async throws {
+        guard self.converters == nil else { return }
+        let description = AudioComponentDescription(
+            componentType: kAudioUnitType_FormatConverter, componentSubType: kAudioUnitSubType_AUConverter,
+            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0
+        )
+        let master = try await AVAudioUnit.instantiate(with: description, options: [])
+        let headphones = try await AVAudioUnit.instantiate(with: description, options: [])
+        self.converters = (master, headphones)
+        if self.isStarted {
+            self.engine.attach(master)
+            self.engine.attach(headphones)
+        }
+    }
+
+    /// Plays through `device` (the main device, or the aggregate for `.twoDevices`) with `routing`. Restarts the
+    /// engine; decks keep their place and play state.
+    func setOutput(device: AudioDeviceID?, routing: DecksRouting) throws {
+        guard self.isStarted else { return }
+        let saved = self.decks.indices.map { (self.position(deck: $0), self.decks[$0].isPlaying) }
+        self.engine.stop()
+        if let device {
+            try self.engine.outputNode.auAudioUnit.setDeviceID(device)
+        }
+        self.routing = routing
+        self.connectFinalStage()
+        self.apply(self.mixer)
+        try self.engine.start()
+        for (index, (position, playing)) in saved.enumerated() where self.decks[index].file != nil {
+            self.seek(deck: index, to: position ?? 0, play: playing)
+        }
+    }
+
     var meterLevels: (Float, Float) {
         let levels = self.meters.levels.withLock { $0 }
         return (levels[0], levels[1])
@@ -81,7 +130,7 @@ final class DecksAudioEngine {
 
     func start(routing: DecksRouting) throws {
         let stereo = self.stereoFormat
-        for node in [self.masterSum, self.cueSum, self.phonesMix] {
+        for node in [self.masterSum, self.cueSum, self.phonesMix, self.aggregateMix] + (self.converters.map { [$0.master, $0.headphones] } ?? []) {
             self.engine.attach(node)
         }
         for (index, deck) in self.decks.enumerated() {
@@ -101,6 +150,14 @@ final class DecksAudioEngine {
         self.connectFinalStage()
         self.apply(self.mixer)
         self.isStarted = true
+        self.configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: self.engine, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isStarted, !self.engine.isRunning else { return }
+                self.onInterruption?()
+            }
+        }
         try self.engine.start()
     }
 
@@ -108,19 +165,16 @@ final class DecksAudioEngine {
         // Removing a tap that was never installed raises an Objective-C exception.
         guard self.isStarted else { return }
         self.isStarted = false
+        if let observer = self.configurationObserver {
+            NotificationCenter.default.removeObserver(observer)
+            self.configurationObserver = nil
+        }
         for deck in self.decks {
             deck.player.stop()
             deck.isPlaying = false
             deck.trim.removeTap(onBus: 0)
         }
         self.engine.stop()
-    }
-
-    func setRouting(_ routing: DecksRouting) {
-        guard routing != self.routing else { return }
-        self.routing = routing
-        self.connectFinalStage()
-        self.apply(self.mixer)
     }
 
     func load(_ file: AVAudioFile, deck index: Int) {
@@ -144,6 +198,7 @@ final class DecksAudioEngine {
             deck.player.scheduleSegment(file, startingFrame: frame, frameCount: count, at: nil)
         }
         deck.segmentStart = start
+        deck.lastPosition = start
         deck.isPlaying = play
         if play {
             deck.player.play()
@@ -168,10 +223,11 @@ final class DecksAudioEngine {
         guard deck.isPlaying,
               let render = deck.player.lastRenderTime, render.isSampleTimeValid,
               let playerTime = deck.player.playerTime(forNodeTime: render), playerTime.sampleRate > 0
-        else { return deck.segmentStart }
+        else { return deck.lastPosition }
         let duration = Double(file.length) / file.processingFormat.sampleRate
         let played = max(Double(playerTime.sampleTime) - Self.timePitchReadAhead, 0) / playerTime.sampleRate
-        return min(deck.segmentStart + played, duration)
+        deck.lastPosition = min(deck.segmentStart + played, duration)
+        return deck.lastPosition
     }
 
     func setRate(_ rate: Double, deck index: Int) {
@@ -231,9 +287,20 @@ final class DecksAudioEngine {
         self.engine.disconnectNodeOutput(self.masterSum)
         self.engine.disconnectNodeOutput(self.cueSum)
         self.engine.disconnectNodeOutput(self.phonesMix)
+        self.engine.disconnectNodeOutput(self.aggregateMix)
         let stereo = self.stereoFormat
-        switch self.routing {
-        case .split, .twoDevices:
+        self.engine.disconnectNodeInput(self.engine.outputNode)
+        if let converters = self.converters {
+            self.engine.disconnectNodeOutput(converters.master)
+            self.engine.disconnectNodeOutput(converters.headphones)
+            if self.routing == .twoDevices {
+                self.connectTwoDevices(converters.master, converters.headphones, stereo: stereo)
+                return
+            }
+        }
+        self.engine.connect(main, to: self.engine.outputNode, format: nil)
+        switch self.activeRouting {
+        case .split:
             guard let mono = AVAudioFormat(standardFormatWithSampleRate: stereo.sampleRate, channels: 1) else { return }
             self.engine.connect(self.masterSum, to: [
                 AVAudioConnectionPoint(node: main, bus: 0),
@@ -243,9 +310,31 @@ final class DecksAudioEngine {
             self.engine.connect(self.phonesMix, to: main, fromBus: 0, toBus: 1, format: mono)
             self.masterSum.destination(forMixer: main, bus: 0)?.pan = -1
             self.phonesMix.destination(forMixer: main, bus: 1)?.pan = 1
-        case .mainOnly:
+        case .mainOnly, .twoDevices:
             self.engine.connect(self.masterSum, to: main, fromBus: 0, toBus: 0, format: stereo)
             self.masterSum.destination(forMixer: main, bus: 0)?.pan = 0
+        }
+    }
+
+    /// Master to the aggregate's channels 1–2 (the main device), headphones to 3–4 (the headphones device).
+    private func connectTwoDevices(_ master: AVAudioUnit, _ headphones: AVAudioUnit, stereo: AVAudioFormat) {
+        guard let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 4) else { return }
+        let four = AVAudioFormat(standardFormatWithSampleRate: stereo.sampleRate, channelLayout: layout)
+        self.engine.connect(self.masterSum, to: [
+            AVAudioConnectionPoint(node: master, bus: 0),
+            AVAudioConnectionPoint(node: self.phonesMix, bus: 1),
+        ], fromBus: 0, format: stereo)
+        self.engine.connect(self.cueSum, to: self.phonesMix, fromBus: 0, toBus: 0, format: stereo)
+        self.engine.connect(self.phonesMix, to: headphones, format: stereo)
+        self.engine.connect(master, to: self.aggregateMix, fromBus: 0, toBus: 0, format: four)
+        self.engine.connect(headphones, to: self.aggregateMix, fromBus: 0, toBus: 1, format: four)
+        self.engine.connect(self.aggregateMix, to: self.engine.outputNode, format: four)
+        for (unit, map) in [(master, [0, 1, -1, -1]), (headphones, [-1, -1, 0, 1])] as [(AVAudioUnit, [Int32])] {
+            let size = UInt32(map.count * MemoryLayout<Int32>.size)
+            let status = AudioUnitSetProperty(unit.audioUnit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Global, 0, map, size)
+            if status != noErr {
+                self.logger.error("Could not map an output device's channels: \(status)")
+            }
         }
     }
 

@@ -177,4 +177,102 @@ final class DecksAudioEngineTests: XCTestCase {
         XCTAssertEqual(eq.bands[2].filterType, .lowShelf)
         XCTAssertEqual(eq.bands[2].frequency, 70)
     }
+
+    func testInterruptionIsReportedOnlyWhenTheEngineStopped() throws {
+        let (engine, avEngine) = try self.makeEngine()
+        var interruptions = 0
+        engine.onInterruption = { interruptions += 1 }
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: avEngine)
+        XCTAssertEqual(interruptions, 0)
+        avEngine.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: avEngine)
+        XCTAssertEqual(interruptions, 1)
+        engine.stop()
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: avEngine)
+        XCTAssertEqual(interruptions, 1)
+    }
+
+    // MARK: - Two devices (plan Task 12)
+
+    /// A 4-channel offline engine standing in for the aggregate: main on 1–2, headphones on 3–4.
+    private func makeFourChannelEngine() async throws -> (DecksAudioEngine, AVAudioEngine) {
+        let layout = try XCTUnwrap(AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 4))
+        let four = AVAudioFormat(standardFormatWithSampleRate: 44100, channelLayout: layout)
+        let avEngine = AVAudioEngine()
+        try avEngine.enableManualRenderingMode(.offline, format: four, maximumFrameCount: 4096)
+        let engine = DecksAudioEngine(engine: avEngine)
+        try await engine.prepareTwoDevices()
+        try engine.start(routing: .twoDevices)
+        engine.load(try AVAudioFile(forReading: self.url), deck: 0)
+        return (engine, avEngine)
+    }
+
+    private func renderFour(_ avEngine: AVAudioEngine, seconds: Double) throws -> [Float] {
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: avEngine.manualRenderingFormat, frameCapacity: 4096))
+        var channels = [[Float]](repeating: [], count: 4)
+        var remaining = Int(seconds * 44100)
+        while remaining > 0 {
+            _ = try avEngine.renderOffline(AVAudioFrameCount(min(441, remaining)), to: buffer)
+            let count = Int(buffer.frameLength)
+            for channel in 0 ..< 4 {
+                channels[channel] += Array(UnsafeBufferPointer(start: buffer.floatChannelData?[channel], count: count))
+            }
+            remaining -= count
+        }
+        return channels.map { samples in
+            let tail = samples[(samples.count / 2)...]
+            return sqrt(tail.reduce(0) { $0 + $1 * $1 } / Float(max(tail.count, 1)))
+        }
+    }
+
+    func testTwoDevicesPutsMasterOnOneTwo() async throws {
+        let (engine, avEngine) = try await self.makeFourChannelEngine()
+        engine.apply(self.mixer(fader: 1, mix: 0))
+        engine.seek(deck: 0, to: 0, play: true)
+        let rms = try self.renderFour(avEngine, seconds: 0.5)
+        XCTAssertGreaterThan(rms[0], 0.1)
+        XCTAssertGreaterThan(rms[1], 0.1)
+        XCTAssertLessThan(rms[2], 1e-4)
+        XCTAssertLessThan(rms[3], 1e-4)
+    }
+
+    func testTwoDevicesPutsCueOnThreeFour() async throws {
+        let (engine, avEngine) = try await self.makeFourChannelEngine()
+        engine.apply(self.mixer(fader: 0, cue: true, mix: 0))
+        engine.seek(deck: 0, to: 0, play: true)
+        let rms = try self.renderFour(avEngine, seconds: 0.5)
+        XCTAssertLessThan(rms[0], 1e-4)
+        XCTAssertLessThan(rms[1], 1e-4)
+        XCTAssertGreaterThan(rms[2], 0.1)
+        XCTAssertGreaterThan(rms[3], 0.1)
+    }
+
+    /// Unplugging the headphones, then plugging them back in.
+    func testLeavingAndReturningToTwoDevices() async throws {
+        let (engine, avEngine) = try await self.makeFourChannelEngine()
+        engine.apply(self.mixer(fader: 1, cue: true, mix: 0))
+        try engine.setOutput(device: nil, routing: .mainOnly)
+        engine.seek(deck: 0, to: 0, play: true)
+        XCTAssertLessThan(try self.renderFour(avEngine, seconds: 0.5)[2], 1e-4)
+        try engine.setOutput(device: nil, routing: .twoDevices)
+        let rms = try self.renderFour(avEngine, seconds: 0.5)
+        XCTAssertGreaterThan(rms[0], 0.1)
+        XCTAssertGreaterThan(rms[2], 0.1)
+    }
+
+    /// Not Split: the cue would play out loud on the speakers.
+    func testTwoDevicesUnpreparedFallsBackToMainOnly() throws {
+        let (engine, _) = try self.makeEngine(routing: .twoDevices)
+        XCTAssertEqual(engine.activeRouting, .mainOnly)
+    }
+
+    /// CoreAudio stops the engine by itself when a device goes away; the decks must resume where they were.
+    func testPositionSurvivesTheEngineStopping() throws {
+        let (engine, avEngine) = try self.makeEngine()
+        engine.seek(deck: 0, to: 1, play: true)
+        _ = try self.render(avEngine, seconds: 0.5)
+        XCTAssertEqual(try XCTUnwrap(engine.position(deck: 0)), 1.5, accuracy: 0.01)
+        avEngine.stop()
+        XCTAssertEqual(try XCTUnwrap(engine.position(deck: 0)), 1.5, accuracy: 0.01)
+    }
 }

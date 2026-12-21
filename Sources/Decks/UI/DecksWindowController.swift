@@ -13,16 +13,18 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
 
     private let mainPlayer: AudioPlayer
+    private let outputs: DecksOutputSession?
     private let content: DecksContentView
     private var clock: Timer?
     private var started = false
     private var closed = false
     private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
 
-    init(controller: DecksController, mainPlayer: AudioPlayer) {
+    init(controller: DecksController, mainPlayer: AudioPlayer, outputs: DecksOutputSession? = nil) {
         self.controller = controller
         self.mainPlayer = mainPlayer
-        self.content = DecksContentView(controller: controller)
+        self.outputs = outputs
+        self.content = DecksContentView(controller: controller, outputs: outputs)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: Self.minimumContentSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -53,10 +55,14 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
                 self.mainPlayer.pause()
             }
             do {
-                try self.controller.engine.start(routing: .split)
+                try self.controller.engine.start(routing: .mainOnly)
             } catch {
                 self.logger.error("Could not start the console engine: \(error.localizedDescription, privacy: .public)")
             }
+            self.controller.engine.onInterruption = { [weak self] in
+                self?.outputs?.restart()
+            }
+            self.outputs?.start()
             self.startClock()
         }
         super.showWindow(sender)
@@ -83,6 +89,7 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
         self.clock?.invalidate()
         self.clock = nil
         self.controller.shutDown()
+        self.outputs?.stop()
         self.onClose?()
     }
 
@@ -109,8 +116,8 @@ final class DecksContentView: NSView {
     let strip: DecksScreenView
     let panel: DecksPanelView
 
-    init(controller: DecksController) {
-        self.strip = DecksScreenView(controller: controller)
+    init(controller: DecksController, outputs: DecksOutputSession?) {
+        self.strip = DecksScreenView(controller: controller, outputs: outputs)
         self.panel = DecksPanelView(controller: controller)
         super.init(frame: .zero)
         self.addSubview(self.strip)

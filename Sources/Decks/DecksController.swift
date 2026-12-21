@@ -34,7 +34,6 @@ final class DecksController {
         }
     }
 
-    var headphonesDisconnected = false
     private(set) var meterLevels: (Float, Float) = (0, 0)
 
     @ObservationIgnored private let playlist: PlaylistManager
