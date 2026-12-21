@@ -5,7 +5,7 @@ import CoreGraphics
 enum AmpXMetrics {
     static let compositionWidth: CGFloat = 490
     static let playerHeight: CGFloat = 223.5
-    static let equalizerHeight: CGFloat = 225.5
+    static let equalizerHeight = playerHeight
     static let playlistHeight: CGFloat = 305
     static let entheaHeight: CGFloat = 290
     static let moduleGap: CGFloat = 6
@@ -130,39 +130,34 @@ enum AmpXMetrics {
 
     // MARK: - Equalizer (content coordinates, ReferenceMeasurementsV2 eq-measurements-v2)
 
-    static let eqOnToggle = CGRect(x: 14, y: 10, width: 56, height: 28)
-    static let eqAutoToggle = CGRect(x: 74, y: 10, width: 72, height: 28)
-    static let eqPresetsButton = CGRect(x: 384, y: 10, width: 92, height: 28)
-    /// Button-local lamps, label ink (left edge, baseline) and dropdown triangle.
-    static let eqOnIndicator = CGRect(x: 7, y: 10, width: 8, height: 8)
-    static let eqAutoIndicator = CGRect(x: 7, y: 10, width: 8, height: 8)
-    static let eqOnLabelInk = CGPoint(x: 21, y: 18.5)
-    static let eqAutoLabelInk = CGPoint(x: 21, y: 18.5)
-    static let eqPresetsLabelInk = CGPoint(x: 10, y: 18.5)
-    static let eqPresetsTriangle = CGRect(x: 76, y: 11, width: 8, height: 6)
+    static let eqOnToggle = CGRect(x: 17, y: 9, width: 56, height: 28)
+    static let eqAutoToggle = CGRect(x: 77, y: 9, width: 72, height: 28)
+    static let eqPresetsButton = CGRect(x: 381, y: 9, width: 92, height: 28)
+    static let eqOnIndicator = CGRect(x: 14.5, y: 10, width: 8, height: 8)
+    static let eqAutoIndicator = CGRect(x: 15, y: 10, width: 8, height: 8)
+    static let eqOnLabelInk = CGPoint(x: 28.5, y: 18.5)
+    static let eqAutoLabelInk = CGPoint(x: 29, y: 18.5)
+    static let eqPresetsLabelInk = CGPoint(x: 13.5, y: 18.5)
+    static let eqPresetsTriangle = CGRect(x: 72.5, y: 11, width: 8, height: 6)
 
-    /// Curve drawn on the panel (no well): edge knots at the frame edges, band knots from +20 pt at 18.39 pt pitch.
-    static let eqCurveFrame = CGRect(x: 161, y: 5, width: 201, height: 42)
+    static let eqCurveWell = CGRect(x: 157, y: 6, width: 216, height: 38)
+    static let eqCurveFrame = eqCurveWell.insetBy(dx: 7.5, dy: 3)
     static let eqCurveFirstBandOffset: CGFloat = 20
     static let eqCurveBandPitch: CGFloat = 18.39
-    static let eqGridMinY: CGFloat = 10
-    static let eqGridMaxY: CGFloat = 47
 
-    /// Band centers on an even 34 pt pitch.
-    static let eqPreampCenterX: CGFloat = 36
-    static let eqBandCenterX: [CGFloat] = [135, 169, 203, 237, 271, 305, 339, 373, 407, 441]
+    static let eqPreampCenterX: CGFloat = 39.5
+    static let eqBandCenterX: [CGFloat] = [143, 177, 211, 245, 279, 313, 347, 381, 415, 449]
     static let eqSliderSlotSize = CGSize(width: 12, height: 110)
-    static let eqSliderSlotCenterY: CGFloat = 108
+    static let eqSliderSlotCenterY: CGFloat = 107
     static let eqSliderThumbSize = CGSize(width: 20, height: 20)
-    /// Thumb-center travel: +12 dB at the 59 pt tick row, −12 dB at 157 pt.
+    /// Thumb-center travel: +12 dB at the 58 pt tick row, −12 dB at 156 pt.
     static let eqSliderTravel: CGFloat = 98
     static let eqTickWidth: CGFloat = 6.5
     static let eqPreampTickOffset: CGFloat = 15.75
     static let eqOuterBandTickOffset: CGFloat = 17.25
-    static let eqDecibelLabelCenterX: CGFloat = 80
-    static let eqDecibelLabelBaselines: [CGFloat] = [63.5, 112.5, 161.5]
-    static let eqPreampLabelInkX: CGFloat = 20
-    static let eqBandLabelBaseline: CGFloat = 180.5
+    static let eqDecibelLabelCenterX: CGFloat = 83.5
+    static let eqDecibelLabelBaselines: [CGFloat] = [62.5, 111.5, 160.5]
+    static let eqBandLabelBaseline: CGFloat = 179.5
 
     // MARK: - Playlist (content coordinates, playlist-measurements-v2)
 

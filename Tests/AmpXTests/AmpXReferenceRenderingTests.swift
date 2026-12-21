@@ -371,7 +371,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         }
         stackPlaylist.setRowViewportHeight(AmpXMetrics.defaultPlaylistViewportHeight)
         // Player, Equalizer and Playlist windows stacked flush, each rounded to whole points.
-        XCTAssertEqual(layout.size.height, 755, accuracy: 0.01)
+        XCTAssertEqual(layout.size.height, 224 + 224 + 305, accuracy: 0.01)
         try self.export(self.deterministicPNG(of: stack), named: "stack-static.png", backingScale: window.backingScaleFactor)
         withExtendedLifetime([singleWindow, window]) {}
     }
@@ -483,5 +483,20 @@ final class AmpXReferenceRenderingTests: XCTestCase {
 
     func allSubviews(of root: NSView) -> [NSView] {
         root.subviews.flatMap { [$0] + self.allSubviews(of: $0) }
+    }
+}
+
+extension AmpXReferenceRenderingTests {
+    func testEqualizerMatchesPlayerAndCentersItsControls() {
+        let frames = EqualizerModuleContent.topRowFrames
+        XCTAssertEqual(AmpXMetrics.equalizerHeight, AmpXMetrics.playerHeight)
+        XCTAssertEqual(frames.on.minX, AmpXMetrics.playerDisplayWell.minX)
+        XCTAssertEqual(frames.presets.maxX, AmpXMetrics.playerTrackWell.maxX)
+        XCTAssertEqual(frames.curve.minX - frames.auto.maxX, frames.presets.minX - frames.curve.maxX)
+        let centers = [AmpXMetrics.eqPreampCenterX] + AmpXMetrics.eqBandCenterX
+        for (item, center) in zip(EqualizerModuleContent.sliderLabelLayout(), centers) {
+            let label = AmpXLabel(text: item.text, color: skin.text, fontSize: 12.5, weight: .regular)
+            XCTAssertEqual(item.rect.minX + label.inkBounds(skin: skin).midX, center, accuracy: 0.25)
+        }
     }
 }

@@ -81,6 +81,10 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         self.scaled(CGRect(x: 4, y: 2, width: 29, height: 24.5))
     }
 
+    private var usesInsetHeader: Bool {
+        self.moduleID == .player || self.moduleID == .equalizer
+    }
+
     func headerButtonLayout() -> [(button: HeaderButton, frame: CGRect)] {
         var layout: [(button: HeaderButton, frame: CGRect)] = []
         if self.moduleID == .player {
@@ -88,7 +92,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         }
         layout.append((.collapse, self.scaled(AmpXMetrics.headerCollapseButton)))
         layout.append((.close, self.scaled(AmpXMetrics.headerCloseButton)))
-        let offset = self.rightAnchorOffset - (self.moduleID == .player ? 2 * self.scale : 0)
+        let offset = self.rightAnchorOffset - (self.usesInsetHeader ? 2 * self.scale : 0)
         guard offset != 0 else { return layout }
         return layout.map { ($0.button, $0.frame.offsetBy(dx: offset, dy: 0)) }
     }
@@ -118,7 +122,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
     private var titlePlacement: TitlePlacement? {
         switch self.moduleID {
         case .player: nil
-        case .equalizer: TitlePlacement(brandInkX: 175.5, titleInkX: 243.5, baseline: 21, ruleGapBefore: 19.5, ruleGapAfter: 18)
+        case .equalizer: TitlePlacement(brandInkX: 171.5, titleInkX: 239.5, baseline: 21, ruleGapBefore: 15.5, ruleGapAfter: 18)
         case .playlist: TitlePlacement(brandInkX: 185, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
         case .enthea: TitlePlacement(brandInkX: nil, titleInkX: 243.5, baseline: 21, ruleGapBefore: 19.5, ruleGapAfter: 16.5)
         case .library: TitlePlacement(brandInkX: nil, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
@@ -169,13 +173,17 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         }
     }
 
+    private var ruleY: CGFloat {
+        (AmpXMetrics.headerRuleY + (self.usesInsetHeader ? 1 : 0)) * self.scale
+    }
+
     private func drawTitleAndRules(in context: CGContext, backingScale: CGFloat) {
         if let placement = titlePlacement {
             self.drawPlacedTitleAndRules(placement, in: context, backingScale: backingScale)
             return
         }
         let group = self.titleGroupFrame
-        let ruleY = (AmpXMetrics.headerRuleY + (self.moduleID == .player ? 1 : 0)) * self.scale
+        let ruleY = self.ruleY
         let ruleHeight = AmpXMetrics.headerRuleHeight * self.scale
         let leftMaxX = group.minX - AmpXMetrics.headerRuleGapBeforeTitle * self.scale
         let rightMinX = group.maxX + AmpXMetrics.headerRuleGapAfterTitle * self.scale
@@ -213,7 +221,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         let titleX = titleInkX - titleInk.minX
         let baseline = placement.baseline * self.scale
 
-        let ruleY = AmpXMetrics.headerRuleY * self.scale
+        let ruleY = self.ruleY
         let ruleHeight = AmpXMetrics.headerRuleHeight * self.scale
         let leftMinX = AmpXMetrics.headerRuleMinX * self.scale
         let leftMaxX = brandInkX - placement.ruleGapBefore * self.scale

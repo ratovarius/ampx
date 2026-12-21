@@ -87,7 +87,7 @@ struct ClassicModernSkin: AmpXSkin {
         let frame = self.snapped(contentFrame, backingScale: backingScale)
         context.setFillColor(rgb(8, 12, 24).cgColor)
         context.fill(frame.insetBy(dx: -0.5, dy: -0.5))
-        self.drawVerticalGradient(
+        self.drawGradient(
             in: frame,
             stops: [(0, rgb(27, 38, 62)), (1, rgb(23, 32, 54))],
             context: context
@@ -138,25 +138,25 @@ struct ClassicModernSkin: AmpXSkin {
 
         switch style {
         case .normal:
-            self.drawVerticalGradient(in: face, stops: Hardware.face, context: context)
+            self.drawGradient(in: face, stops: Hardware.face, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges)
         case .hovered:
-            self.drawVerticalGradient(in: face, stops: Hardware.hovered, context: context)
+            self.drawGradient(in: face, stops: Hardware.hovered, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.scaled(Hardware.hoverBands))
         case .pressed:
-            self.drawVerticalGradient(in: face, stops: Hardware.pressed, context: context)
+            self.drawGradient(in: face, stops: Hardware.pressed, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.scaled(Hardware.pressedBands))
         case .menu:
-            self.drawVerticalGradient(in: face, stops: Hardware.menuFace, context: context)
+            self.drawGradient(in: face, stops: Hardware.menuFace, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges)
         case .menuHovered:
-            self.drawVerticalGradient(in: face, stops: Hardware.menuHovered, context: context)
+            self.drawGradient(in: face, stops: Hardware.menuHovered, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.scaled(Hardware.hoverBands))
         case .menuPressed:
-            self.drawVerticalGradient(in: face, stops: Hardware.menuPressed, context: context)
+            self.drawGradient(in: face, stops: Hardware.menuPressed, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.scaled(Hardware.pressedBands))
         case .surface:
-            self.drawVerticalGradient(
+            self.drawGradient(
                 in: face,
                 stops: [(0, rgb(39, 51, 76)), (1, rgb(31, 42, 64))],
                 context: context
@@ -213,7 +213,7 @@ struct ClassicModernSkin: AmpXSkin {
         let color = TrackColor(r: ramp.r, g: ramp.g, b: ramp.b)
         // Winamp's full-width bar: the ramp color spans the whole track; only its color follows the value.
         self.drawTrackShell(track, context: context) { inner in
-            self.drawVerticalGradient(in: inner, stops: [
+            self.drawGradient(in: inner, stops: [
                 (0, rgb(color.r * 0.88, color.g * 0.85, color.b)),
                 (0.2, rgb(color.r, color.g, color.b)),
                 (0.8, rgb(color.r, color.g, color.b)),
@@ -228,7 +228,7 @@ struct ClassicModernSkin: AmpXSkin {
 
     func neutralTrack(_ rect: CGRect, in context: CGContext, backingScale: CGFloat) {
         self.drawTrackShell(self.snapped(rect, backingScale: backingScale), context: context) { inner in
-            self.drawVerticalGradient(in: inner, stops: [(0, rgb(12, 18, 33)), (1, rgb(17, 26, 44))], context: context)
+            self.drawGradient(in: inner, stops: [(0, rgb(12, 18, 33)), (1, rgb(17, 26, 44))], context: context)
         }
     }
 
@@ -275,12 +275,15 @@ struct ClassicModernSkin: AmpXSkin {
             let cut = material.travelsVertically
                 ? CGRect(x: thumb.midX - 4, y: thumb.midY + offset - 0.5 + sink, width: 8, height: 1)
                 : CGRect(x: thumb.midX + offset - 0.5, y: thumb.midY - 4 + sink, width: 1, height: 8)
-            if material == .engraved {
+            if material == .engraved || material == .steelLevel {
                 let pixel = 1 / backingScale
                 context.setFillColor(self.borderDark.cgColor)
                 context.fill(cut)
                 context.setFillColor(self.faceInkDim.cgColor)
-                context.fill(CGRect(x: cut.maxX, y: cut.minY + pixel, width: pixel, height: cut.height))
+                let highlight = material.travelsVertically
+                    ? CGRect(x: cut.minX + pixel, y: cut.maxY, width: cut.width, height: pixel)
+                    : CGRect(x: cut.maxX, y: cut.minY + pixel, width: pixel, height: cut.height)
+                context.fill(highlight)
             } else {
                 context.fill(cut)
             }
@@ -358,7 +361,7 @@ struct ClassicModernSkin: AmpXSkin {
         }
     }
 
-    private func drawVerticalGradient(in rect: CGRect, stops: [(CGFloat, NSColor)], context: CGContext) {
+    private func drawGradient(in rect: CGRect, stops: [(CGFloat, NSColor)], horizontal: Bool = false, context: CGContext) {
         guard let gradient = CGGradient(
             colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
             colors: stops.map(\.1.cgColor) as CFArray,
@@ -368,8 +371,8 @@ struct ClassicModernSkin: AmpXSkin {
         context.clip(to: rect)
         context.drawLinearGradient(
             gradient,
-            start: CGPoint(x: rect.midX, y: rect.minY),
-            end: CGPoint(x: rect.midX, y: rect.maxY),
+            start: horizontal ? CGPoint(x: rect.minX, y: rect.midY) : CGPoint(x: rect.midX, y: rect.minY),
+            end: horizontal ? CGPoint(x: rect.maxX, y: rect.midY) : CGPoint(x: rect.midX, y: rect.maxY),
             options: []
         )
         context.restoreGState()
@@ -408,11 +411,17 @@ extension ClassicModernSkin {
         let color = self.levelColor(decibels: decibels)
         let bottom = LevelRGB(r: color.r, g: color.g * 0.96, b: color.b * 0.5)
         self.drawTrackShell(self.snapped(slot, backingScale: backingScale), context: context) { bar in
-            self.drawVerticalGradient(in: bar, stops: [
+            self.drawGradient(in: bar, stops: [
                 (0, rgb(color.r, color.g, min(255, color.b + 40))),
                 (0.05, color.color),
                 (1, bottom.color),
             ], context: context)
+            self.drawGradient(in: bar, stops: [
+                (0, NSColor.black.withAlphaComponent(0.42)),
+                (0.25, NSColor.black.withAlphaComponent(0.16)),
+                (0.55, NSColor.black.withAlphaComponent(0.12)),
+                (1, NSColor.black.withAlphaComponent(0.26)),
+            ], horizontal: true, context: context)
         }
     }
 
