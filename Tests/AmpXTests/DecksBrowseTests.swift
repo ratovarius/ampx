@@ -2,16 +2,6 @@
 import XCTest
 
 final class DecksBrowseTests: XCTestCase {
-    func testTakeForLoadAdvancesAndStaysOnLast() {
-        var browse = DecksBrowse()
-        browse.playlistChanged(count: 5)
-        XCTAssertEqual(browse.takeForLoad(count: 5), 0)
-        XCTAssertEqual(browse.takeForLoad(count: 5), 1)
-        browse.move(10, count: 5)
-        XCTAssertEqual(browse.takeForLoad(count: 5), 4)
-        XCTAssertEqual(browse.takeForLoad(count: 5), 4)
-    }
-
     func testMoveClamps() {
         var browse = DecksBrowse()
         browse.playlistChanged(count: 5)
@@ -27,6 +17,5 @@ final class DecksBrowseTests: XCTestCase {
         XCTAssertEqual(browse.highlighted, 1)
         browse.playlistChanged(count: 0)
         XCTAssertNil(browse.highlighted)
-        XCTAssertNil(browse.takeForLoad(count: 0))
     }
 }

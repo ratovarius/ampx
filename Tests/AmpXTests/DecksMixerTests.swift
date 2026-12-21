@@ -49,16 +49,4 @@ final class DecksMixerTests: XCTestCase {
         XCTAssertEqual(mixer.headphoneGains.master, 1)
     }
 
-    func testLoadLock() {
-        var mixer = DecksMixer()
-        mixer.channels[0].fader = 1
-        mixer.crossfader = 0.5
-        XCTAssertFalse(mixer.loadAllowed(deck: 0, isPlaying: true))
-        XCTAssertTrue(mixer.loadAllowed(deck: 0, isPlaying: false))
-        mixer.crossfader = 1
-        XCTAssertTrue(mixer.loadAllowed(deck: 0, isPlaying: true))
-        mixer.crossfader = 0.5
-        mixer.channels[0].fader = 0
-        XCTAssertTrue(mixer.loadAllowed(deck: 0, isPlaying: true))
-    }
 }

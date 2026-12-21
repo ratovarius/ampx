@@ -61,11 +61,6 @@ struct DecksMixer: Equatable, Sendable {
         (Float(min(1, 2 * (1 - self.headphonesMix))), Float(min(1, 2 * self.headphonesMix)))
     }
 
-    /// LOAD is refused while that deck plays and its channel is audible.
-    func loadAllowed(deck: Int, isPlaying: Bool) -> Bool {
-        !isPlaying || self.channelGain(deck) <= 0.001
-    }
-
     private static func tenths(_ hz: Double) -> Float {
         Float((hz * 10).rounded() / 10)
     }

@@ -56,10 +56,9 @@ final class DecksController {
 
     // MARK: - Loading
 
+    /// LOAD: refused while the deck plays, as with rekordbox's Load Lock.
     func load(deck: Int) {
-        guard self.mixer.loadAllowed(deck: deck, isPlaying: self.decks[deck].isPlaying),
-              let row = self.browse.takeForLoad(count: self.playlist.tracks.count)
-        else { return }
+        guard !self.decks[deck].isPlaying, let row = self.browse.highlighted, row < self.playlist.tracks.count else { return }
         self.load(self.playlist.tracks[row], deck: deck)
     }
 
@@ -80,8 +79,10 @@ final class DecksController {
         self.pendingLoads[deck]?.cancel()
         self.engine.load(file, deck: deck)
         let duration = Double(file.length) / file.processingFormat.sampleRate
-        self.decks[deck] = DeckState(track: track, duration: duration)
-        self.engine.setRate(1, deck: deck)
+        // TEMPO and BEAT SYNC stay as they are, like the hardware's controls.
+        let old = self.decks[deck]
+        self.decks[deck] = DeckState(track: track, tempo: old.tempo, duration: duration, sync: old.sync)
+        self.setBend(0, deck: deck)
         self.pendingLoads[deck] = Task { [source] in
             let info = await source.info(for: track)
             guard !Task.isCancelled, self.decks[deck].track?.id == track.id else { return }
@@ -89,6 +90,10 @@ final class DecksController {
             self.decks[deck].info = info
             self.rowInfo[track.id] = info
             self.decks[deck].transport = transport
+            if info.grid == nil {
+                self.setSync(false, deck: 0)
+                self.setSync(false, deck: 1)
+            }
             self.engine.seek(deck: deck, to: transport.cuePoint, play: false)
             self.decks[deck].position = transport.cuePoint
             let peaks = try? await WaveformPeaks.compute(url: url)

@@ -64,7 +64,9 @@ final class DecksControllerTests: XCTestCase {
         return DecksController(playlist: self.playlist, source: source, engine: self.engine)
     }
 
-    private func load(_ controller: DecksController, deck: Int) async {
+    /// Loads Playlist row `row` (the deck's own row by default), as the rotary selector and LOAD do.
+    private func load(_ controller: DecksController, deck: Int, row: Int? = nil) async {
+        controller.browse.move((row ?? deck) - (controller.browse.highlighted ?? 0), count: 3)
         controller.load(deck: deck)
         await controller.pendingLoad(deck)?.value
     }
@@ -84,14 +86,14 @@ final class DecksControllerTests: XCTestCase {
         XCTAssertEqual(controller.decks[0].track?.title, "grid")
         XCTAssertEqual(controller.decks[0].position, 0.5, accuracy: 1e-6)
         XCTAssertEqual(controller.decks[0].transport?.cuePoint, 0.5)
-        XCTAssertEqual(controller.browse.highlighted, 1)
+        XCTAssertEqual(controller.browse.highlighted, 0)
     }
 
     func testLoadLockRefuses() async throws {
         let controller = self.makeController()
         await self.load(controller, deck: 0)
-        controller.mixer.channels[0].fader = 1
-        controller.mixer.crossfader = 0.5
+        controller.mixer.channels[0].fader = 0
+        controller.browse.move(1, count: 3)
         controller.playPressed(deck: 0)
         try self.render(seconds: 0.2)
         controller.load(deck: 0)
@@ -100,13 +102,34 @@ final class DecksControllerTests: XCTestCase {
         XCTAssertTrue(controller.decks[0].isPlaying)
     }
 
+    func testLoadKeepsTheTempo() async throws {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        controller.setTempoSlider(0.5, deck: 0)
+        await self.load(controller, deck: 0, row: 1)
+        XCTAssertEqual(controller.decks[0].track?.title, "grid2")
+        XCTAssertEqual(controller.decks[0].tempo.slider, 0.5)
+        let timePitch = try XCTUnwrap(self.engine.testing_nodes.decks[0][1] as? AVAudioUnitTimePitch)
+        XCTAssertEqual(timePitch.rate, 1.05, accuracy: 1e-6)
+    }
+
+    func testLoadKeepsSyncOnlyWithAGrid() async {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        await self.load(controller, deck: 1)
+        controller.syncPressed(deck: 1)
+        await self.load(controller, deck: 1, row: 0)
+        XCTAssertTrue(controller.decks[1].sync)
+        await self.load(controller, deck: 1, row: 2)
+        XCTAssertFalse(controller.decks[1].sync)
+    }
+
     func testUnknownTrackLoadsAtZeroWithoutSync() async {
         let controller = self.makeController()
-        controller.browse.move(2, count: 3)
-        await self.load(controller, deck: 0)
+        await self.load(controller, deck: 0, row: 2)
         XCTAssertEqual(controller.decks[0].track?.title, "plain")
         XCTAssertEqual(controller.decks[0].position, 0)
-        await self.load(controller, deck: 1)
+        await self.load(controller, deck: 1, row: 1)
         controller.playPressed(deck: 1)
         controller.syncPressed(deck: 0)
         XCTAssertFalse(controller.decks[0].sync)
@@ -152,7 +175,6 @@ final class DecksControllerTests: XCTestCase {
     func testSyncOnAPausedDeckStartsInPhase() async throws {
         let controller = self.makeController()
         await self.load(controller, deck: 0)
-        controller.browse.move(-3, count: 3)
         await self.load(controller, deck: 1)
         controller.playPressed(deck: 0)
         try self.render(seconds: 0.3)
