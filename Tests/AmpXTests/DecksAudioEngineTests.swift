@@ -140,6 +140,12 @@ final class DecksAudioEngineTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(engine.position(deck: 0)), 0.75, accuracy: 0.01)
     }
 
+    func testPositionBeforeFirstRenderIsTheSeekPoint() throws {
+        let (engine, _) = try self.makeEngine()
+        engine.seek(deck: 0, to: 1.5, play: true)
+        XCTAssertEqual(try XCTUnwrap(engine.position(deck: 0)), 1.5)
+    }
+
     func testPausedPositionHolds() throws {
         let (engine, avEngine) = try self.makeEngine()
         engine.seek(deck: 0, to: 1, play: true)

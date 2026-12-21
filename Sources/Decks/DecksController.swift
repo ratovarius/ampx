@@ -1,0 +1,274 @@
+import AVFoundation
+import Foundation
+import Observation
+import os
+
+/// The Practice Decks' state, joining the deck models, the mixer and the console engine (Practice Decks spec).
+@MainActor
+@Observable
+final class DecksController {
+    struct DeckState {
+        var track: Track?
+        var info: DeckTrackInfo?
+        var transport: DeckTransport?
+        var tempo = DeckTempo()
+        var position: Double = 0
+        var duration: Double = 0
+        var isPlaying = false
+        var peaks: WaveformPeaks?
+        var sync = false
+    }
+
+    private(set) var decks = [DeckState(), DeckState()]
+    var mixer = DecksMixer() {
+        didSet { self.engine.apply(self.mixer) }
+    }
+
+    var browse = DecksBrowse()
+    var shiftHeld = false
+    var quantize = true {
+        didSet {
+            for index in self.decks.indices {
+                self.decks[index].transport?.quantize = self.quantize
+            }
+        }
+    }
+
+    var headphonesDisconnected = false
+    private(set) var meterLevels: (Float, Float) = (0, 0)
+
+    @ObservationIgnored private let playlist: PlaylistManager
+    @ObservationIgnored private let source: DecksTrackSource
+    @ObservationIgnored let engine: DecksAudioEngine
+    @ObservationIgnored private var pendingLoads: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
+
+    init(playlist: PlaylistManager, source: DecksTrackSource, engine: DecksAudioEngine) {
+        self.playlist = playlist
+        self.source = source
+        self.engine = engine
+        self.browse.playlistChanged(count: playlist.tracks.count)
+        engine.apply(self.mixer)
+    }
+
+    func pendingLoad(_ deck: Int) -> Task<Void, Never>? {
+        self.pendingLoads[deck]
+    }
+
+    // MARK: - Loading
+
+    func load(deck: Int) {
+        guard self.mixer.loadAllowed(deck: deck, isPlaying: self.decks[deck].isPlaying),
+              let row = self.browse.takeForLoad(count: self.playlist.tracks.count)
+        else { return }
+        self.load(self.playlist.tracks[row], deck: deck)
+    }
+
+    func loadHighlightedIntoIdleDeck() {
+        let deck = self.decks[0].isPlaying && !self.decks[1].isPlaying ? 1 : 0
+        self.load(deck: deck)
+    }
+
+    private func load(_ track: Track, deck: Int) {
+        guard let url = track.url else { return }
+        let file: AVAudioFile
+        do {
+            file = try AVAudioFile(forReading: url)
+        } catch {
+            self.logger.error("Could not open \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        self.pendingLoads[deck]?.cancel()
+        self.engine.load(file, deck: deck)
+        let duration = Double(file.length) / file.processingFormat.sampleRate
+        self.decks[deck] = DeckState(track: track, duration: duration)
+        self.engine.setRate(1, deck: deck)
+        self.pendingLoads[deck] = Task { [source] in
+            let info = await source.info(for: track)
+            guard !Task.isCancelled, self.decks[deck].track?.id == track.id else { return }
+            let transport = DeckTransport(grid: info.grid, duration: duration, cues: info.cues, quantize: self.quantize)
+            self.decks[deck].info = info
+            self.decks[deck].transport = transport
+            self.engine.seek(deck: deck, to: transport.cuePoint, play: false)
+            self.decks[deck].position = transport.cuePoint
+            let peaks = try? await WaveformPeaks.compute(url: url)
+            guard self.decks[deck].track?.id == track.id else { return }
+            self.decks[deck].peaks = peaks
+            self.pendingLoads[deck] = nil
+        }
+    }
+
+    // MARK: - Transport
+
+    func cueDown(deck: Int) {
+        guard var transport = self.decks[deck].transport else { return }
+        let commands = self.shiftHeld
+            ? transport.shiftCue()
+            : transport.cueDown(position: self.currentPosition(deck), isPlaying: self.decks[deck].isPlaying)
+        self.decks[deck].transport = transport
+        self.run(commands, deck: deck)
+    }
+
+    func cueUp(deck: Int) {
+        guard var transport = self.decks[deck].transport else { return }
+        let commands = transport.cueUp()
+        self.decks[deck].transport = transport
+        self.run(commands, deck: deck)
+    }
+
+    func playPressed(deck: Int) {
+        guard var transport = self.decks[deck].transport else { return }
+        let commands = transport.playPressed(isPlaying: self.decks[deck].isPlaying)
+        self.decks[deck].transport = transport
+        self.run(commands, deck: deck)
+    }
+
+    func pad(_ pad: Int, deck: Int) {
+        guard var transport = self.decks[deck].transport else { return }
+        if self.shiftHeld {
+            transport.shiftPadPressed(pad)
+            self.decks[deck].transport = transport
+            return
+        }
+        let commands = transport.padPressed(pad, position: self.currentPosition(deck), isPlaying: self.decks[deck].isPlaying)
+        self.decks[deck].transport = transport
+        self.run(commands, deck: deck)
+    }
+
+    func seek(deck: Int, to time: Double) {
+        guard self.decks[deck].track != nil else { return }
+        self.engine.seek(deck: deck, to: time, play: self.decks[deck].isPlaying)
+        self.decks[deck].position = self.engine.position(deck: deck) ?? time
+    }
+
+    func search(deck: Int, by seconds: Double) {
+        self.seek(deck: deck, to: self.currentPosition(deck) + seconds)
+    }
+
+    private func run(_ commands: [DeckCommand], deck: Int) {
+        for command in commands {
+            switch command {
+            case .play:
+                self.engine.play(deck: deck)
+                self.decks[deck].isPlaying = true
+            case .pause:
+                self.engine.pause(deck: deck)
+                self.decks[deck].isPlaying = false
+            case let .seek(time):
+                self.engine.seek(deck: deck, to: time, play: self.decks[deck].isPlaying)
+            }
+        }
+        self.decks[deck].position = self.engine.position(deck: deck) ?? self.decks[deck].position
+    }
+
+    private func currentPosition(_ deck: Int) -> Double {
+        self.engine.position(deck: deck) ?? self.decks[deck].position
+    }
+
+    // MARK: - Tempo
+
+    func syncPressed(deck: Int) {
+        if self.shiftHeld {
+            self.decks[deck].tempo.range = self.decks[deck].tempo.range.next
+            self.pushRate(deck)
+            return
+        }
+        if self.decks[deck].sync {
+            self.setSync(false, deck: deck)
+            return
+        }
+        let leader = 1 - deck
+        guard self.decks[leader].isPlaying,
+              let followerGrid = self.decks[deck].info?.grid,
+              let leaderGrid = self.decks[leader].info?.grid
+        else { return }
+        self.setSync(false, deck: leader)
+        self.setSync(true, deck: deck)
+        self.updateSyncRate(deck)
+        let offset = BeatSync.phaseOffset(
+            followerGrid: followerGrid,
+            followerTime: self.currentPosition(deck),
+            leaderGrid: leaderGrid,
+            leaderTime: self.currentPosition(leader)
+        )
+        self.seek(deck: deck, to: self.currentPosition(deck) + offset)
+    }
+
+    func setTempoSlider(_ value: Double, deck: Int) {
+        self.decks[deck].tempo.slider = min(max(value, -1), 1)
+        self.pushRate(deck)
+    }
+
+    func stepTempo(_ points: Double, deck: Int) {
+        self.decks[deck].tempo.step(points)
+        self.pushRate(deck)
+    }
+
+    func setBend(_ bend: Double, deck: Int) {
+        self.decks[deck].tempo.bend = bend
+        self.pushRate(deck)
+    }
+
+    /// The tempo the deck plays at now, without the jog's bend.
+    func effectiveBPM(deck: Int) -> Double? {
+        let state = self.decks[deck]
+        guard let bpm = state.info?.grid?.localBPM(at: state.position) ?? state.info?.bpm else { return nil }
+        return bpm * (1 + state.tempo.percent / 100)
+    }
+
+    private func setSync(_ on: Bool, deck: Int) {
+        self.decks[deck].sync = on
+        if !on {
+            self.decks[deck].tempo.syncRate = nil
+            self.pushRate(deck)
+        }
+    }
+
+    private func updateSyncRate(_ deck: Int) {
+        let leader = 1 - deck
+        guard self.decks[deck].sync,
+              let rate = BeatSync.rate(
+                  followerGrid: self.decks[deck].info?.grid,
+                  followerTime: self.decks[deck].position,
+                  leaderGrid: self.decks[leader].info?.grid,
+                  leaderTime: self.decks[leader].position,
+                  leaderRate: self.decks[leader].tempo.rate
+              )
+        else { return }
+        self.decks[deck].tempo.syncRate = rate
+        self.pushRate(deck)
+    }
+
+    private func pushRate(_ deck: Int) {
+        self.engine.setRate(self.decks[deck].tempo.rate, deck: deck)
+    }
+
+    // MARK: - Clock
+
+    func tick() {
+        for deck in self.decks.indices where self.decks[deck].track != nil {
+            let position = self.currentPosition(deck)
+            self.decks[deck].position = position
+            if self.decks[deck].isPlaying, position >= self.decks[deck].duration {
+                self.engine.pause(deck: deck)
+                self.decks[deck].isPlaying = false
+            }
+        }
+        for deck in self.decks.indices {
+            self.updateSyncRate(deck)
+        }
+        self.meterLevels = self.engine.meterLevels
+    }
+
+    func playlistChanged() {
+        self.browse.playlistChanged(count: self.playlist.tracks.count)
+    }
+
+    func shutDown() {
+        for task in self.pendingLoads.values {
+            task.cancel()
+        }
+        self.pendingLoads = [:]
+        self.engine.stop()
+    }
+}

@@ -156,7 +156,7 @@ final class DecksAudioEngine {
         let deck = self.decks[index]
         guard let file = deck.file else { return nil }
         guard deck.isPlaying,
-              let render = deck.player.lastRenderTime,
+              let render = deck.player.lastRenderTime, render.isSampleTimeValid,
               let playerTime = deck.player.playerTime(forNodeTime: render), playerTime.sampleRate > 0
         else { return deck.segmentStart }
         let duration = Double(file.length) / file.processingFormat.sampleRate

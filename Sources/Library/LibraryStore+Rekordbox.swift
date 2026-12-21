@@ -117,6 +117,13 @@ extension LibraryStore {
 
     /// Each row's stored phrase stamp (JSON `RekordboxFileStamp` of its `.EXT`), for rows that have one.
     /// A row's packed beatgrid and phrases, for Automix's mix points.
+    /// A row's packed rekordbox cues, for the Practice Decks' Auto Cue and hot cue pads.
+    func cues(rowID: UUID) throws -> Data? {
+        var descriptor = FetchDescriptor<LibraryTrack>(predicate: #Predicate { $0.id == rowID })
+        descriptor.fetchLimit = 1
+        return try self.modelContext.fetch(descriptor).first?.cues
+    }
+
     func mixData(rowID: UUID) throws -> (beatGrid: Data?, phrases: Data?) {
         var descriptor = FetchDescriptor<LibraryTrack>(predicate: #Predicate { $0.id == rowID })
         descriptor.fetchLimit = 1
