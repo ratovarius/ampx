@@ -142,7 +142,7 @@ Behaviour as the manual gives it for rekordbox, unless marked.
 | **LOAD** (left / right) | Loads the highlighted BROWSE row into deck 1 / 2. The highlight stays; the user turns the selector to the next track, as on the console. Refused while that deck plays (rekordbox's Load Lock) |
 | **Rotary selector** | Moves the BROWSE highlight |
 | **TRIM** | −∞ … +9 dB, as printed |
-| **HI / MID / LOW** | −26 … +6 dB, as printed. Three-band EQ (my call: 13 kHz shelf, 1 kHz bell, 70 Hz shelf, as a starting point). LOW fully down must remove the bass well enough for a bass swap; tuned by ear |
+| **HI / MID / LOW** | −26 … +6 dB, as printed. Three-band EQ (my call: 13 kHz shelf, 1 kHz bell, 200 Hz low shelf). LOW fully down takes at least 20 dB off at 60 and 100 Hz, for a bass swap; the user judges it by ear |
 | **CFX** | Filter (rekordbox's default Sound Color FX): centre off, left low-pass, right high-pass |
 | Channel level meters | Pre-fader level, as the manual says |
 | **CUE 1 / CUE 2** | Sends that channel to the headphones. Either or both |
@@ -210,6 +210,8 @@ Meters read the trim output. `timePitch.rate = tempo × sync correction × jog b
 - The aggregate is destroyed when the window closes and on app quit.
 
 The 4-channel route through `AVAudioEngine` onto the aggregate (channel map on the output unit, or a multi-channel final mixer) is the riskiest part. **A spike comes before it** and proves it: two tones, one per device, from one engine, for 10 minutes with no drift or glitch. The spike also measures the **fixed delay** between the speakers and the headphones: sharing one clock prevents drift, not an offset. If the offset is audible when beatmatching by ear, the earlier output is delayed to match. If the spike fails, the fallback is a manual-rendering engine driven by a CoreAudio IOProc on the aggregate.
+
+**As built:** `AVAudioEngine` plays the aggregate as four channels. Each stereo mix goes through a converter unit whose channel map puts it on 1–2 (main) or 3–4 (headphones), and a mixer adds them up. A matrix mixer was tried first, but `AVAudioEngine` throws when it is torn down. On this Mac with the USB-C adapter, the devices *report* about 17.6 ms (speakers) and 2.1 ms (adapter) of latency, so the headphones may lead by about 15 ms. Still to do by the user: the 10-minute listening check and hearing whether that offset matters.
 
 ## Data
 
