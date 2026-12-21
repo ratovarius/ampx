@@ -95,7 +95,7 @@ enum PlaylistRowLayout {
         let durationBox = CGRect(x: column.maxX - durationWidth, y: row.minY, width: durationWidth, height: row.height)
 
         var titleBox = self.titleRect(in: row)
-        let minimumTitleX = numberRect.maxX + font.maximumAdvancement.width / 2
+        let minimumTitleX = numberRect.maxX + 11
         if titleBox.minX < minimumTitleX {
             titleBox = CGRect(
                 x: minimumTitleX,

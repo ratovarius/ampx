@@ -220,20 +220,6 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         }
     }
 
-    func testPlaylistRowTextColumnsStaySeparate() {
-        let row = PlaylistRowLayout.rowRect(index: 0, width: AmpXMetrics.playlistRows.width)
-        let column = PlaylistRowLayout.durationRect(in: row)
-        XCTAssertEqual(column.width, 42)
-        let longTitle = String(repeating: "Very Long Artist Name - ", count: 4)
-        for number in [1, 10, 100, 1000] {
-            let text = PlaylistRowLayout.textLayout(number: number, title: longTitle, duration: "59:59", in: row)
-            XCTAssertGreaterThanOrEqual(text.numberRect.minX, row.minX, "Number \(number) clipped")
-            XCTAssertLessThanOrEqual(text.numberRect.maxX, text.titleRect.minX, "Number \(number) overlaps title")
-            XCTAssertLessThanOrEqual(text.titleRect.maxX, text.durationRect.minX, "Title overlaps duration for \(number)")
-            XCTAssertTrue(column.insetBy(dx: -0.01, dy: -0.01).contains(text.durationRect), "Duration leaves its column")
-        }
-    }
-
     // MARK: - Deterministic reference capture
 
     /// Display-only values matching `screenshots/AmpX.png`. Spectrum levels/peaks are in segments (of 6).
@@ -331,10 +317,11 @@ final class AmpXReferenceRenderingTests: XCTestCase {
             .init(title: "Sunnexo - Please Wait", duration: "4:15"),
             .init(title: "Omaru Polka - Persona", duration: "4:56"),
         ],
-        selectedIndex: 3,
+        selectedIndex: 2,
         currentIndex: 3,
-        elapsedTotalText: "0:00/27:45",
-        remainingText: "-02:12"
+        summaryText: "7 tracks · 27:45",
+        elapsedTotalText: "1:38 / 3:50",
+        remainingText: "−2:12 left"
     )
 
     func testPlaylistAndFullStackReferenceCapturesAreDeterministic() throws {
@@ -487,6 +474,20 @@ final class AmpXReferenceRenderingTests: XCTestCase {
 }
 
 extension AmpXReferenceRenderingTests {
+    func testPlaylistRowTextColumnsStaySeparate() {
+        let row = PlaylistRowLayout.rowRect(index: 0, width: AmpXMetrics.playlistRows.width)
+        let column = PlaylistRowLayout.durationRect(in: row)
+        XCTAssertEqual(column.width, 42)
+        let longTitle = String(repeating: "Very Long Artist Name - ", count: 4)
+        for number in [1, 10, 100, 1000] {
+            let text = PlaylistRowLayout.textLayout(number: number, title: longTitle, duration: "59:59", in: row)
+            XCTAssertGreaterThanOrEqual(text.numberRect.minX, row.minX, "Number \(number) clipped")
+            XCTAssertLessThanOrEqual(text.numberRect.maxX, text.titleRect.minX, "Number \(number) overlaps title")
+            XCTAssertLessThanOrEqual(text.titleRect.maxX, text.durationRect.minX, "Title overlaps duration for \(number)")
+            XCTAssertTrue(column.insetBy(dx: -0.01, dy: -0.01).contains(text.durationRect), "Duration leaves its column")
+        }
+    }
+
     func testEqualizerMatchesPlayerAndCentersItsControls() {
         let frames = EqualizerModuleContent.topRowFrames
         XCTAssertEqual(AmpXMetrics.equalizerHeight, AmpXMetrics.playerHeight)

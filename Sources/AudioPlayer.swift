@@ -22,7 +22,10 @@ final class PlaybackClock: ObservableObject {
 class AudioPlayer: NSObject, ObservableObject {
     static let shared = AudioPlayer()
 
-    @Published var isPlaying = false
+    @Published private(set) var isPaused = false
+    @Published var isPlaying = false {
+        didSet { if self.isPlaying { self.isPaused = false } }
+    }
     /// Playback position lives on a dedicated observable so its ~10 Hz updates re-render
     /// only the time readouts that observe `playbackClock`, not every view that observes
     /// the player. `currentTime` forwards to it so existing call sites are unchanged.
@@ -380,6 +383,7 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private func resetMainActorStateForNewTrack(_ track: Track) {
         self.stopTimer()
+        self.isPaused = false
         self.isPlaying = false
         self.currentTime = 0
         self.currentTrack = track
@@ -515,6 +519,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.isPausedInternal = true
 
             self.runOnMainActor(weak: self) { player in
+                player.isPaused = true
                 player.isPlaying = false
                 player.stopTimer()
                 player.updateNowPlayingInfo()
@@ -565,6 +570,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.isPausedInternal = false
 
             self.runOnMainActor(weak: self) { player in
+                player.isPaused = false
                 player.isPlaying = false
                 player.currentTime = 0
                 player.stopTimer()
@@ -948,6 +954,7 @@ class AudioPlayer: NSObject, ObservableObject {
                 if let generation, generation != player.playbackGeneration {
                     return
                 }
+                player.isPaused = false
                 player.isPlaying = false
                 player.currentTime = 0
                 player.stopTimer()

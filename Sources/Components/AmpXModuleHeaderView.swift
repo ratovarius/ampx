@@ -82,7 +82,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
     }
 
     private var usesInsetHeader: Bool {
-        self.moduleID == .player || self.moduleID == .equalizer
+        self.moduleID == .player || self.moduleID == .equalizer || self.moduleID == .playlist
     }
 
     func headerButtonLayout() -> [(button: HeaderButton, frame: CGRect)] {
@@ -123,7 +123,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         switch self.moduleID {
         case .player: nil
         case .equalizer: TitlePlacement(brandInkX: 171.5, titleInkX: 239.5, baseline: 21, ruleGapBefore: 15.5, ruleGapAfter: 18)
-        case .playlist: TitlePlacement(brandInkX: 185, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
+        case .playlist: TitlePlacement(brandInkX: 181, titleInkX: 240.5, baseline: 21, ruleGapBefore: 14.5, ruleGapAfter: 16)
         case .enthea: TitlePlacement(brandInkX: nil, titleInkX: 243.5, baseline: 21, ruleGapBefore: 19.5, ruleGapAfter: 16.5)
         case .library: TitlePlacement(brandInkX: nil, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
         }

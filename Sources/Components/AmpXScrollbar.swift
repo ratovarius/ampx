@@ -2,6 +2,8 @@ import AppKit
 import CoreGraphics
 
 final class AmpXScrollbar: AmpXControlView {
+    var usesPlaylistStyle = false
+
     var offset: CGFloat = 0 {
         didSet { needsDisplay = true }
     }
@@ -54,7 +56,15 @@ final class AmpXScrollbar: AmpXControlView {
         let backingScale = window?.backingScaleFactor ?? 1
 
         // Trough, arrows and handle use the shared track and key materials and states.
-        skin.neutralTrack(self.trackRect(), in: context, backingScale: backingScale)
+        let track = self.trackRect()
+        if self.usesPlaylistStyle {
+            context.saveGState()
+            context.clip(to: track)
+            skin.neutralTrack(track.insetBy(dx: 0, dy: -3), in: context, backingScale: backingScale)
+            context.restoreGState()
+        } else {
+            skin.neutralTrack(track, in: context, backingScale: backingScale)
+        }
         let hovered = self.hoveredPart
         for (part, rect, glyph) in [
             (Part.up, self.upArrowRect(), AmpXMetrics.playlistScrollbarUpGlyph),
@@ -66,7 +76,8 @@ final class AmpXScrollbar: AmpXControlView {
             self.drawArrow(up: part == .up, in: self.glyphRect(glyph, in: rect).offsetBy(dx: 0, dy: sink), context: context)
         }
         let thumbStyle = AmpXFaceStyle.resolve(pressed: self.isDraggingThumb, hovered: hovered == .thumb)
-        skin.metallicThumb(self.thumbRect(), material: .goldTab, style: thumbStyle, in: context, backingScale: backingScale)
+        let material: AmpXThumbMaterial = self.usesPlaylistStyle ? .steelLevel : .goldTab
+        skin.metallicThumb(self.thumbRect(), material: material, style: thumbStyle, in: context, backingScale: backingScale)
 
         if !isEnabled {
             context.setFillColor(skin.background.withAlphaComponent(0.35).cgColor)

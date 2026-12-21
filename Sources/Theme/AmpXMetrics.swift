@@ -162,11 +162,11 @@ enum AmpXMetrics {
     // MARK: - Playlist (content coordinates, playlist-measurements-v2)
 
     /// Black row area inside the rows well; its height is the default viewport (reference: 196 pt).
-    static let playlistRows = CGRect(x: 15.5, y: 10, width: 437, height: 196)
+    static let playlistRows = CGRect(x: 18.5, y: 10, width: 431, height: 196)
     /// Well lip around the row area: left, top, right, bottom.
     static let playlistRowsWellOutsets = (left: CGFloat(2), top: CGFloat(1.5), right: CGFloat(2.5), bottom: CGFloat(2))
     /// Scrollbar x/width; it spans the rows well lip, from 1.5 pt above the row area to 2 pt below it.
-    static let playlistScrollbar = CGRect(x: 456, y: 8.5, width: 20, height: 199.5)
+    static let playlistScrollbar = CGRect(x: 453, y: 8.5, width: 20, height: 199.5)
     static let playlistScrollbarUpButtonHeight: CGFloat = 20
     static let playlistScrollbarDownButtonHeight: CGFloat = 20
     static let playlistScrollbarThumbLength: CGFloat = 36
@@ -179,10 +179,10 @@ enum AmpXMetrics {
     /// Resize strip along the Playlist content's bottom edge, below every footer control.
     static let playlistResizeStripHeight: CGFloat = 6
     /// Resize grip offset from the Playlist content's bottom-right corner, clear of LIST OPTS.
-    static let playlistResizeGrip = CGRect(x: -20, y: -12, width: 14, height: 10.5)
+    static let playlistResizeGrip = CGRect(x: -30, y: -25, width: 14, height: 14)
     static let playlistDurationColumnWidth: CGFloat = 42
     /// Row text in row coordinates: number advance ends at 27, titles start at 38, durations end 12.75 pt
-    /// before the row's trailing edge (reference ink: number 27 pt, title 53.5 pt, duration 442 pt in content).
+    /// before the row's trailing edge.
     static let playlistRowNumberMaxX: CGFloat = 27
     static let playlistRowTitleX: CGFloat = 38
     static let playlistDurationTrailingInset: CGFloat = 12.75
@@ -190,27 +190,19 @@ enum AmpXMetrics {
 
     /// Footer-local frames (footer origin at the row area's left content edge x = 0).
     static let playlistFooterButtons: [(label: String, rect: CGRect)] = [
-        ("ADD", CGRect(x: 14, y: 4, width: 44, height: 28)),
-        ("REM", CGRect(x: 62, y: 4, width: 44, height: 28)),
-        ("SEL", CGRect(x: 110, y: 4, width: 44, height: 28)),
-        ("MISC", CGRect(x: 158, y: 4, width: 44, height: 28)),
-        ("LIST OPTS", CGRect(x: 394, y: 4, width: 82, height: 28)),
+        ("ADD", CGRect(x: 17, y: 4, width: 44, height: 28)),
+        ("REM", CGRect(x: 65, y: 4, width: 44, height: 28)),
+        ("SEL", CGRect(x: 113, y: 4, width: 44, height: 28)),
+        ("MISC", CGRect(x: 161, y: 4, width: 44, height: 28)),
+        ("LIST OPTS", CGRect(x: 391, y: 4, width: 82, height: 28)),
     ]
-    /// Footer controls at or beyond this reference x keep their right anchor when the Playlist is wider.
-    static let playlistFooterRightGroupMinX: CGFloat = 206
-    static let playlistFooterCounterWell = CGRect(x: 206, y: 4, width: 184, height: 28)
-    /// Counter text ink left edge and baseline, relative to the counter well.
-    static let playlistFooterCounterInk = CGPoint(x: 48, y: 18.5)
-    static let playlistFooterRemainingWell = CGRect(x: 346, y: 36, width: 44, height: 20)
-    static let playlistFooterRemainingBaseline: CGFloat = 14.5
+    static let playlistFooterSummaryWell = CGRect(x: 209, y: 4, width: 178, height: 28)
+    static let playlistFooterCounterWell = CGRect(x: 17, y: 36, width: 188, height: 20)
+    static let playlistFooterRemainingWell = CGRect(x: 349, y: 36, width: 107, height: 20)
     static let playlistFooterReadoutFontSize: CGFloat = 12
-    static let playlistFooterTransport: [(frame: CGRect, glyph: CGRect)] = [
-        (CGRect(x: 206, y: 36, width: 24, height: 20), CGRect(x: 7, y: 5, width: 10, height: 10)),
-        (CGRect(x: 234, y: 36, width: 24, height: 20), CGRect(x: 7, y: 5, width: 10, height: 10)),
-        (CGRect(x: 262, y: 36, width: 24, height: 20), CGRect(x: 7, y: 5, width: 10, height: 10)),
-        (CGRect(x: 290, y: 36, width: 24, height: 20), CGRect(x: 7, y: 5, width: 10, height: 10)),
-        (CGRect(x: 318, y: 36, width: 24, height: 20), CGRect(x: 7, y: 5, width: 10, height: 10)),
-    ]
+    static let playlistFooterTransport: [(frame: CGRect, glyph: CGRect)] = (0 ..< 5).map { index in
+        (CGRect(x: 209 + index * 28, y: 36, width: 24, height: 20), CGRect(x: 7, y: 5, width: 10, height: 10))
+    }
 
     enum MetadataDigitStyle: String {
         case mono

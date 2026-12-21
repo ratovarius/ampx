@@ -5,6 +5,10 @@ import UniformTypeIdentifiers
 final class PlaylistRowsView: AmpXControlView {
     private static let dragThreshold: CGFloat = 6
 
+    var playbackIcon: AmpXIcon? {
+        didSet { needsDisplay = true }
+    }
+
     weak var manager: PlaylistManager?
     weak var keyboardAdapter: PlaylistKeyboardAdapter?
 
@@ -108,14 +112,20 @@ final class PlaylistRowsView: AmpXControlView {
             let color = PlaylistRowLayout.textColor(isSelected: item.isSelected, isCurrent: item.isCurrent, skin: skin)
             let text = PlaylistRowLayout.textLayout(number: index + 1, title: item.title, duration: item.duration, in: row, skin: skin)
             let size = AmpXMetrics.playlistRowFontSize
-            AmpXLabel(text: "\(index + 1).", color: color, fontSize: size)
+            let numberColor = item.isCurrent ? color : color.withAlphaComponent(0.66)
+            let durationColor = item.isCurrent ? color : color.withAlphaComponent(0.82)
+            if item.isCurrent, let icon = self.playbackIcon {
+                let marker = CGRect(x: text.titleRect.minX - 9, y: row.midY - 4, width: 6, height: 8)
+                icon.draw(in: marker, context: context, skin: skin, color: skin.green)
+            }
+            AmpXLabel(text: "\(index + 1).", color: numberColor, fontSize: size)
                 .draw(x: text.numberRect.minX, baseline: text.baseline, context: context, skin: skin)
             context.saveGState()
             context.clip(to: text.titleRect)
             AmpXLabel(text: item.title, color: color, fontSize: size)
                 .draw(x: text.titleRect.minX, baseline: text.baseline, context: context, skin: skin)
             context.restoreGState()
-            AmpXLabel(text: item.duration, color: color, fontSize: size)
+            AmpXLabel(text: item.duration, color: durationColor, fontSize: size)
                 .draw(x: text.durationRect.minX, baseline: text.baseline, context: context, skin: skin)
         }
         context.restoreGState()

@@ -12,6 +12,7 @@ struct PlaylistReferencePresentation: Equatable {
     var rows: [Row]
     var selectedIndex: Int?
     var currentIndex: Int?
+    var summaryText: String
     var elapsedTotalText: String
     var remainingText: String
 }
@@ -33,10 +34,8 @@ final class PlaylistModuleContent: AmpXModuleContent {
     var referencePresentation: PlaylistReferencePresentation? {
         didSet {
             self.rowsView.reference = self.referencePresentation
-            self.footerView.setReferenceReadouts(
-                elapsedTotal: self.referencePresentation?.elapsedTotalText,
-                remaining: self.referencePresentation?.remainingText
-            )
+            self.footerView.reference = self.referencePresentation
+            self.updatePlaybackIndicator()
         }
     }
 
@@ -91,7 +90,6 @@ final class PlaylistModuleContent: AmpXModuleContent {
 
     override func setEffectivelyVisible(_ visible: Bool) {
         super.setEffectivelyVisible(visible)
-        self.footerView.setEffectivelyVisible(visible)
         guard visible != self.playlistIsActive else { return }
         self.playlistIsActive = visible
         if visible {
@@ -135,6 +133,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
             self?.rowsView.revealCursor()
         }
 
+        self.scrollbar.usesPlaylistStyle = true
         self.scrollbar.fixedThumbLength = AmpXMetrics.playlistScrollbarThumbLength
         self.scrollbar.onScroll = { [weak self] offset in
             self?.setScrollOffset(offset)
@@ -149,7 +148,25 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.layoutControls()
     }
 
+    private func updatePlaybackIndicator() {
+        let icon: AmpXIcon? = if let reference = self.referencePresentation {
+            reference.currentIndex == nil ? nil : .play
+        } else if self.audioPlayer.isPlaying {
+            .play
+        } else {
+            self.audioPlayer.isPaused ? .pause : nil
+        }
+        self.rowsView.playbackIcon = icon
+        self.footerView.setPlaybackIcon(icon)
+    }
+
     private func bindModels() {
+        self.audioPlayer.$isPlaying.combineLatest(self.audioPlayer.$isPaused)
+            .sink { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.updatePlaybackIndicator() }
+            }
+            .store(in: &self.cancellables)
+
         self.manager.$tracks
             .receive(on: DispatchQueue.main)
             .sink { [weak self] tracks in
@@ -263,6 +280,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
+        self.drawChassis(in: context)
         skin.displayWell(Self.rowsWellRect(for: self.rowsView.frame), in: context, backingScale: backingScale)
     }
 }
