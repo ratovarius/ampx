@@ -40,6 +40,13 @@ final class DecksController {
     @ObservationIgnored private let source: DecksTrackSource
     @ObservationIgnored let engine: DecksAudioEngine
     @ObservationIgnored private var pendingLoads: [Int: Task<Void, Never>] = [:]
+    /// Clock ticks left before a mouse bend ends, by deck.
+    @ObservationIgnored private var bendTicks: [Int: Int] = [:]
+    /// Seconds of track per jog turn: SHIFT search, and paused (one turn of a 33⅓ rpm record).
+    private static let searchPerTurn = 20.0
+    private static let nudgePerTurn = 1.8
+    /// A held jog key moves a paused deck 0.25 s of track per second at the 30 Hz clock.
+    private static let creepPerTick = 0.25 / 30
     @ObservationIgnored private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
 
     init(playlist: PlaylistManager, source: DecksTrackSource, engine: DecksAudioEngine) {
@@ -220,8 +227,22 @@ final class DecksController {
     }
 
     func setBend(_ bend: Double, deck: Int) {
+        self.bendTicks[deck] = nil
         self.decks[deck].tempo.bend = bend
         self.pushRate(deck)
+    }
+
+    /// The mouse on the jog wheel, with Vinyl mode off. SHIFT: fast search. Paused: moves the track slowly, to find
+    /// the first beat by hand. Playing: bends the pitch by the turn rate.
+    func jogTurn(deck: Int, turns: Double, elapsed: Double) {
+        if self.shiftHeld {
+            self.search(deck: deck, by: turns * Self.searchPerTurn)
+        } else if self.decks[deck].isPlaying {
+            self.setBend(min(max(turns / elapsed * 0.1, -0.2), 0.2), deck: deck)
+            self.bendTicks[deck] = 3
+        } else {
+            self.search(deck: deck, by: turns * Self.nudgePerTurn)
+        }
     }
 
     /// The tempo the deck plays at now, without the jog's bend.
@@ -261,6 +282,7 @@ final class DecksController {
     // MARK: - Clock
 
     func tick() {
+        self.tickJog()
         for deck in self.decks.indices where self.decks[deck].track != nil {
             let position = self.currentPosition(deck)
             self.decks[deck].position = position
@@ -273,6 +295,20 @@ final class DecksController {
             self.updateSyncRate(deck)
         }
         self.meterLevels = self.engine.meterLevels
+    }
+
+    /// Ends a mouse bend once the wheel stops, and creeps a paused deck while a jog key is held.
+    private func tickJog() {
+        for deck in self.decks.indices {
+            if let ticks = self.bendTicks[deck] {
+                self.bendTicks[deck] = ticks - 1
+                if ticks == 1 {
+                    self.setBend(0, deck: deck)
+                }
+            } else if !self.decks[deck].isPlaying, self.decks[deck].tempo.bend != 0 {
+                self.search(deck: deck, by: self.decks[deck].tempo.bend > 0 ? Self.creepPerTick : -Self.creepPerTick)
+            }
+        }
     }
 
     var playlistCount: Int {

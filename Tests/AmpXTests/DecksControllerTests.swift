@@ -207,6 +207,42 @@ final class DecksControllerTests: XCTestCase {
         XCTAssertEqual(controller.decks[1].tempo.rate, 1.05, accuracy: 1e-6)
     }
 
+    func testJogMovesAPausedTrack() async {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        controller.jogTurn(deck: 0, turns: 0.5, elapsed: 0.1)
+        XCTAssertEqual(controller.decks[0].position, 1.4, accuracy: 1e-3)
+        XCTAssertFalse(controller.decks[0].isPlaying)
+        XCTAssertEqual(controller.decks[0].tempo.bend, 0)
+        controller.shiftHeld = true
+        controller.jogTurn(deck: 0, turns: 0.1, elapsed: 0.1)
+        XCTAssertEqual(controller.decks[0].position, 3.4, accuracy: 1e-3)
+    }
+
+    func testJogBendEndsWhenTheWheelStops() async {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        controller.playPressed(deck: 0)
+        controller.jogTurn(deck: 0, turns: 0.05, elapsed: 0.1)
+        XCTAssertEqual(controller.decks[0].tempo.bend, 0.05, accuracy: 1e-9)
+        controller.tick()
+        controller.tick()
+        XCTAssertEqual(controller.decks[0].tempo.bend, 0.05, accuracy: 1e-9)
+        controller.tick()
+        XCTAssertEqual(controller.decks[0].tempo.bend, 0)
+    }
+
+    func testHeldJogKeyCreepsAPausedTrack() async {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        controller.setBend(0.03, deck: 0)
+        for _ in 0 ..< 30 {
+            controller.tick()
+        }
+        XCTAssertEqual(controller.decks[0].position, 0.75, accuracy: 0.01)
+        XCTAssertEqual(controller.decks[0].tempo.bend, 0.03, accuracy: 1e-9)
+    }
+
     func testShiftSyncCyclesRange() async {
         let controller = self.makeController()
         await self.load(controller, deck: 0)

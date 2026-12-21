@@ -16,8 +16,8 @@ final class DecksPanelView: NSView {
     private var drag: Drag?
     /// ⌥ held: each control shows its key.
     private var showsKeys = false
-    /// Seconds of audio one jog turn searches with SHIFT held.
-    private static let searchPerTurn = 4.0
+    /// Console keys now down, with the clock ticks since each went down.
+    private var heldKeys: [UInt16: Int] = [:]
     /// View points for a knob's full travel.
     private static let knobTravel = 150.0
     private static let browseStep = 20.0
@@ -235,13 +235,7 @@ final class DecksPanelView: NSView {
             var delta = angle - previous
             if delta > .pi { delta -= 2 * .pi }
             if delta < -.pi { delta += 2 * .pi }
-            if self.controller.shiftHeld {
-                self.controller.search(deck: deck, by: delta / (2 * .pi) * Self.searchPerTurn)
-            } else {
-                let elapsed = max(event.timestamp - time, 1.0 / 240)
-                let omega = delta / elapsed
-                self.controller.setBend(min(max(omega / (2 * .pi) * 0.1, -0.2), 0.2), deck: deck)
-            }
+            self.controller.jogTurn(deck: deck, turns: delta / (2 * .pi), elapsed: max(event.timestamp - time, 1.0 / 240))
             self.drag = .jog(deck: deck, angle: angle, time: event.timestamp)
         case let .browse(origin, rows):
             let target = Int(((origin.y - point.y) / Self.browseStep).rounded(.towardZero))
@@ -327,14 +321,37 @@ final class DecksPanelView: NSView {
             super.keyDown(with: event)
             return
         }
-        if event.isARepeat, !action.repeats {
-            return
-        }
+        guard !event.isARepeat else { return }
+        self.heldKeys[event.keyCode] = 0
         self.perform(action)
         self.needsDisplay = true
     }
 
+    /// Repeats every held key, not just the last one as macOS does: after 0.4 s, 15 times a second. The window's
+    /// 30 Hz clock calls it.
+    func repeatHeldKeys() {
+        for (keyCode, ticks) in self.heldKeys {
+            guard let action = DecksKeyMap.action(keyCode: keyCode), action.repeats else { continue }
+            self.heldKeys[keyCode] = ticks + 1
+            if ticks + 1 >= 12, (ticks + 1).isMultiple(of: 2) {
+                self.perform(action)
+            }
+        }
+    }
+
+    /// The key-ups will go elsewhere (another window, or a ⌘ shortcut): let everything go.
+    func releaseKeys() {
+        self.heldKeys = [:]
+        self.controller.shiftHeld = false
+        self.showsKeys = false
+        for deck in 0 ..< 2 {
+            self.controller.cueUp(deck: deck)
+            self.controller.setBend(0, deck: deck)
+        }
+    }
+
     override func keyUp(with event: NSEvent) {
+        self.heldKeys[event.keyCode] = nil
         switch DecksKeyMap.action(keyCode: event.keyCode) {
         case let .cue(deck):
             self.controller.cueUp(deck: deck)
@@ -349,6 +366,9 @@ final class DecksPanelView: NSView {
     }
 
     override func flagsChanged(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) {
+            self.releaseKeys()
+        }
         self.controller.shiftHeld = event.modifierFlags.contains(.shift)
         self.showsKeys = event.modifierFlags.contains(.option)
         self.needsDisplay = true
@@ -364,6 +384,8 @@ final class DecksPanelView: NSView {
         case let .hotCue(deck, pad): self.controller.pad(pad, deck: deck)
         case let .faderStep(deck, step):
             self.controller.mixer.channels[deck].fader = min(max(self.controller.mixer.channels[deck].fader + step, 0), 1)
+        case let .lowStep(deck, step):
+            self.controller.mixer.channels[deck].low = min(max(self.controller.mixer.channels[deck].low + step, 0), 1)
         case let .headphonesCue(deck): self.controller.mixer.channels[deck].cue.toggle()
         case let .load(deck): self.controller.load(deck: deck)
         case let .crossfader(step): self.controller.mixer.crossfader = min(max(self.controller.mixer.crossfader + step, 0), 1)

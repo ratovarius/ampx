@@ -96,7 +96,9 @@ final class DecksWindowTests: XCTestCase {
         XCTAssertTrue(self.window.window?.firstResponder === panel)
         panel.keyDown(with: try self.key(3)) // F: fader 1 up
         panel.keyDown(with: try self.key(3, repeat: true))
-        XCTAssertEqual(self.controller.mixer.channels[0].fader, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(self.controller.mixer.channels[0].fader, 0.05, accuracy: 1e-9)
+        panel.keyDown(with: try self.key(15)) // R: LOW 1 down
+        XCTAssertEqual(self.controller.mixer.channels[0].low, 0.45, accuracy: 1e-9)
         panel.keyDown(with: try self.key(123)) // ←
         XCTAssertEqual(self.controller.mixer.crossfader, 0.45, accuracy: 1e-9)
         panel.keyDown(with: try self.key(49)) // Space
@@ -104,6 +106,40 @@ final class DecksWindowTests: XCTestCase {
         panel.keyDown(with: try self.key(8)) // C: headphones cue 1
         panel.keyDown(with: try self.key(8, repeat: true))
         XCTAssertTrue(self.controller.mixer.channels[0].cue)
+    }
+
+    /// macOS repeats only the last key pressed, so the panel repeats held keys itself.
+    func testTwoHeldKeysRepeatTogether() throws {
+        self.window.showWindow(nil)
+        let panel = try XCTUnwrap(self.window.panelView)
+        self.controller.mixer.channels[0].fader = 0.5
+        self.controller.mixer.channels[1].fader = 0.5
+        panel.keyDown(with: try self.key(2)) // D: fader 1 down
+        panel.keyDown(with: try self.key(38)) // J: fader 2 up
+        for _ in 0 ..< 14 {
+            panel.repeatHeldKeys()
+        }
+        XCTAssertEqual(self.controller.mixer.channels[0].fader, 0.35, accuracy: 1e-9)
+        XCTAssertEqual(self.controller.mixer.channels[1].fader, 0.65, accuracy: 1e-9)
+        panel.keyUp(with: try self.key(2, down: false))
+        panel.repeatHeldKeys()
+        panel.repeatHeldKeys()
+        XCTAssertEqual(self.controller.mixer.channels[0].fader, 0.35, accuracy: 1e-9)
+        XCTAssertEqual(self.controller.mixer.channels[1].fader, 0.7, accuracy: 1e-9)
+    }
+
+    /// Key-ups go to another window once DECKS loses focus.
+    func testLosingFocusReleasesHeldKeys() throws {
+        self.window.showWindow(nil)
+        let panel = try XCTUnwrap(self.window.panelView)
+        panel.keyDown(with: try self.key(38)) // J
+        panel.keyDown(with: try self.key(1)) // S: jog deck 1
+        self.window.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+        for _ in 0 ..< 14 {
+            panel.repeatHeldKeys()
+        }
+        XCTAssertEqual(self.controller.mixer.channels[1].fader, 0.05, accuracy: 1e-9)
+        XCTAssertEqual(self.controller.decks[0].tempo.bend, 0)
     }
 
     func testJogKeyBendsWhileHeld() throws {

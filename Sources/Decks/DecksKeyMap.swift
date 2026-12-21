@@ -10,6 +10,7 @@ enum DecksKeyAction: Equatable, Sendable {
     case sync(Int)
     case hotCue(Int, Int)
     case faderStep(Int, Double)
+    case lowStep(Int, Double)
     case headphonesCue(Int)
     case load(Int)
     case crossfader(Double)
@@ -20,7 +21,7 @@ enum DecksKeyAction: Equatable, Sendable {
     /// Holding the key repeats the action.
     var repeats: Bool {
         switch self {
-        case .tempoStep, .faderStep, .crossfader, .browse: true
+        case .tempoStep, .faderStep, .lowStep, .crossfader, .browse: true
         default: false
         }
     }
@@ -41,11 +42,13 @@ enum DecksKeyMap {
             bindings.append(Binding(keyCode: UInt16(code), label: label, action: action))
         }
         let decks: [[(Int, String)]] = [
-            // cue, play, jog −, jog +, tempo −, tempo +, sync, fader −, fader +, headphones cue, load
+            // cue, play, jog −, jog +, tempo −, tempo +, sync, fader −, fader +, headphones cue, load, low −, low +
             [(kVK_ANSI_Z, "Z"), (kVK_ANSI_X, "X"), (kVK_ANSI_A, "A"), (kVK_ANSI_S, "S"), (kVK_ANSI_Q, "Q"), (kVK_ANSI_W, "W"),
-             (kVK_ANSI_E, "E"), (kVK_ANSI_D, "D"), (kVK_ANSI_F, "F"), (kVK_ANSI_C, "C"), (kVK_Tab, "⇥")],
+             (kVK_ANSI_E, "E"), (kVK_ANSI_D, "D"), (kVK_ANSI_F, "F"), (kVK_ANSI_C, "C"), (kVK_Tab, "⇥"),
+             (kVK_ANSI_R, "R"), (kVK_ANSI_T, "T")],
             [(kVK_ANSI_M, "M"), (kVK_ANSI_Comma, ","), (kVK_ANSI_K, "K"), (kVK_ANSI_L, "L"), (kVK_ANSI_O, "O"), (kVK_ANSI_P, "P"),
-             (kVK_ANSI_I, "I"), (kVK_ANSI_H, "H"), (kVK_ANSI_J, "J"), (kVK_ANSI_N, "N"), (kVK_ANSI_Backslash, "\\")],
+             (kVK_ANSI_I, "I"), (kVK_ANSI_H, "H"), (kVK_ANSI_J, "J"), (kVK_ANSI_N, "N"), (kVK_ANSI_Backslash, "\\"),
+             (kVK_ANSI_Y, "Y"), (kVK_ANSI_U, "U")],
         ]
         let pads: [[(Int, String)]] = [
             [(kVK_ANSI_1, "1"), (kVK_ANSI_2, "2"), (kVK_ANSI_3, "3"), (kVK_ANSI_4, "4")],
@@ -60,10 +63,12 @@ enum DecksKeyMap {
             bind(keys[4].0, keys[4].1, .tempoStep(deck, -0.05))
             bind(keys[5].0, keys[5].1, .tempoStep(deck, 0.05))
             bind(keys[6].0, keys[6].1, .sync(deck))
-            bind(keys[7].0, keys[7].1, .faderStep(deck, -0.1))
-            bind(keys[8].0, keys[8].1, .faderStep(deck, 0.1))
+            bind(keys[7].0, keys[7].1, .faderStep(deck, -0.05))
+            bind(keys[8].0, keys[8].1, .faderStep(deck, 0.05))
             bind(keys[9].0, keys[9].1, .headphonesCue(deck))
             bind(keys[10].0, keys[10].1, .load(deck))
+            bind(keys[11].0, keys[11].1, .lowStep(deck, -0.05))
+            bind(keys[12].0, keys[12].1, .lowStep(deck, 0.05))
             for (index, key) in pads[deck].enumerated() {
                 bind(key.0, key.1, .hotCue(deck, index + 1))
             }
@@ -96,6 +101,7 @@ enum DecksKeyMap {
         case let .sync(deck): .deck(deck, .sync)
         case let .hotCue(deck, pad): .deck(deck, .pad(pad))
         case let .faderStep(deck, _): .mixer(.fader(deck))
+        case let .lowStep(deck, _): .mixer(.low(deck))
         case let .headphonesCue(deck): .mixer(.cue(deck))
         case let .load(deck): .mixer(.load(deck))
         case .crossfader, .crossfaderCentre: .mixer(.crossfader)

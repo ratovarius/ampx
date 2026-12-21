@@ -78,6 +78,10 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
         self.shutDown()
     }
 
+    func windowDidResignKey(_: Notification) {
+        self.content.panel.releaseKeys()
+    }
+
     override func close() {
         super.close()
         self.shutDown()
@@ -105,6 +109,7 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
 
     private func tick() {
         self.controller.playlistChanged()
+        self.content.panel.repeatHeldKeys()
         self.controller.tick()
         self.content.refresh()
     }

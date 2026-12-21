@@ -11,7 +11,7 @@ final class DecksKeyMapTests: XCTestCase {
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_1)), .hotCue(0, 1))
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_A)), .jog(0, -0.03))
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_P)), .tempoStep(1, 0.05))
-        XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_D)), .faderStep(0, -0.1))
+        XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_D)), .faderStep(0, -0.05))
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_N)), .headphonesCue(1))
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_I)), .sync(1))
     }
@@ -23,6 +23,14 @@ final class DecksKeyMapTests: XCTestCase {
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_LeftArrow)), .crossfader(-0.05))
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_DownArrow)), .browse(1))
         XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_Return)), .loadIdle)
+    }
+
+    func testLowKeys() {
+        XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_R)), .lowStep(0, -0.05))
+        XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_T)), .lowStep(0, 0.05))
+        XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_Y)), .lowStep(1, -0.05))
+        XCTAssertEqual(DecksKeyMap.action(keyCode: UInt16(kVK_ANSI_U)), .lowStep(1, 0.05))
+        XCTAssertEqual(DecksKeyMap.label(for: .mixer(.low(0))), "R T")
     }
 
     func testUnmappedKey() {
