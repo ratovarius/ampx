@@ -339,7 +339,7 @@ final class DecksAudioEngine {
     }
 
     private static func configure(_ deck: Deck) {
-        let bands: [(AVAudioUnitEQFilterType, Float)] = [(.highShelf, 13000), (.parametric, 1000), (.lowShelf, 70)]
+        let bands: [(AVAudioUnitEQFilterType, Float)] = [(.highShelf, 13000), (.parametric, 1000), (.lowShelf, 200)]
         for (band, (type, frequency)) in zip(deck.eq.bands, bands) {
             band.filterType = type
             band.frequency = frequency

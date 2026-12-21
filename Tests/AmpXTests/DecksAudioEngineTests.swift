@@ -175,7 +175,6 @@ final class DecksAudioEngineTests: XCTestCase {
         XCTAssertEqual(eq.bands[1].filterType, .parametric)
         XCTAssertEqual(eq.bands[1].frequency, 1000)
         XCTAssertEqual(eq.bands[2].filterType, .lowShelf)
-        XCTAssertEqual(eq.bands[2].frequency, 70)
     }
 
     func testInterruptionIsReportedOnlyWhenTheEngineStopped() throws {
@@ -190,6 +189,37 @@ final class DecksAudioEngineTests: XCTestCase {
         engine.stop()
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: avEngine)
         XCTAssertEqual(interruptions, 1)
+    }
+
+    /// A bass swap needs LOW fully down to take the kick and bassline out, and leave the rest alone.
+    func testLowKillRemovesBass() throws {
+        func cut(_ frequency: Double) throws -> Float {
+            let (engine, avEngine) = try self.makeEngine()
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("decks-low-\(UUID().uuidString).caf")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: self.format, frameCapacity: 88200))
+                buffer.frameLength = 88200
+                for frame in 0 ..< 88200 {
+                    let value = Float(0.5 * sin(2 * Double.pi * frequency * Double(frame) / 44100))
+                    buffer.floatChannelData?[0][frame] = value
+                    buffer.floatChannelData?[1][frame] = value
+                }
+                try AVAudioFile(forWriting: url, settings: self.format.settings).write(from: buffer)
+            }
+            engine.load(try AVAudioFile(forReading: url), deck: 0)
+            var mixer = self.mixer(fader: 1)
+            engine.apply(mixer)
+            engine.seek(deck: 0, to: 0, play: true)
+            let flat = try self.render(avEngine, seconds: 0.8).left
+            mixer.channels[0].low = 0
+            engine.apply(mixer)
+            engine.seek(deck: 0, to: 0, play: true)
+            return try 20 * log10(self.render(avEngine, seconds: 0.8).left / flat)
+        }
+        XCTAssertLessThan(try cut(60), -20)
+        XCTAssertLessThan(try cut(100), -20)
+        XCTAssertEqual(try cut(1000), 0, accuracy: 1)
     }
 
     // MARK: - Two devices (plan Task 12)
