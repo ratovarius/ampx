@@ -72,6 +72,11 @@ enum PlaylistRowLayout {
         skin.font(size: AmpXMetrics.playlistRowFontSize, weight: .regular)
     }
 
+    /// Play or pause symbol between the number and the title.
+    static func markerRect(for text: RowText) -> CGRect {
+        CGRect(x: text.titleRect.minX - 11, y: text.titleRect.midY - 4, width: 6, height: 8)
+    }
+
     /// Numbers right-align to a fixed column; wide numbers push the title right instead of overlapping it.
     static func textLayout(
         number: Int,
@@ -95,7 +100,7 @@ enum PlaylistRowLayout {
         let durationBox = CGRect(x: column.maxX - durationWidth, y: row.minY, width: durationWidth, height: row.height)
 
         var titleBox = self.titleRect(in: row)
-        let minimumTitleX = numberRect.maxX + 11
+        let minimumTitleX = numberRect.maxX + 15
         if titleBox.minX < minimumTitleX {
             titleBox = CGRect(
                 x: minimumTitleX,

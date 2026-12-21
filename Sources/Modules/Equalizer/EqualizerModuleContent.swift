@@ -308,11 +308,14 @@ final class EqualizerModuleContent: AmpXModuleContent {
         ]
         tickXs += zip(centers, centers.dropFirst()).map { ($0 + $1) / 2 }
 
-        for value in [12.0, 0, -12] {
+        for (value, alpha, width) in [
+            (12.0, 0.65, AmpXMetrics.eqTickWidth), (6, 0.42, AmpXMetrics.eqTickWidth / 2), (0, 0.94, AmpXMetrics.eqTickWidth),
+            (-6, 0.42, AmpXMetrics.eqTickWidth / 2), (-12, 0.65, AmpXMetrics.eqTickWidth),
+        ] {
             let y = self.preampSlider.convert(self.preampSlider.thumbRect(forValue: value), to: self).midY
-            context.setFillColor(tickColor.withAlphaComponent(value == 0 ? 0.94 : 0.65).cgColor)
+            context.setFillColor(tickColor.withAlphaComponent(alpha).cgColor)
             for x in tickXs {
-                context.fill(CGRect(x: x - AmpXMetrics.eqTickWidth / 2, y: y - 0.5, width: AmpXMetrics.eqTickWidth, height: 1))
+                context.fill(CGRect(x: x - width / 2, y: y - 0.5, width: width, height: 1))
             }
         }
 

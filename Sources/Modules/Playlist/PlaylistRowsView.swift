@@ -115,8 +115,7 @@ final class PlaylistRowsView: AmpXControlView {
             let numberColor = item.isCurrent ? color : color.withAlphaComponent(0.66)
             let durationColor = item.isCurrent ? color : color.withAlphaComponent(0.82)
             if item.isCurrent, let icon = self.playbackIcon {
-                let marker = CGRect(x: text.titleRect.minX - 9, y: row.midY - 4, width: 6, height: 8)
-                icon.draw(in: marker, context: context, skin: skin, color: skin.green)
+                icon.draw(in: PlaylistRowLayout.markerRect(for: text), context: context, skin: skin, color: skin.green)
             }
             AmpXLabel(text: "\(index + 1).", color: numberColor, fontSize: size)
                 .draw(x: text.numberRect.minX, baseline: text.baseline, context: context, skin: skin)

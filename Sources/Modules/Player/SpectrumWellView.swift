@@ -244,6 +244,7 @@ final class SpectrumWellView: AmpXContinuousView {
                 let surface = AmpXMiniMetalSurface(frame: self.spectrumRect, device: renderer.device)
                 surface.colorPixelFormat = .bgra8Unorm
                 surface.framebufferOnly = true
+                surface.layer?.isOpaque = false
                 surface.isPaused = true
                 surface.enableSetNeedsDisplay = false
                 surface.autoResizeDrawable = false
@@ -402,6 +403,7 @@ final class SpectrumWellView: AmpXContinuousView {
             self.drawCompactFocusRing(in: context)
             return
         }
+        guard self.settings.style == .stereoBars else { return }
         let labelColor = NSColor(srgbRed: 133 / 255, green: 148 / 255, blue: 179 / 255, alpha: self.showsIdleGrid ? 0.67 : 1)
         let origin = AmpXMetrics.playerDisplayWell.origin
         for (text, ink) in [("L", AmpXMetrics.playerChannelLabelL), ("R", AmpXMetrics.playerChannelLabelR)] {

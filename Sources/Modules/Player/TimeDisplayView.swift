@@ -117,7 +117,7 @@ final class TimeDisplayView: AmpXContinuousView {
             return
         }
         if let referenceText {
-            self.segmentDigits.draw(referenceText, in: bounds, context: context)
+            self.drawExpanded(referenceText, in: context)
             return
         }
         guard let audioPlayer else { return }
@@ -131,6 +131,11 @@ final class TimeDisplayView: AmpXContinuousView {
         }
 
         let text = AmpXTimeFormatting.format(displayTime, showNegative: self.showRemainingTime)
+        self.drawExpanded(text, in: context)
+    }
+
+    private func drawExpanded(_ text: String, in context: CGContext) {
+        self.segmentDigits.drawUnlit(behind: text, in: bounds, context: context)
         self.segmentDigits.draw(text, in: bounds, context: context)
     }
 }

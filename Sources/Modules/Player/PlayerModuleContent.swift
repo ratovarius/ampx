@@ -49,6 +49,7 @@ final class PlayerModuleContent: AmpXModuleContent {
     private var cancellables = Set<AnyCancellable>()
 
     private var isPlaying = false
+    private var isPaused = false
     private var trackTitle = ""
     private var bitrateText = "128"
     private var sampleRateText = "48"
@@ -230,6 +231,8 @@ final class PlayerModuleContent: AmpXModuleContent {
     private func bindModels() {
         self.audioPlayer.$isPaused.removeDuplicates().sink { [weak self] paused in
             self?.transportButtons[safe: 2]?.isActive = paused
+            self?.isPaused = paused
+            self?.needsDisplay = true
         }.store(in: &self.cancellables)
         self.audioPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
@@ -437,6 +440,8 @@ final class PlayerModuleContent: AmpXModuleContent {
 
         if self.referencePresentation?.isPlaying ?? self.isPlaying {
             AmpXIcon.play.draw(in: Self.playGlyphFrame, context: context, skin: skin, color: skin.green)
+        } else if self.referencePresentation == nil, self.isPaused {
+            AmpXIcon.pause.draw(in: Self.playGlyphFrame, context: context, skin: skin, color: skin.green)
         }
 
         // The track title is drawn by `trackTitleView`.
@@ -498,7 +503,7 @@ extension PlayerModuleContent {
     /// Single-line metadata layout. Numeric readouts center in their wells and shrink only when a
     /// value is wider than the well; channel labels are right-aligned to the reference ink.
     static func metadataLayout(bitrate: String, sampleRate: String, skin: any AmpXSkin = ClassicModernSkin()) -> PlayerMetadataLayout {
-        let baseline = AmpXMetrics.playerBitrateWell.minY + 18.5
+        let baseline = AmpXMetrics.playerBitrateWell.minY + 17.25
 
         func item(
             _ role: PlayerMetadataLayout.Role,

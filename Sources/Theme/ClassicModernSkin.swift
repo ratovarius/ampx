@@ -109,7 +109,7 @@ struct ClassicModernSkin: AmpXSkin {
     private enum Hardware {
         static let radius: CGFloat = 2
         static let face: [(CGFloat, NSColor)] = [(0, rgb(49, 64, 89)), (0.48, rgb(39, 53, 78)), (1, rgb(30, 42, 64))]
-        static let hovered: [(CGFloat, NSColor)] = [(0, rgb(57, 72, 97)), (0.48, rgb(47, 61, 86)), (1, rgb(38, 50, 72))]
+        static let hovered: [(CGFloat, NSColor)] = [(0, rgb(78, 95, 124)), (0.48, rgb(64, 80, 108)), (1, rgb(50, 64, 90))]
         static let pressed: [(CGFloat, NSColor)] = [(0, rgb(24, 36, 56)), (0.48, rgb(31, 45, 69)), (1, rgb(39, 54, 79))]
         static let edges = Edges(
             top: [rgb(6, 9, 16), rgb(93, 112, 141), rgb(62, 79, 106)],
@@ -126,7 +126,7 @@ struct ClassicModernSkin: AmpXSkin {
             bottom: [rgb(11, 6, 14), rgb(122, 46, 14), rgb(203, 80, 9), rgb(200, 93, 13)],
             right: [rgb(11, 6, 14), rgb(150, 70, 15), rgb(215, 110, 20)]
         )
-        static let hoverBands: CGFloat = 1.35
+        static let hoverBands: CGFloat = 1.7
     }
 
     func raisedFace(_ rect: CGRect, style: AmpXFaceStyle, in context: CGContext, backingScale: CGFloat) {

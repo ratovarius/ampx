@@ -48,7 +48,7 @@ enum AmpXMetrics {
     static let headerRuleGapBeforeTitle: CGFloat = 19.5
     static let headerRuleGapAfterTitle: CGFloat = 16.5
     static let headerTitleCenterX: CGFloat = 245
-    static let headerBrandInkTop: CGFloat = 6
+    static let headerBrandInkTop: CGFloat = 8.2
     static let headerMinimizeButton = CGRect(x: 412, y: 5, width: 20, height: 20)
     static let headerCollapseButton = CGRect(x: 438, y: 5, width: 20, height: 20)
     static let headerCloseButton = CGRect(x: 464, y: 5, width: 20, height: 20)
@@ -61,15 +61,15 @@ enum AmpXMetrics {
 
     static let metadataDigitStyle: MetadataDigitStyle = .mono
 
-    static let playerDisplayWell = CGRect(x: 17, y: 9, width: 168.0, height: 95.0)
-    static let playerDisplayInterior = CGRect(x: 19, y: 11.5, width: 164.0, height: 90.5)
+    static let playerDisplayWell = CGRect(x: 17, y: 9, width: 168.0, height: 96.0)
+    static let playerDisplayInterior = CGRect(x: 19, y: 11.5, width: 164.0, height: 91.5)
     static let playerTrackWell = CGRect(x: 191, y: 9, width: 282, height: 31.5)
-    static let playerTrackTextInk = CGRect(x: 196.5, y: 17, width: 214.5, height: 14.0)
+    static let playerTrackTextInk = CGRect(x: 196.5, y: 19.25, width: 214.5, height: 14.0)
     static let playerTimer = CGRect(x: 87.5, y: 17, width: 82.0, height: 25.5)
     static let playerPlayGlyph = CGRect(x: 38, y: 20, width: 14.0, height: 18.0)
     static let playerSpectrum = CGRect(x: 36, y: 56, width: 137.5, height: 41.0)
-    static let playerChannelLabelL = CGRect(x: 22, y: 63, width: 9.0, height: 13.5)
-    static let playerChannelLabelR = CGRect(x: 22, y: 84, width: 9.0, height: 13.5)
+    static let playerChannelLabelL = CGRect(x: 22, y: 60.25, width: 9.0, height: 13.5)
+    static let playerChannelLabelR = CGRect(x: 22, y: 79.25, width: 9.0, height: 13.5)
 
     static let playerBitrateWell = CGRect(x: 191, y: 47.5, width: 40, height: 24)
     static let playerBitrateInk = CGRect(x: 196.5, y: 53.5, width: 25.5, height: 12.5)
@@ -87,7 +87,7 @@ enum AmpXMetrics {
     static let playerSliderThumbSize = CGSize(width: 20, height: 20)
     /// Handles sit centered on their tracks.
     static let playerSliderThumbOffset: CGFloat = 0
-    static let playerPosition = CGRect(x: 17, y: 111, width: 456, height: 24)
+    static let playerPosition = CGRect(x: 17, y: 112.5, width: 456, height: 24)
     static let playerPositionTrackSize = CGSize(width: playerPosition.width, height: 12)
     static let playerPositionThumbSize = CGSize(width: 44, height: 20)
     static let playerPositionThumbOffset: CGFloat = 0
@@ -103,15 +103,15 @@ enum AmpXMetrics {
     static let playerShuffleLabelInk = CGPoint(x: 22.5, y: 22.5)
 
     static let playerTransport: [CGRect] = [
-        CGRect(x: 17, y: 140, width: 44, height: 36),
-        CGRect(x: 65, y: 140, width: 44, height: 36),
-        CGRect(x: 113, y: 140, width: 44, height: 36),
-        CGRect(x: 161, y: 140, width: 44, height: 36),
-        CGRect(x: 209, y: 140, width: 44, height: 36),
-        CGRect(x: 257, y: 140, width: 44, height: 36),
-        CGRect(x: 305, y: 140, width: 80, height: 36),
-        CGRect(x: 389, y: 140, width: 36, height: 36),
-        CGRect(x: 429, y: 140, width: 44, height: 36),
+        CGRect(x: 17, y: 142.5, width: 44, height: 36),
+        CGRect(x: 65, y: 142.5, width: 44, height: 36),
+        CGRect(x: 113, y: 142.5, width: 44, height: 36),
+        CGRect(x: 161, y: 142.5, width: 44, height: 36),
+        CGRect(x: 209, y: 142.5, width: 44, height: 36),
+        CGRect(x: 257, y: 142.5, width: 44, height: 36),
+        CGRect(x: 305, y: 142.5, width: 80, height: 36),
+        CGRect(x: 389, y: 142.5, width: 36, height: 36),
+        CGRect(x: 429, y: 142.5, width: 44, height: 36),
     ]
 
     /// Transport glyph boxes (content coordinates): a shared 16 pt cell centered in each key;
@@ -184,7 +184,7 @@ enum AmpXMetrics {
     /// Row text in row coordinates: number advance ends at 27, titles start at 38, durations end 12.75 pt
     /// before the row's trailing edge.
     static let playlistRowNumberMaxX: CGFloat = 27
-    static let playlistRowTitleX: CGFloat = 38
+    static let playlistRowTitleX: CGFloat = 42
     static let playlistDurationTrailingInset: CGFloat = 12.75
     static let playlistRowFontSize: CGFloat = 13.75
 

@@ -13,6 +13,8 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         }
     }
 
+    static let brandColor = NSColor(srgbRed: 1, green: 0.8, blue: 0.08, alpha: 1)
+
     let moduleID: AmpXModuleID
     var onCollapse: (() -> Void)?
     var onClose: (() -> Void)?
@@ -107,13 +109,12 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
     }
 
     private var brandLabel: AmpXLabel {
-        let isPlayer = self.moduleID == .player
-        return AmpXLabel(
+        AmpXLabel(
             text: "AmpX",
             color: skin.text,
-            fontSize: (isPlayer ? 20 : 18) * self.scale,
+            fontSize: 18 * self.scale,
             weight: .semibold,
-            tracking: (isPlayer ? 0.8 : 0.6) * self.scale
+            tracking: 0.6 * self.scale
         )
     }
 
@@ -174,7 +175,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
             in: self.scaled(AmpXMetrics.headerBrandGlyph),
             context: context,
             skin: skin,
-            color: NSColor(srgbRed: 1, green: 0.8, blue: 0.08, alpha: 1)
+            color: Self.brandColor
         )
         self.drawTitleAndRules(in: context, backingScale: backingScale)
         for item in self.headerButtonLayout() {

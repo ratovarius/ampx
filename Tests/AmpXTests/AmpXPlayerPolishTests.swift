@@ -1,0 +1,196 @@
+@testable import AmpX
+import AppKit
+import XCTest
+
+/// Alignment and state details of the main windows, read from geometry or from rendered pixels.
+@MainActor
+final class AmpXPlayerPolishTests: XCTestCase {
+    private let skin = ClassicModernSkin()
+
+    // MARK: - Alignment
+
+    func testTitleAndReadoutsAreCentredInTheirWells() {
+        let titleCap = self.skin.font(size: TrackTitleMarqueeView.fontSize, weight: .regular).capHeight
+        XCTAssertEqual(PlayerModuleContent.trackTitleOrigin.y - titleCap / 2, AmpXMetrics.playerTrackWell.midY, accuracy: 0.6)
+
+        let bitrate = PlayerModuleContent.metadataLayout(bitrate: "320", sampleRate: "44").items[0]
+        let bitrateCap = self.skin.font(size: bitrate.fontSize, weight: bitrate.weight).capHeight
+        XCTAssertEqual(bitrate.baseline - bitrateCap / 2, AmpXMetrics.playerBitrateWell.midY, accuracy: 0.6)
+    }
+
+    func testDisplayWellEndsWithTheToggleKeys() {
+        XCTAssertEqual(AmpXMetrics.playerDisplayWell.maxY, AmpXMetrics.playerEQToggle.maxY)
+    }
+
+    func testTransportLeavesTheSameMarginBelowAsBeside() throws {
+        let row = try XCTUnwrap(AmpXMetrics.playerTransport.first)
+        let content = CGSize(width: AmpXMetrics.compositionWidth, height: AmpXMetrics.playerHeight - AmpXMetrics.headerHeight)
+        let beside = row.minX - AmpXMetrics.contentFrameInsets.left
+        let below = content.height - AmpXMetrics.contentFrameInsets.bottom - row.maxY
+        XCTAssertEqual(below, beside, accuracy: 0.5)
+    }
+
+    func testPlayerWordmarkMatchesTheEqualizerHeader() throws {
+        func inkRows(_ module: AmpXModuleID, x: ClosedRange<Int>) throws -> ClosedRange<Int> {
+            let header = AmpXModuleHeaderView(moduleID: module, skin: self.skin)
+            header.frame = CGRect(x: 0, y: 0, width: AmpXMetrics.compositionWidth, height: AmpXMetrics.headerHeight)
+            let bitmap = try self.bitmap(of: header)
+            let rows = (0 ..< bitmap.pixelsHigh).filter { y in
+                x.contains { (bitmap.colorAt(x: $0, y: y)?.redComponent ?? 0) > 0.6 }
+            }
+            return try XCTUnwrap(rows.first) ... XCTUnwrap(rows.last)
+        }
+        XCTAssertEqual(try inkRows(.player, x: 450 ... 530), try inkRows(.equalizer, x: 345 ... 430))
+    }
+
+    func testCompactPlaylistIsAsTallAsTheOtherBars() {
+        XCTAssertEqual(AmpXCompactMetrics.playlistHeight, AmpXCompactMetrics.playerHeight)
+    }
+
+    func testPlaylistMarkerKeepsClearOfNumberAndTitle() {
+        let row = PlaylistRowLayout.rowRect(index: 0, width: 400)
+        for number in [1, 88, 1234] {
+            let text = PlaylistRowLayout.textLayout(number: number, title: "Title", duration: "3:20", in: row)
+            let marker = PlaylistRowLayout.markerRect(for: text)
+            XCTAssertGreaterThanOrEqual(marker.minX - text.numberRect.maxX, 3.5)
+            XCTAssertGreaterThanOrEqual(text.titleRect.minX - marker.maxX, 3.5)
+        }
+    }
+
+    // MARK: - Rendered states
+
+    func testEqualizerMarksSixDecibelsBetweenBands() throws {
+        let content = EqualizerModuleContent(skin: self.skin, audioPlayer: self.makePlayer())
+        content.frame = CGRect(
+            x: 0, y: 0, width: AmpXMetrics.compositionWidth, height: AmpXMetrics.equalizerHeight - AmpXMetrics.headerHeight
+        )
+        let bitmap = try self.bitmap(of: content)
+        let preamp = try XCTUnwrap(content.subviews.compactMap { $0 as? AmpXSlider }.first)
+        let x = (AmpXMetrics.eqBandCenterX[0] + AmpXMetrics.eqBandCenterX[1]) / 2
+        for decibels in [6.0, -6] {
+            let y = preamp.convert(preamp.thumbRect(forValue: decibels), to: content).midY
+            let tick = self.brightness(bitmap, x: x, y: y)
+            let panel = self.brightness(bitmap, x: x, y: y + 6)
+            XCTAssertGreaterThan(tick, panel + 0.1, "\(decibels) dB")
+        }
+    }
+
+    func testHoverLiftsTheKeyFace() throws {
+        func faceBrightness(_ style: AmpXFaceStyle) throws -> CGFloat {
+            let face = FaceView(skin: self.skin, style: style)
+            face.frame = CGRect(x: 0, y: 0, width: 44, height: 36)
+            return try self.brightness(self.bitmap(of: face), x: 22, y: 18)
+        }
+        XCTAssertGreaterThan(try faceBrightness(.hovered), try faceBrightness(.normal) + 0.08)
+    }
+
+    func testClockShowsUnlitSegments() throws {
+        let clock = TimeDisplayView(skin: self.skin)
+        clock.frame = CGRect(origin: .zero, size: PlayerModuleContent.timerViewFrame.size)
+        clock.referenceText = "0:34"
+        let bitmap = try self.bitmap(of: clock)
+        let tens = AmpXSegmentDigits.cells(for: "88:88", in: clock.bounds)[0].rect
+        let segment = bitmap.colorAt(x: Int(tens.midX * 2), y: Int(tens.midY * 2))
+        let alpha = segment?.alphaComponent ?? 0
+        XCTAssertGreaterThan(alpha, 0.04)
+        XCTAssertLessThan(alpha, 0.2)
+    }
+
+    func testChannelLabelsAppearOnlyWithStereoBars() throws {
+        func labelBrightness(_ style: AmpXMiniVisualizerStyle) throws -> CGFloat {
+            let well = SpectrumWellView(skin: self.skin)
+            well.frame = AmpXMetrics.playerDisplayWell
+            well.settings.style = style
+            let bitmap = try self.bitmap(of: well)
+            return (8 ..< 32).flatMap { x in (90 ..< 176).map { y in
+                bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0
+            } }.max() ?? 0
+        }
+        XCTAssertGreaterThan(try labelBrightness(.stereoBars), 0.4)
+        XCTAssertEqual(try labelBrightness(.classicSpectrum), 0)
+    }
+
+    func testPausedPlayerShowsThePauseSymbol() throws {
+        let audio = AudioPlayer(installRemoteCommands: false)
+        let content = PlayerModuleContent(
+            skin: self.skin,
+            audioPlayer: audio,
+            playlistManager: PlaylistManager(
+                audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+                alertPresenter: SilentPlaylistAlertPresenter()
+            ),
+            onToggleModule: { _ in }
+        )
+        content.frame = CGRect(
+            x: 0, y: 0, width: AmpXMetrics.compositionWidth, height: AmpXMetrics.playerHeight - AmpXMetrics.headerHeight
+        )
+        let glyph = PlayerModuleContent.playGlyphFrame
+        let x = glyph.minX + 2
+        XCTAssertLessThan(try self.greenness(self.bitmap(of: content), x: x, y: glyph.minY + 3), 0.3)
+        audio.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 1)
+        audio.duration = 60
+        audio.pause()
+        self.waitForMainQueue(until: { audio.isPaused }, timeout: 2)
+        XCTAssertGreaterThan(try self.greenness(self.bitmap(of: content), x: x, y: glyph.minY + 3), 0.8)
+        audio.stop()
+        self.waitForMainQueue(until: { !audio.isPaused }, timeout: 2)
+        XCTAssertLessThan(try self.greenness(self.bitmap(of: content), x: x, y: glyph.minY + 3), 0.3)
+    }
+
+    func testModuleWindowsKeepTheirMenusDark() {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 490, height: 224), styleMask: .borderless, backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        AmpXWindowChrome.apply(to: window, minimumHeaderHeight: AmpXMetrics.headerHeight)
+        XCTAssertEqual(window.appearance?.name, .darkAqua)
+    }
+
+    // MARK: - Helpers
+
+    private func makePlayer() -> AudioPlayer {
+        let suite = "AmpXPlayerPolishTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        self.addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return AudioPlayer(
+            installRemoteCommands: false,
+            eqSettingsStore: EQSettingsStore(userDefaults: defaults, settingsKey: "settings", presetsKey: "presets")
+        )
+    }
+
+    private func bitmap(of view: NSView) throws -> NSBitmapImageRep {
+        try XCTUnwrap(NSBitmapImageRep(data: AmpXCompactCaptureSupport.capture(view, scale: 2)))
+    }
+
+    private func color(_ bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat) -> NSColor? {
+        bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))?.usingColorSpace(.sRGB)
+    }
+
+    private func brightness(_ bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat) -> CGFloat {
+        guard let color = self.color(bitmap, x: x, y: y) else { return 0 }
+        return max(color.redComponent, color.greenComponent, color.blueComponent) * color.alphaComponent
+    }
+
+    private func greenness(_ bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat) -> CGFloat {
+        self.color(bitmap, x: x, y: y)?.greenComponent ?? 0
+    }
+}
+
+private final class FaceView: AmpXDrawingView {
+    private let style: AmpXFaceStyle
+
+    init(skin: any AmpXSkin, style: AmpXFaceStyle) {
+        self.style = style
+        super.init(skin: skin)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func draw(_: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        skin.raisedFace(self.bounds, style: self.style, in: context, backingScale: 2)
+    }
+}
