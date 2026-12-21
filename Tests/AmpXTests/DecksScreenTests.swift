@@ -57,18 +57,4 @@ final class DecksScreenTests: XCTestCase {
         let lines = DecksScreenView.beatLines(grid: try self.grid(bpm: 120, start: 0.5), from: -1, to: 0.9)
         XCTAssertEqual(lines.map(\.time), [0.5])
     }
-
-    func testZoom() {
-        var zoom = DecksZoom()
-        XCTAssertEqual(zoom.span, 8)
-        zoom.zoomIn()
-        XCTAssertEqual(zoom.span, 4)
-        zoom.zoomIn()
-        zoom.zoomIn()
-        XCTAssertEqual(zoom.span, 2)
-        for _ in 0 ..< 6 {
-            zoom.zoomOut()
-        }
-        XCTAssertEqual(zoom.span, 32)
-    }
 }

@@ -160,6 +160,12 @@ final class DecksController {
         self.seek(deck: deck, to: self.currentPosition(deck) + seconds)
     }
 
+    func pauseAll() {
+        for deck in self.decks.indices where self.decks[deck].isPlaying {
+            self.run([.pause], deck: deck)
+        }
+    }
+
     private func run(_ commands: [DeckCommand], deck: Int) {
         for command in commands {
             switch command {

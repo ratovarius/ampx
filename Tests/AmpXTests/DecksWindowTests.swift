@@ -8,20 +8,21 @@ final class DecksWindowTests: XCTestCase {
     private var player: AudioPlayer!
     private var controller: DecksController!
     private var window: DecksWindowController!
+    private var playlist: PlaylistManager!
 
     override func setUp() async throws {
         self.player = AudioPlayer(installRemoteCommands: false)
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
         let avEngine = AVAudioEngine()
         try avEngine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
-        let playlist = PlaylistManager(
+        self.playlist = PlaylistManager(
             audioPlayer: MockAudioPlayer(),
             restoreBookmarks: false,
             restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()
         )
         self.controller = DecksController(
-            playlist: playlist,
+            playlist: self.playlist,
             source: EmptyDecksTrackSource(),
             engine: DecksAudioEngine(engine: avEngine)
         )
@@ -55,6 +56,32 @@ final class DecksWindowTests: XCTestCase {
         self.window.close()
         XCTAssertFalse(self.controller.engine.isRunning)
         XCTAssertEqual(self.player.testing_lastTransportAction, .pause)
+    }
+
+    /// A media key, or a double-click in the Playlist, while practising.
+    func testStartingTheMainPlayerPausesTheDecks() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("decks-window-\(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100))
+            buffer.frameLength = 44100
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        }
+        self.playlist.addTracks([Track(title: "t", artist: "a", duration: 1, url: url)])
+        self.window.showWindow(nil)
+        self.window.tick()
+        for deck in 0 ..< 2 {
+            self.controller.load(deck: deck)
+            await self.controller.pendingLoad(deck)?.value
+            self.controller.playPressed(deck: deck)
+        }
+        self.window.tick()
+        XCTAssertTrue(self.controller.decks.allSatisfy(\.isPlaying))
+        self.player.isPlaying = true
+        self.window.tick()
+        XCTAssertFalse(self.controller.decks.contains(where: \.isPlaying))
+        XCTAssertTrue(self.player.isPlaying)
     }
 
     func testClosingCallsOnClose() {

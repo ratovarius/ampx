@@ -9,26 +9,14 @@ struct DeckReadout: Equatable {
     let remaining: String
 }
 
-/// The zoomed waveforms' visible span: 8 s by default, ⌘+ halves it down to 2 s, ⌘− doubles it up to 32 s.
-struct DecksZoom: Equatable {
-    private(set) var span: Double = 8
-
-    mutating func zoomIn() {
-        self.span = max(self.span / 2, 2)
-    }
-
-    mutating func zoomOut() {
-        self.span = min(self.span * 2, 32)
-    }
-}
-
 /// The FLX4's laptop screen, reduced to a strip above the panel (Practice Decks spec § Screen; plan Task 9):
 /// both decks' readouts and waveforms, the BROWSE list, QUANTIZE and the headphones banner.
 @MainActor
 final class DecksScreenView: NSView {
     private let controller: DecksController
     private let outputs: DecksOutputSession?
-    var zoom = DecksZoom()
+    /// Seconds of track the zoomed waveforms show.
+    private static let zoomedSpan = 8.0
     private static let visibleRows = 6
     private static let sideColumn: CGFloat = 92
 
@@ -117,7 +105,7 @@ final class DecksScreenView: NSView {
             let state = self.controller.decks[deck]
             self.drawReadout(Self.readout(state), deck: deck, sync: state.sync, in: lanes.readouts[deck])
             WaveformDrawing.overview(state, in: lanes.overviews[deck])
-            WaveformDrawing.zoomed(state, span: self.zoom.span, in: lanes.zoomed[deck])
+            WaveformDrawing.zoomed(state, span: Self.zoomedSpan, in: lanes.zoomed[deck])
         }
         self.drawBrowse(in: lanes.browse)
         self.drawButton("QUANTIZE", on: self.controller.quantize, in: lanes.quantize)
@@ -162,7 +150,6 @@ final class DecksScreenView: NSView {
         let rowHeight = rect.height / CGFloat(Self.visibleRows)
         let font = NSFont.monospacedDigitSystemFont(ofSize: min(max(rowHeight * 0.6, 9), 14), weight: .regular)
         let loaded = self.controller.decks.map { $0.track?.id }
-        let otherKeys = self.controller.decks.map { $0.info?.camelotKey }
         for (offset, track) in visible.enumerated() {
             let index = first + offset
             let row = CGRect(x: rect.minX, y: rect.minY + CGFloat(offset) * rowHeight, width: rect.width, height: rowHeight)
@@ -180,20 +167,11 @@ final class DecksScreenView: NSView {
             var x = row.maxX - 8
             x -= self.text(String(format: "%d:%02d", length / 60, length % 60), rightEdge: x, y: row.midY, font: font, color: color) + 18
             let key = info?.camelotKey ?? ""
-            x -= self.text(key.isEmpty ? "—" : key, rightEdge: x, y: row.midY, font: font, color: self.keyColor(key, others: otherKeys, inverted: inverted)) + 18
+            x -= self.text(key.isEmpty ? "—" : key, rightEdge: x, y: row.midY, font: font, color: color) + 18
             x -= self.text(info?.bpm.map { String(format: "%.1f", $0) } ?? "—", rightEdge: x, y: row.midY, font: font, color: color) + 18
             let name = track.artist.isEmpty ? track.title : "\(track.artist) – \(track.title)"
             self.text(name, in: CGRect(x: row.minX + 66, y: row.minY, width: max(x - row.minX - 66, 0), height: row.height), font: font, color: color)
         }
-    }
-
-    /// Green when the row's key mixes well with a loaded deck's key.
-    private func keyColor(_ key: String, others: [String?], inverted: Bool) -> NSColor {
-        let compatible = !key.isEmpty && others.contains { other in other.flatMap { MixesWell.keyRelation($0, key) } != nil }
-        if compatible {
-            return inverted ? NSColor(srgbRed: 0, green: 0.45, blue: 0.15, alpha: 1) : .systemGreen
-        }
-        return inverted ? .black : NSColor(white: 0.85, alpha: 1)
     }
 
     private func drawButton(_ title: String, on: Bool, in rect: CGRect) {

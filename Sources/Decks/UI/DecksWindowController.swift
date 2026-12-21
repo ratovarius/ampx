@@ -18,6 +18,7 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
     private var clock: Timer?
     private var started = false
     private var closed = false
+    private var mainPlayerWasPlaying = false
     private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
 
     init(controller: DecksController, mainPlayer: AudioPlayer, outputs: DecksOutputSession? = nil) {
@@ -107,7 +108,12 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
         self.clock = timer
     }
 
-    private func tick() {
+    func tick() {
+        let mainPlayerPlays = self.mainPlayer.isPlaying
+        if mainPlayerPlays, !self.mainPlayerWasPlaying {
+            self.controller.pauseAll()
+        }
+        self.mainPlayerWasPlaying = mainPlayerPlays
         self.controller.playlistChanged()
         self.content.panel.repeatHeldKeys()
         self.controller.tick()
@@ -146,27 +152,14 @@ final class DecksContentView: NSView {
         self.panel.frame = CGRect(x: 0, y: stripHeight, width: self.bounds.width, height: panelHeight)
     }
 
-    /// ⌘+ (or ⌘=) and ⌘− zoom both decks' waveforms. Console keys without ⌘ go to the panel before the
-    /// menu sees them: bare L and ⇧L are also File-menu shortcuts.
+    /// Console keys go to the panel before the menu sees them: bare L and ⇧L are also File-menu shortcuts.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control])
         if flags.isEmpty, event.type == .keyDown, DecksKeyMap.action(keyCode: event.keyCode) != nil {
             self.panel.keyDown(with: event)
             return true
         }
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command else {
-            return super.performKeyEquivalent(with: event)
-        }
-        switch event.charactersIgnoringModifiers {
-        case "+", "=":
-            self.strip.zoom.zoomIn()
-        case "-":
-            self.strip.zoom.zoomOut()
-        default:
-            return super.performKeyEquivalent(with: event)
-        }
-        self.strip.needsDisplay = true
-        return true
+        return super.performKeyEquivalent(with: event)
     }
 
     func refresh() {
