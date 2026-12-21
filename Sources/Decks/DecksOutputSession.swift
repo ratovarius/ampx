@@ -29,6 +29,7 @@ final class DecksOutputSession {
     private let defaults: UserDefaults
     private let apply: Apply
     private var applied: Configuration?
+    private var hadHeadphones = false
     private var stopped = false
     private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
 
@@ -107,7 +108,7 @@ final class DecksOutputSession {
         guard !self.stopped, wanted != self.applied else { return }
         if wanted.routing != .mainOnly {
             self.notice = nil
-        } else if self.applied?.routing == .twoDevices {
+        } else if self.hadHeadphones {
             self.notice = .disconnected
         } else if self.notice == nil {
             self.notice = .notFound
@@ -117,6 +118,7 @@ final class DecksOutputSession {
         do {
             if wanted.routing == .twoDevices, let main = wanted.main, case let .device(headphones) = wanted.headphones {
                 try await self.apply(self.hardware.makeAggregate(main: main, headphones: headphones), .twoDevices)
+                self.hadHeadphones = true
             } else {
                 try await self.apply(mainID, wanted.routing)
                 self.hardware.destroyAggregate()

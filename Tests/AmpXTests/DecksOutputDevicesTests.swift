@@ -159,6 +159,19 @@ final class DecksOutputSessionTests: XCTestCase {
         XCTAssertEqual(self.applied, ["99 twoDevices", "1 mainOnly", "99 twoDevices"])
     }
 
+    /// CoreAudio can stop the engine before the session hears that the device list changed.
+    func testUnplugThatFirstStopsTheEngineShowsDisconnected() async {
+        let hardware = FakeOutputHardware([self.speakers, self.usb])
+        let session = self.makeSession(hardware)
+        session.start()
+        await session.pending?.value
+        hardware.devices = [self.speakers]
+        session.restart()
+        await session.pending?.value
+        XCTAssertEqual(session.notice, .disconnected)
+        XCTAssertEqual(self.applied.last, "1 mainOnly")
+    }
+
     /// Creating the aggregate itself fires the devices listener.
     func testUnrelatedDeviceChangeDoesNothing() async {
         let hardware = FakeOutputHardware([self.speakers, self.usb])
