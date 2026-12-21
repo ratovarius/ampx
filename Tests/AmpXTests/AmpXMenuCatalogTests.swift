@@ -11,6 +11,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
                 "Add Library Folder…",
                 "Load Playlist…",
                 "Save Playlist…",
+                "Export Playlist for rekordbox…",
             ]
         )
     }

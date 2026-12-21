@@ -80,7 +80,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(self.savePlaylist(_:)):
+        case #selector(self.savePlaylist(_:)), #selector(self.exportPlaylistForRekordbox(_:)):
             return !self.playlistManager.tracks.isEmpty
         case #selector(self.toggleShuffle(_:)):
             menuItem.state = self.playlistManager.shuffleEnabled ? .on : .off
@@ -152,6 +152,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     @objc func savePlaylist(_: Any?) {
         self.playlistManager.saveM3UPlaylist()
+    }
+
+    @objc func exportPlaylistForRekordbox(_: Any?) {
+        self.playlistManager.exportForRekordbox()
     }
 
     // MARK: - Edit
