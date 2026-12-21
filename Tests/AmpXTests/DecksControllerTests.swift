@@ -149,6 +149,42 @@ final class DecksControllerTests: XCTestCase {
         XCTAssertEqual(controller.decks[1].tempo.rate, 1.05, accuracy: 1e-6)
     }
 
+    func testSyncOnAPausedDeckStartsInPhase() async throws {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        controller.browse.move(-3, count: 3)
+        await self.load(controller, deck: 1)
+        controller.playPressed(deck: 0)
+        try self.render(seconds: 0.3)
+        controller.syncPressed(deck: 1)
+        XCTAssertTrue(controller.decks[1].sync)
+        XCTAssertFalse(controller.decks[1].isPlaying)
+        XCTAssertEqual(controller.decks[1].position, 0.5, accuracy: 1e-6)
+        controller.playPressed(deck: 1)
+        controller.tick()
+        let phases = controller.decks.map { deck in
+            let beat = self.grid?.beat(at: deck.position) ?? .nan
+            return beat - beat.rounded(.down)
+        }
+        XCTAssertEqual(phases[0], phases[1], accuracy: 0.02)
+        XCTAssertGreaterThan(phases[0], 0.3)
+    }
+
+    func testCancellingSyncHoldsTheTempo() async {
+        let controller = self.makeController()
+        await self.load(controller, deck: 0)
+        await self.load(controller, deck: 1)
+        controller.setTempoSlider(0.5, deck: 0)
+        controller.syncPressed(deck: 1)
+        controller.setTempoSlider(-0.5, deck: 1)
+        controller.stepTempo(1, deck: 1)
+        XCTAssertEqual(controller.decks[1].tempo.slider, 0)
+        XCTAssertEqual(controller.decks[1].tempo.rate, 1.05, accuracy: 1e-6)
+        controller.syncPressed(deck: 1)
+        XCTAssertFalse(controller.decks[1].sync)
+        XCTAssertEqual(controller.decks[1].tempo.rate, 1.05, accuracy: 1e-6)
+    }
+
     func testShiftSyncCyclesRange() async {
         let controller = self.makeController()
         await self.load(controller, deck: 0)

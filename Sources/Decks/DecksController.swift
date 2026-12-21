@@ -120,6 +120,9 @@ final class DecksController {
         guard var transport = self.decks[deck].transport else { return }
         let commands = transport.playPressed(isPlaying: self.decks[deck].isPlaying)
         self.decks[deck].transport = transport
+        if commands == [.play], self.decks[deck].sync, self.decks[1 - deck].isPlaying {
+            self.alignPhase(deck)
+        }
         self.run(commands, deck: deck)
     }
 
@@ -177,14 +180,19 @@ final class DecksController {
             self.setSync(false, deck: deck)
             return
         }
-        let leader = 1 - deck
-        guard self.decks[leader].isPlaying,
-              let followerGrid = self.decks[deck].info?.grid,
-              let leaderGrid = self.decks[leader].info?.grid
-        else { return }
-        self.setSync(false, deck: leader)
+        guard self.decks.allSatisfy({ $0.info?.grid != nil }) else { return }
+        self.setSync(false, deck: 1 - deck)
         self.setSync(true, deck: deck)
         self.updateSyncRate(deck)
+        if self.decks.allSatisfy(\.isPlaying) {
+            self.alignPhase(deck)
+        }
+    }
+
+    /// Moves the deck, by at most half a beat, onto the other deck's beat.
+    private func alignPhase(_ deck: Int) {
+        let leader = 1 - deck
+        guard let followerGrid = self.decks[deck].info?.grid, let leaderGrid = self.decks[leader].info?.grid else { return }
         let offset = BeatSync.phaseOffset(
             followerGrid: followerGrid,
             followerTime: self.currentPosition(deck),
@@ -195,11 +203,13 @@ final class DecksController {
     }
 
     func setTempoSlider(_ value: Double, deck: Int) {
-        self.decks[deck].tempo.slider = min(max(value, -1), 1)
+        guard !self.decks[deck].sync else { return }
+        self.decks[deck].tempo.moveSlider(to: value)
         self.pushRate(deck)
     }
 
     func stepTempo(_ points: Double, deck: Int) {
+        guard !self.decks[deck].sync else { return }
         self.decks[deck].tempo.step(points)
         self.pushRate(deck)
     }
@@ -219,7 +229,7 @@ final class DecksController {
     private func setSync(_ on: Bool, deck: Int) {
         self.decks[deck].sync = on
         if !on {
-            self.decks[deck].tempo.syncRate = nil
+            self.decks[deck].tempo.cancelSync()
             self.pushRate(deck)
         }
     }

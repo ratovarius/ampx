@@ -28,6 +28,25 @@ final class DeckTempoTests: XCTestCase {
         XCTAssertEqual(tempo.percent, 0.05, accuracy: 1e-9)
     }
 
+    func testCancelledSyncHoldsTheTempoUntilTheSliderMoves() {
+        var tempo = DeckTempo()
+        tempo.syncRate = 1.04
+        tempo.cancelSync()
+        XCTAssertEqual(tempo.rate, 1.04, accuracy: 1e-12)
+        tempo.cancelSync()
+        XCTAssertEqual(tempo.rate, 1.04, accuracy: 1e-12)
+        tempo.moveSlider(to: 0)
+        XCTAssertEqual(tempo.rate, 1, accuracy: 1e-12)
+    }
+
+    func testStepStartsFromTheHeldTempo() {
+        var tempo = DeckTempo()
+        tempo.syncRate = 1.04
+        tempo.cancelSync()
+        tempo.step(0.05)
+        XCTAssertEqual(tempo.percent, 4.05, accuracy: 1e-9)
+    }
+
     func testStepClampsAtRange() {
         var tempo = DeckTempo()
         tempo.slider = 0.999

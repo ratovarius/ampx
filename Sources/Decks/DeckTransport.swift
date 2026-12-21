@@ -20,7 +20,7 @@ struct DeckTransport: Equatable, Sendable {
         self.grid = grid
         self.duration = duration
         self.quantize = quantize
-        self.cuePoint = Self.autoCue(grid: grid, cues: cues)
+        self.cuePoint = Self.loadPoint(grid: grid, cues: cues)
         var hotCues: [Int: Double] = [:]
         for cue in cues where (0 ... 7).contains(cue.number) {
             hotCues[cue.number + 1] = cue.start
@@ -28,10 +28,11 @@ struct DeckTransport: Equatable, Sendable {
         self.hotCues = hotCues
     }
 
-    /// rekordbox's Auto Cue: the first memory cue, else the first downbeat, else the start.
-    static func autoCue(grid: MixGrid?, cues: [RekordboxCue]) -> Double {
-        if let memory = cues.filter({ $0.number == -1 && $0.type == 0 }).map(\.start).min() {
-            return memory
+    /// Where LOAD puts the track, as rekordbox's Load Setting: the earliest memory or hot cue, else the first
+    /// downbeat, else the start.
+    static func loadPoint(grid: MixGrid?, cues: [RekordboxCue]) -> Double {
+        if let cue = cues.filter({ (-1 ... 7).contains($0.number) && $0.type == 0 }).map(\.start).min() {
+            return cue
         }
         guard let grid else { return 0 }
         return grid.time(ofBeat: grid.firstDownbeat)
@@ -77,12 +78,19 @@ struct DeckTransport: Equatable, Sendable {
         [.seek(0)]
     }
 
-    mutating func padPressed(_ pad: Int, position: Double, isPlaying _: Bool) -> [DeckCommand] {
-        if let time = self.hotCues[pad] {
-            return [.seek(time)]
+    mutating func padPressed(_ pad: Int, position: Double, isPlaying: Bool) -> [DeckCommand] {
+        if let cue = self.hotCues[pad] {
+            return isPlaying ? [.seek(self.jumpTarget(cue, from: position))] : [.seek(cue), .play]
         }
         self.hotCues[pad] = self.snapped(position)
         return []
+    }
+
+    /// Quantized jumps keep the beat phase, so the rhythm doesn't slip.
+    private func jumpTarget(_ cue: Double, from position: Double) -> Double {
+        guard self.quantize, let grid = self.grid else { return cue }
+        let offset = BeatSync.phaseOffset(followerGrid: grid, followerTime: cue, leaderGrid: grid, leaderTime: position)
+        return min(max(cue + offset, 0), self.duration)
     }
 
     mutating func shiftPadPressed(_ pad: Int) {

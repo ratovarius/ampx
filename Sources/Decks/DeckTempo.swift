@@ -22,6 +22,8 @@ struct DeckTempo: Equatable, Sendable {
     var bend: Double = 0
     /// Set while BEAT SYNC is on; overrides the slider.
     var syncRate: Double?
+    /// The tempo BEAT SYNC left behind, held until the slider moves.
+    private(set) var heldRate: Double?
 
     var rate: Double {
         self.baseRate * (1 + self.bend)
@@ -33,12 +35,24 @@ struct DeckTempo: Equatable, Sendable {
     }
 
     private var baseRate: Double {
-        self.syncRate ?? (1 + self.slider * self.range.rawValue)
+        self.syncRate ?? self.heldRate ?? (1 + self.slider * self.range.rawValue)
     }
 
-    /// Keyboard TEMPO: moves the slider by `percentPoints` of tempo.
+    mutating func moveSlider(to value: Double) {
+        self.slider = min(max(value, -1), 1)
+        self.heldRate = nil
+    }
+
+    /// Keyboard TEMPO: moves the slider by `percentPoints` of tempo, from the tempo now playing.
     mutating func step(_ percentPoints: Double) {
-        self.slider = min(max(self.slider + percentPoints / 100 / self.range.rawValue, -1), 1)
+        let start = self.heldRate.map { ($0 - 1) / self.range.rawValue } ?? self.slider
+        self.moveSlider(to: start + percentPoints / 100 / self.range.rawValue)
+    }
+
+    mutating func cancelSync() {
+        guard let syncRate = self.syncRate else { return }
+        self.heldRate = syncRate
+        self.syncRate = nil
     }
 }
 

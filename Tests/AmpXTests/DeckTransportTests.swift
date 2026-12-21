@@ -12,15 +12,17 @@ final class DeckTransportTests: XCTestCase {
         DeckTransport(grid: grid ?? self.grid, duration: 300, cues: cues, quantize: quantize)
     }
 
-    func testAutoCuePrefersMemoryCue() {
-        XCTAssertEqual(self.transport(cues: [self.cue(0, 0.5), self.cue(-1, 12.3)]).cuePoint, 12.3)
+    func testLoadPointIsTheEarliestCue() {
+        XCTAssertEqual(self.transport(cues: [self.cue(-1, 12.3), self.cue(0, 0.5)]).cuePoint, 0.5)
+        XCTAssertEqual(self.transport(cues: [self.cue(-1, 12.3), self.cue(0, 60)]).cuePoint, 12.3)
+        XCTAssertEqual(self.transport(cues: [self.cue(-1, 12.3), self.cue(1, 0.2, type: 4)]).cuePoint, 12.3)
     }
 
-    func testAutoCueFallsBackToFirstDownbeat() {
+    func testLoadPointFallsBackToFirstDownbeat() {
         XCTAssertEqual(self.transport().cuePoint, 0.5)
     }
 
-    func testAutoCueWithoutGrid() {
+    func testLoadPointWithoutGrid() {
         XCTAssertEqual(self.transport(grid: .some(nil)).cuePoint, 0)
     }
 
@@ -78,9 +80,22 @@ final class DeckTransportTests: XCTestCase {
         XCTAssertEqual(deck.padPressed(2, position: 80, isPlaying: true), [.seek(30.0)])
     }
 
-    func testPadJumpWhilePausedStaysPaused() {
+    func testPadJumpWhilePausedPlays() {
         var deck = self.transport(cues: [self.cue(0, 0.5)])
-        XCTAssertEqual(deck.padPressed(1, position: 80, isPlaying: false), [.seek(0.5)])
+        XCTAssertEqual(deck.padPressed(1, position: 80, isPlaying: false), [.seek(0.5), .play])
+    }
+
+    func testQuantizedJumpKeepsBeatPhase() {
+        var deck = self.transport(cues: [self.cue(0, 30)])
+        XCTAssertEqual(self.seekTime(deck.padPressed(1, position: 80.1, isPlaying: true)), 30.1, accuracy: 1e-6)
+        XCTAssertEqual(self.seekTime(deck.padPressed(1, position: 80.4, isPlaying: true)), 29.9, accuracy: 1e-6)
+        deck.quantize = false
+        XCTAssertEqual(deck.padPressed(1, position: 80.1, isPlaying: true), [.seek(30)])
+    }
+
+    private func seekTime(_ commands: [DeckCommand]) -> Double {
+        guard commands.count == 1, case let .seek(time) = commands[0] else { return .nan }
+        return time
     }
 
     func testShiftPadDeletes() {
