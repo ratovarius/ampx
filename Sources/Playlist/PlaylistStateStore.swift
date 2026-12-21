@@ -5,6 +5,8 @@ struct PersistedPlaylistState: Codable, Equatable {
     var currentIndex: Int
     var shuffleEnabled: Bool
     var repeatEnabled: Bool
+    /// Rehearse Transitions marks by the incoming track's path; absent in state saved before marks existed.
+    var pairMarks: [String: PairMark]? = nil
 
     static let empty = PersistedPlaylistState(
         trackPaths: [],

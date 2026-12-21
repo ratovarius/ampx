@@ -37,6 +37,11 @@ class PlaylistManager: ObservableObject {
 
     @Published private(set) var lastSaveErrorMessage: String?
 
+    /// Rehearse Transitions marks, by the incoming track's standardized path. Persisted with the Playlist.
+    @Published private(set) var pairMarks: [String: PairMark] = [:]
+    /// Rehearse only the transitions marked `.practise`. Not persisted.
+    @Published var rehearseMarkedOnly = false
+
     /// Tracks the Automix continuation appended, marked `AUTO` in their rows. Not persisted.
     @Published private(set) var autoTrackIDs: Set<UUID> = []
     /// Files of `AUTO` picks the user removed: the continuation never picks them again this session.
@@ -559,18 +564,34 @@ class PlaylistManager: ObservableObject {
         self.stateStore
     }
 
+    func pairMark(forIncoming track: Track) -> PairMark? {
+        track.url.flatMap { self.pairMarks[$0.standardizedFileURL.path] }
+    }
+
+    func setPairMark(_ mark: PairMark?, forIncoming track: Track) {
+        guard let path = track.url?.standardizedFileURL.path else { return }
+        self.pairMarks[path] = mark
+        self.persistState()
+    }
+
     func persistStateForTests() {
         self.persistState()
     }
 
     private func persistState() {
         let paths = self.tracks.compactMap { $0.url?.standardizedFileURL.path }
+        // A removed track takes its mark with it.
+        let kept = Set(paths)
+        if self.pairMarks.keys.contains(where: { !kept.contains($0) }) {
+            self.pairMarks = self.pairMarks.filter { kept.contains($0.key) }
+        }
         self.stateStore.saveState(
             PersistedPlaylistState(
                 trackPaths: paths,
                 currentIndex: self.currentIndex,
                 shuffleEnabled: self.shuffleEnabled,
-                repeatEnabled: self.repeatEnabled
+                repeatEnabled: self.repeatEnabled,
+                pairMarks: self.pairMarks.isEmpty ? nil : self.pairMarks
             )
         )
     }
@@ -583,6 +604,7 @@ class PlaylistManager: ObservableObject {
         let savedIndex = state.currentIndex
         let savedShuffle = state.shuffleEnabled
         let savedRepeat = state.repeatEnabled
+        let savedMarks = state.pairMarks ?? [:]
 
         Task.detached(priority: .userInitiated) { [bookmarkStore] in
             var restoredTracks: [Track] = []
@@ -621,6 +643,7 @@ class PlaylistManager: ObservableObject {
                 }
 
                 self.tracks = restoredTracks
+                self.pairMarks = savedMarks
                 self.repeatEnabled = savedRepeat
                 self.currentIndex = min(max(savedIndex, 0), restoredTracks.count - 1)
                 self.shuffleEnabled = savedShuffle
@@ -634,7 +657,8 @@ class PlaylistManager: ObservableObject {
                             trackPaths: loadedPaths + accessDeniedPaths,
                             currentIndex: self.currentIndex,
                             shuffleEnabled: self.shuffleEnabled,
-                            repeatEnabled: self.repeatEnabled
+                            repeatEnabled: self.repeatEnabled,
+                            pairMarks: savedMarks.isEmpty ? nil : savedMarks
                         )
                     )
                 } else {

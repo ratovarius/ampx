@@ -58,6 +58,7 @@ final class PlaylistRowsView: AmpXControlView {
         var isSelected: Bool
         var isCurrent: Bool
         var isAuto = false
+        var pairMark: PairMark?
     }
 
     private func displayRows() -> [DisplayRow] {
@@ -79,7 +80,8 @@ final class PlaylistRowsView: AmpXControlView {
                 duration: AmpXTimeFormatting.format(track.duration),
                 isSelected: selection.selectedIDs.contains(track.id),
                 isCurrent: index == manager.currentIndex,
-                isAuto: manager.autoTrackIDs.contains(track.id)
+                isAuto: manager.autoTrackIDs.contains(track.id),
+                pairMark: manager.pairMark(forIncoming: track)
             )
         }
     }
@@ -118,6 +120,12 @@ final class PlaylistRowsView: AmpXControlView {
                 titleClip.size.width = max(0, min(titleClip.maxX, tag.minX - 4) - titleClip.minX)
                 AmpXLabel(text: PlaylistRowLayout.autoTag, color: skin.green, fontSize: size)
                     .draw(x: tag.minX, baseline: text.baseline, context: context, skin: skin)
+            }
+            if let glyph = PlaylistRowLayout.pairMarkGlyph(item.pairMark) {
+                let mark = PlaylistRowLayout.pairMarkRect(in: row)
+                titleClip.size.width = max(0, min(titleClip.maxX, mark.minX - 2) - titleClip.minX)
+                AmpXLabel(text: glyph, color: item.pairMark == .good ? skin.green : color, fontSize: size)
+                    .draw(x: mark.minX, baseline: text.baseline, context: context, skin: skin)
             }
             context.saveGState()
             context.clip(to: titleClip)

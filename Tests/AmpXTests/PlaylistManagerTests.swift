@@ -613,4 +613,85 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertFalse(self.manager.tracks.contains { $0.title.hasPrefix("Track ") })
         XCTAssertEqual(self.manager.currentIndex, -1)
     }
+
+    // MARK: - Pair marks (Rehearse Transitions)
+
+    private func markedManager(_ stateStore: PlaylistStateStore) -> PlaylistManager {
+        PlaylistManager(
+            audioPlayer: self.mockPlayer,
+            restoreBookmarks: false,
+            restorePlaylist: false,
+            stateStore: stateStore,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+    }
+
+    func testPairMarksPersistByIncomingPath() throws {
+        let suiteName = "winamp-marks-\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let stateStore = PlaylistStateStore(userDefaults: userDefaults)
+        let manager = self.markedManager(stateStore)
+        manager.addTracks(self.makeTracks(3))
+        manager.setPairMark(.good, forIncoming: manager.tracks[1])
+        manager.setPairMark(.practise, forIncoming: manager.tracks[2])
+        XCTAssertEqual(manager.pairMark(forIncoming: manager.tracks[1]), .good)
+        XCTAssertNil(manager.pairMark(forIncoming: manager.tracks[0]))
+        XCTAssertEqual(stateStore.loadState()?.pairMarks, ["/tmp/1.mp3": .good, "/tmp/2.mp3": .practise])
+
+        manager.setPairMark(nil, forIncoming: manager.tracks[2])
+        XCTAssertEqual(stateStore.loadState()?.pairMarks, ["/tmp/1.mp3": .good])
+    }
+
+    func testRemovingATrackDropsItsMark() throws {
+        let suiteName = "winamp-marks-\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let stateStore = PlaylistStateStore(userDefaults: userDefaults)
+        let manager = self.markedManager(stateStore)
+        manager.addTracks(self.makeTracks(3))
+        let removed = manager.tracks[1]
+        manager.setPairMark(.good, forIncoming: removed)
+        manager.removeTrack(at: 1)
+        XCTAssertNil(stateStore.loadState()?.pairMarks?["/tmp/1.mp3"])
+        manager.addTracks([removed])
+        XCTAssertNil(manager.pairMark(forIncoming: removed))
+    }
+
+    func testPairMarksRestore() throws {
+        let suiteName = "winamp-marks-restore-\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let bookmarkStore = SecurityScopedBookmarkStore(userDefaults: userDefaults)
+        let stateStore = PlaylistStateStore(userDefaults: userDefaults)
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("marks-\(UUID().uuidString).mp3")
+        FileManager.default.createFile(atPath: fileURL.path, contents: Data([0x00]))
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        bookmarkStore.saveBookmark(for: fileURL)
+        let path = fileURL.standardizedFileURL.path
+        stateStore.saveState(PersistedPlaylistState(
+            trackPaths: [path], currentIndex: 0, shuffleEnabled: false, repeatEnabled: false, pairMarks: [path: .good]
+        ))
+        let manager = PlaylistManager(
+            audioPlayer: self.mockPlayer,
+            restoreBookmarks: true,
+            restorePlaylist: true,
+            bookmarkStore: SecurityScopedBookmarkStore(userDefaults: userDefaults),
+            stateStore: stateStore,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        waitForMainQueue(until: { !manager.tracks.isEmpty })
+        XCTAssertEqual(manager.pairMark(forIncoming: manager.tracks[0]), .good)
+        XCTAssertEqual(stateStore.loadState()?.pairMarks, [path: .good])
+    }
+
+    func testPairMarkGlyphs() {
+        XCTAssertEqual(PlaylistRowLayout.pairMarkGlyph(.good), "✓")
+        XCTAssertEqual(PlaylistRowLayout.pairMarkGlyph(.practise), "•")
+        XCTAssertNil(PlaylistRowLayout.pairMarkGlyph(nil))
+        let row = CGRect(x: 0, y: 0, width: 275, height: 13)
+        let mark = PlaylistRowLayout.pairMarkRect(in: row)
+        XCTAssertLessThanOrEqual(mark.maxX, PlaylistRowLayout.autoTagRect(in: row).minX)
+        XCTAssertGreaterThan(mark.minX, PlaylistRowLayout.titleRect(in: row).minX)
+    }
 }
