@@ -61,72 +61,64 @@ enum AmpXMetrics {
 
     static let metadataDigitStyle: MetadataDigitStyle = .mono
 
-    static let playerDisplayWell = CGRect(x: 14, y: 10.0, width: 168.0, height: 95.0)
-    static let playerDisplayInterior = CGRect(x: 16, y: 12.5, width: 164.0, height: 90.5)
-    static let playerTrackWell = CGRect(x: 188, y: 10.0, width: 288, height: 31.5)
-    static let playerTrackTextInk = CGRect(x: 193.5, y: 18.0, width: 214.5, height: 14.0)
-    static let playerTimer = CGRect(x: 84.5, y: 18.0, width: 82.0, height: 25.5)
-    static let playerPlayGlyph = CGRect(x: 35.0, y: 21.0, width: 14.0, height: 18.0)
-    static let playerSpectrum = CGRect(x: 33.0, y: 57.0, width: 137.5, height: 41.0)
-    static let playerChannelLabelL = CGRect(x: 19.0, y: 64.0, width: 9.0, height: 13.5)
-    static let playerChannelLabelR = CGRect(x: 19.0, y: 85.0, width: 9.0, height: 13.5)
+    static let playerDisplayWell = CGRect(x: 17, y: 9, width: 168.0, height: 95.0)
+    static let playerDisplayInterior = CGRect(x: 19, y: 11.5, width: 164.0, height: 90.5)
+    static let playerTrackWell = CGRect(x: 191, y: 9, width: 282, height: 31.5)
+    static let playerTrackTextInk = CGRect(x: 196.5, y: 17, width: 214.5, height: 14.0)
+    static let playerTimer = CGRect(x: 87.5, y: 17, width: 82.0, height: 25.5)
+    static let playerPlayGlyph = CGRect(x: 38, y: 20, width: 14.0, height: 18.0)
+    static let playerSpectrum = CGRect(x: 36, y: 56, width: 137.5, height: 41.0)
+    static let playerChannelLabelL = CGRect(x: 22, y: 63, width: 9.0, height: 13.5)
+    static let playerChannelLabelR = CGRect(x: 22, y: 84, width: 9.0, height: 13.5)
 
-    static let playerBitrateWell = CGRect(x: 188, y: 46.0, width: 40, height: 24)
-    static let playerBitrateInk = CGRect(x: 193.5, y: 52.0, width: 25.5, height: 12.5)
-    static let playerKbpsInk = CGRect(x: 232.0, y: 53.5, width: 26.5, height: 13.5)
-    static let playerSampleRateWell = CGRect(x: 274.0, y: 46, width: 34, height: 24)
-    static let playerSampleRateInk = CGRect(x: 282.0, y: 52.0, width: 16.5, height: 12.5)
-    static let playerKHzInk = CGRect(x: 312.5, y: 53.5, width: 20.5, height: 11.5)
-    static let playerMonoInk = CGRect(x: 390.5, y: 55.5, width: 30.0, height: 9.0)
-    static let playerStereoInk = CGRect(x: 430.5, y: 53.5, width: 41.0, height: 11.0)
+    static let playerBitrateWell = CGRect(x: 191, y: 47.5, width: 40, height: 24)
+    static let playerBitrateInk = CGRect(x: 196.5, y: 53.5, width: 25.5, height: 12.5)
+    static let playerKbpsInk = CGRect(x: 235, y: 55, width: 26.5, height: 13.5)
+    static let playerSampleRateWell = CGRect(x: 277, y: 47.5, width: 34, height: 24)
+    static let playerSampleRateInk = CGRect(x: 285, y: 53.5, width: 16.5, height: 12.5)
+    static let playerKHzInk = CGRect(x: 315.5, y: 55, width: 20.5, height: 11.5)
+    static let playerMonoInk = CGRect(x: 387.5, y: 57, width: 30.0, height: 9.0)
+    static let playerStereoInk = CGRect(x: 427.5, y: 55, width: 41.0, height: 11.0)
 
     /// Slider frames enclose the visible track and thumb; hit areas expand from these.
-    static let playerVolume = CGRect(x: 188, y: 79, width: 106, height: 24)
-    static let playerBalance = CGRect(x: 302, y: 79, width: 68, height: 24)
+    static let playerVolume = CGRect(x: 207, y: 79, width: 86, height: 24)
+    static let playerBalance = CGRect(x: 299, y: 79, width: 68, height: 24)
     static let playerSliderTrackHeight: CGFloat = 12
     static let playerSliderThumbSize = CGSize(width: 20, height: 20)
     /// Handles sit centered on their tracks.
     static let playerSliderThumbOffset: CGFloat = 0
-    static let playerPosition = CGRect(x: 14, y: 111, width: 462, height: 24)
-    static let playerPositionTrackSize = CGSize(width: 454, height: 12)
+    static let playerPosition = CGRect(x: 17, y: 111, width: 456, height: 24)
+    static let playerPositionTrackSize = CGSize(width: playerPosition.width, height: 12)
     static let playerPositionThumbSize = CGSize(width: 44, height: 20)
     static let playerPositionThumbOffset: CGFloat = 0
 
-    static let playerEQToggle = CGRect(x: 376, y: 77.0, width: 48, height: 28)
-    static let playerPLToggle = CGRect(x: 428.0, y: 77.0, width: 48, height: 28)
+    static let playerEQToggle = CGRect(x: 373, y: 77, width: 48, height: 28)
+    static let playerPLToggle = CGRect(x: 425, y: 77, width: 48, height: 28)
     /// Button-local indicator lamps and label ink (left edge, baseline).
-    static let playerEQIndicator = CGRect(x: 7, y: 10, width: 8, height: 8)
-    static let playerPLIndicator = CGRect(x: 7, y: 10, width: 8, height: 8)
-    static let playerEQLabelInk = CGPoint(x: 21, y: 18.5)
-    static let playerPLLabelInk = CGPoint(x: 21, y: 18.5)
-    static let playerShuffleIndicator = CGRect(x: 7, y: 14, width: 8, height: 8)
-    static let playerShuffleLabelInk = CGPoint(x: 21, y: 22.5)
+    static let playerEQIndicator = CGRect(x: 10, y: 10, width: 8, height: 8)
+    static let playerPLIndicator = CGRect(x: 10, y: 10, width: 8, height: 8)
+    static let playerEQLabelInk = CGPoint(x: 24, y: 18.5)
+    static let playerPLLabelInk = CGPoint(x: 24, y: 18.5)
+    static let playerShuffleIndicator = CGRect(x: 8.5, y: 14, width: 8, height: 8)
+    static let playerShuffleLabelInk = CGPoint(x: 22.5, y: 22.5)
 
     static let playerTransport: [CGRect] = [
-        CGRect(x: 14, y: 140, width: 44, height: 36),
-        CGRect(x: 62, y: 140, width: 44, height: 36),
-        CGRect(x: 110, y: 140, width: 44, height: 36),
-        CGRect(x: 158, y: 140, width: 44, height: 36),
-        CGRect(x: 206, y: 140, width: 44, height: 36),
-        CGRect(x: 254, y: 140, width: 44, height: 36),
-        CGRect(x: 302, y: 140, width: 86, height: 36),
-        CGRect(x: 392, y: 140, width: 36, height: 36),
-        CGRect(x: 432, y: 140, width: 44, height: 36),
+        CGRect(x: 17, y: 140, width: 44, height: 36),
+        CGRect(x: 65, y: 140, width: 44, height: 36),
+        CGRect(x: 113, y: 140, width: 44, height: 36),
+        CGRect(x: 161, y: 140, width: 44, height: 36),
+        CGRect(x: 209, y: 140, width: 44, height: 36),
+        CGRect(x: 257, y: 140, width: 44, height: 36),
+        CGRect(x: 305, y: 140, width: 80, height: 36),
+        CGRect(x: 389, y: 140, width: 36, height: 36),
+        CGRect(x: 429, y: 140, width: 44, height: 36),
     ]
 
     /// Transport glyph boxes (content coordinates): a shared 16 pt cell centered in each key;
     /// Shuffle uses indicator + label instead.
-    static let playerTransportGlyphs: [CGRect?] = [
-        CGRect(x: 28, y: 150, width: 16, height: 16),
-        CGRect(x: 76, y: 150, width: 16, height: 16),
-        CGRect(x: 124, y: 150, width: 16, height: 16),
-        CGRect(x: 172, y: 150, width: 16, height: 16),
-        CGRect(x: 220, y: 150, width: 16, height: 16),
-        CGRect(x: 268, y: 150, width: 16, height: 16),
-        nil,
-        CGRect(x: 402, y: 150, width: 16, height: 16),
-        CGRect(x: 446, y: 150, width: 16, height: 16),
-    ]
+    static let playerTransportGlyphs: [CGRect?] = playerTransport.enumerated().map { index, frame in
+        index == 6 ? nil : CGRect(x: frame.midX - 8, y: frame.midY - 8, width: 16, height: 16)
+    }
 
     /// Spectrum: 16 columns × 6 segments sampled from the reference display.
     static let spectrumColumnCount = 16

@@ -89,7 +89,7 @@ final class TimeDisplayView: AmpXContinuousView {
     }
 
     override func tick(at time: TimeInterval) {
-        self.updateBlinkState(at: time)
+        if self.style == .compact { self.updateBlinkState(at: time) }
         setNeedsDisplay(bounds)
     }
 
@@ -136,9 +136,6 @@ final class TimeDisplayView: AmpXContinuousView {
         }
 
         let text = AmpXTimeFormatting.format(displayTime, showNegative: self.showRemainingTime)
-        if self.blinkOff {
-            return
-        }
         self.segmentDigits.draw(text, in: bounds, context: context)
     }
 

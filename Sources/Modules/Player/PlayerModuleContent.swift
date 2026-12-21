@@ -188,9 +188,8 @@ final class PlayerModuleContent: AmpXModuleContent {
                     self.playlistManager.shuffleEnabled.toggle()
                 }
             } else if index == 8 {
-                button.style = .menu
                 button.icon = .menu
-                button.iconColor = skin.text
+                button.iconColor = skin.faceAmber
                 button.accessibilityTitle = "Menu"
                 button.action = { [weak self] in
                     guard let self, let button = self.transportButtons[safe: 8] else { return }
@@ -424,6 +423,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
 
+        self.drawChassis(in: context)
+        self.drawSliderGuides(in: context)
         skin.displayWell(AmpXMetrics.playerDisplayWell, in: context, backingScale: backingScale)
         skin.dotGrid(AmpXMetrics.playerDisplayInterior, in: context)
         skin.displayWell(AmpXMetrics.playerTrackWell, in: context, backingScale: backingScale)
@@ -493,7 +494,7 @@ extension PlayerModuleContent {
     /// Single-line metadata layout. Numeric readouts center in their wells and shrink only when a
     /// value is wider than the well; channel labels are right-aligned to the reference ink.
     static func metadataLayout(bitrate: String, sampleRate: String, skin: any AmpXSkin = ClassicModernSkin()) -> PlayerMetadataLayout {
-        let baseline: CGFloat = 64.5
+        let baseline = AmpXMetrics.playerBitrateWell.minY + 18.5
 
         func item(
             _ role: PlayerMetadataLayout.Role,

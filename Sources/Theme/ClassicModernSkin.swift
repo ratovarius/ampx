@@ -275,7 +275,15 @@ struct ClassicModernSkin: AmpXSkin {
             let cut = material.travelsVertically
                 ? CGRect(x: thumb.midX - 4, y: thumb.midY + offset - 0.5 + sink, width: 8, height: 1)
                 : CGRect(x: thumb.midX + offset - 0.5, y: thumb.midY - 4 + sink, width: 1, height: 8)
-            context.fill(cut)
+            if material == .engraved {
+                let pixel = 1 / backingScale
+                context.setFillColor(self.borderDark.cgColor)
+                context.fill(cut)
+                context.setFillColor(self.faceInkDim.cgColor)
+                context.fill(CGRect(x: cut.maxX, y: cut.minY + pixel, width: pixel, height: cut.height))
+            } else {
+                context.fill(cut)
+            }
         }
     }
 

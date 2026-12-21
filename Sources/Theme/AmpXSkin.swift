@@ -38,6 +38,7 @@ enum AmpXFaceStyle {
 enum AmpXThumbMaterial {
     /// Handle travelling horizontally: three vertical grip cuts (volume, balance, seek).
     case steel
+    case engraved
     /// Handle travelling vertically: three horizontal grip cuts (EQ bands).
     case steelLevel
     /// Seek handle; same hardware as `steel`.

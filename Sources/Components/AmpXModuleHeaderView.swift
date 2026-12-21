@@ -88,7 +88,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         }
         layout.append((.collapse, self.scaled(AmpXMetrics.headerCollapseButton)))
         layout.append((.close, self.scaled(AmpXMetrics.headerCloseButton)))
-        let offset = self.rightAnchorOffset
+        let offset = self.rightAnchorOffset - (self.moduleID == .player ? 2 * self.scale : 0)
         guard offset != 0 else { return layout }
         return layout.map { ($0.button, $0.frame.offsetBy(dx: offset, dy: 0)) }
     }
@@ -175,7 +175,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
             return
         }
         let group = self.titleGroupFrame
-        let ruleY = AmpXMetrics.headerRuleY * self.scale
+        let ruleY = (AmpXMetrics.headerRuleY + (self.moduleID == .player ? 1 : 0)) * self.scale
         let ruleHeight = AmpXMetrics.headerRuleHeight * self.scale
         let leftMaxX = group.minX - AmpXMetrics.headerRuleGapBeforeTitle * self.scale
         let rightMinX = group.maxX + AmpXMetrics.headerRuleGapAfterTitle * self.scale

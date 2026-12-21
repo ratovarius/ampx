@@ -38,6 +38,20 @@ final class AmpXReferenceRenderingTests: XCTestCase {
 
     // MARK: - Geometry regressions (production geometry, no copied rectangles)
 
+    func testPlayerControlsShareOuterEdges() throws {
+        let first = try XCTUnwrap(AmpXMetrics.playerTransport.first)
+        let last = try XCTUnwrap(AmpXMetrics.playerTransport.last)
+        XCTAssertEqual(first.minX, 17)
+        XCTAssertEqual(last.maxX, AmpXMetrics.compositionWidth - first.minX)
+        XCTAssertEqual(AmpXMetrics.playerDisplayWell.minX, first.minX)
+        XCTAssertEqual(AmpXMetrics.playerTrackWell.maxX, last.maxX)
+        XCTAssertEqual(AmpXMetrics.playerPLToggle.maxX, last.maxX)
+        XCTAssertEqual(AmpXMetrics.playerPosition.minX, first.minX)
+        XCTAssertEqual(AmpXMetrics.playerPositionTrackSize.width, last.maxX - first.minX)
+        XCTAssertEqual(AmpXMetrics.playerBalance.minX - AmpXMetrics.playerVolume.maxX, 6)
+        XCTAssertEqual(AmpXMetrics.playerEQToggle.minX - AmpXMetrics.playerBalance.maxX, 6)
+    }
+
     func testAdjacentTransportFacesDoNotIntersect() {
         for pair in zip(AmpXMetrics.playerTransport, AmpXMetrics.playerTransport.dropFirst()) {
             XCTAssertFalse(pair.0.intersects(pair.1), "Adjacent transport controls overlap")
