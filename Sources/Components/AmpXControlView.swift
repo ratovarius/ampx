@@ -24,6 +24,17 @@ class AmpXControlView: AmpXDrawingView {
         }
     }
 
+    /// Keys fire on mouse-up and can move focus (collapsing a module does), so a click must not outline
+    /// the control that receives it.
+    private static var isHandlingClick: Bool {
+        switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+            true
+        default:
+            false
+        }
+    }
+
     override var acceptsFirstResponder: Bool {
         Self.acceptsFocus(isEnabled: self.isEnabled, currentEventType: NSApp.currentEvent?.type)
     }
@@ -59,7 +70,7 @@ class AmpXControlView: AmpXDrawingView {
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         if became {
-            self.showsFocusRing = true
+            self.showsFocusRing = !Self.isHandlingClick
             self.noteFocusedModuleIfNeeded()
         }
         return became
