@@ -118,6 +118,15 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertTrue(titles.contains("Bring All to Front"))
     }
 
+    func testWindowMenuHasDecksWithCommandD() throws {
+        let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
+        let window = try XCTUnwrap(menu.item(withTitle: "Window")?.submenu)
+        let decks = try XCTUnwrap(window.item(withTitle: "Decks"))
+        XCTAssertEqual(decks.keyEquivalent, "d")
+        XCTAssertEqual(decks.keyEquivalentModifierMask, .command)
+        XCTAssertEqual(decks.action, #selector(AmpXApplicationController.showDecks(_:)))
+    }
+
     func testWindowMenuLibraryToggleAndShortcut() throws {
         let application = self.makeApplication()
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)

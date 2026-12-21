@@ -40,6 +40,10 @@ final class AmpXMenuCatalogTests: XCTestCase {
         )
     }
 
+    func testWindowItemDecks() {
+        XCTAssertEqual(AmpXMenuCatalog.WindowItem.decks.rawValue, "Decks")
+    }
+
     func testFileShortcutsMatchClassicHotkeysWithoutCommand() {
         XCTAssertEqual(AmpXMenuCatalog.FileShortcut.addFilesKey, "l")
         XCTAssertFalse(AmpXMenuCatalog.FileShortcut.addFilesUsesCommand)

@@ -16,6 +16,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     private let playsStartupSound: Bool
     private var playbackCoordinationBound = false
+    /// The open DECKS window; released when it closes, so each opening starts a fresh console.
+    private var decksWindow: DecksWindowController?
 
     init(
         audioPlayer: AudioPlayer,
@@ -40,6 +42,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.loadStartupSoundIfNeeded()
         self.wirePlayerMenuButton()
         self.hosts.showAll()
+        #if DEBUG
+            // `./scripts/shoot.sh -- -AmpXOpenDecksAtLaunch YES` screenshots the DECKS window.
+            if UserDefaults.standard.bool(forKey: "AmpXOpenDecksAtLaunch") {
+                self.showDecks(nil)
+            }
+        #endif
         if let libraryController = self.libraryController {
             self.libraryStartTask = Task(priority: .utility) {
                 await libraryController.startIfConfigured()
@@ -255,6 +263,22 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     @objc func toggleLibrary(_: Any?) {
         self.toggleModule(.library)
+    }
+
+    /// Window ▸ Decks: opens the Practice Decks, or brings them forward.
+    @objc func showDecks(_: Any?) {
+        if let decksWindow = self.decksWindow {
+            decksWindow.showWindow(nil)
+            return
+        }
+        let source: DecksTrackSource = self.libraryController?.engine.map { LibraryDecksTrackSource(engine: $0) } ?? TagDecksTrackSource()
+        let controller = DecksController(playlist: self.playlistManager, source: source, engine: DecksAudioEngine())
+        let decksWindow = DecksWindowController(controller: controller, mainPlayer: self.audioPlayer)
+        decksWindow.onClose = { [weak self] in
+            self?.decksWindow = nil
+        }
+        self.decksWindow = decksWindow
+        decksWindow.showWindow(nil)
     }
 
     @objc func showAmpX(_: Any?) {

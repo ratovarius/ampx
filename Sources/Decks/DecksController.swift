@@ -260,6 +260,10 @@ final class DecksController {
         self.meterLevels = self.engine.meterLevels
     }
 
+    var playlistCount: Int {
+        self.playlist.tracks.count
+    }
+
     func playlistChanged() {
         self.browse.playlistChanged(count: self.playlist.tracks.count)
     }

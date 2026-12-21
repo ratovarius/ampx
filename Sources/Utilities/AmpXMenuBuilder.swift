@@ -277,6 +277,13 @@ enum AmpXMenuBuilder {
             keyEquivalent: "l",
             modifiers: .command
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.WindowItem.decks.rawValue,
+            action: #selector(AmpXApplicationController.showDecks(_:)),
+            target: application,
+            keyEquivalent: "d",
+            modifiers: .command
+        )
         menu.addItem(.separator())
         menu.addItem(
             titled: "Collapse/Expand Module",

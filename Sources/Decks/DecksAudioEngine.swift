@@ -54,6 +54,8 @@ final class DecksAudioEngine {
     private let phonesMix = AVAudioMixerNode()
     private let meters = MeterLevels()
     private var routing = DecksRouting.split
+    /// The graph is built and the meter taps installed (even if `AVAudioEngine.start` then failed).
+    private var isStarted = false
     private var mixer = DecksMixer()
     private let logger = Logger(subsystem: "com.ampx.macos", category: "Decks")
 
@@ -66,6 +68,10 @@ final class DecksAudioEngine {
 
     var testing_nodes: (decks: [[AVAudioNode]], masterSum: AVAudioMixerNode, cueSum: AVAudioMixerNode) {
         (self.decks.map(\.chain), self.masterSum, self.cueSum)
+    }
+
+    var isRunning: Bool {
+        self.engine.isRunning
     }
 
     var meterLevels: (Float, Float) {
@@ -94,10 +100,14 @@ final class DecksAudioEngine {
         self.routing = routing
         self.connectFinalStage()
         self.apply(self.mixer)
+        self.isStarted = true
         try self.engine.start()
     }
 
     func stop() {
+        // Removing a tap that was never installed raises an Objective-C exception.
+        guard self.isStarted else { return }
+        self.isStarted = false
         for deck in self.decks {
             deck.player.stop()
             deck.isPlaying = false

@@ -34,6 +34,15 @@ struct LibraryDecksTrackSource: DecksTrackSource {
             let cues = (try? await self.store.cues(rowID: row.id)).flatMap { $0 }.flatMap(RekordboxCues.unpack) ?? []
             return DeckTrackInfo(bpm: row.bpm, camelotKey: row.camelotKey, grid: automixTrack.grid, cues: cues)
         }
+        return await TagDecksTrackSource().info(for: track)
+    }
+}
+
+/// Tags only: tempo and key from the file, no grid and no cues. Used for tracks outside the library and
+/// when no library is set up.
+struct TagDecksTrackSource: DecksTrackSource {
+    func info(for track: Track) async -> DeckTrackInfo {
+        guard let url = track.url else { return DeckTrackInfo(bpm: nil, camelotKey: nil, grid: nil, cues: []) }
         let metadata = await TrackMetadataLoader.load(from: url)
         return DeckTrackInfo(bpm: metadata.bpm, camelotKey: metadata.musicalKey.flatMap(CamelotKey.from), grid: nil, cues: [])
     }
