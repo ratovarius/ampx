@@ -18,6 +18,32 @@
 
 **Branch / worktree:** `feature/practice-decks` in `.worktrees/practice-decks`, stacked on `feature/dj-mode-automix` (PR #17, unmerged). Do not merge or rebase PR #17.
 
+## Revision 2 (2026-12-21): follow spec revision 2
+
+The spec was revised after Tasks 1–10, 13 and 14 were committed. Those tasks stay below as the record of what was built; **where they differ from this section or Part 4, Part 4 wins.**
+
+**Order for the remaining work:** Task 12 (as amended) → Tasks 16–20 → Task 11 (practice check) → Task 15.
+
+| Tasks | State on 2026-12-21 |
+|---|---|
+| 1–10, 13, 14 | Committed |
+| 12 | In progress, uncommitted (`DecksOutputDevices.swift`, `DecksAudioEngine.swift` and their tests). Amended below |
+| 16–20 | New, Part 4 |
+| 11, 15 | Open, amended below |
+
+What changed and where it is built:
+
+| Spec revision 2 | Task |
+|---|---|
+| A paused hot cue plays; a quantized jump keeps the beat phase; a track loads at its earliest memory or hot cue | 16 |
+| BEAT SYNC: works on a paused deck, starts in phase on PLAY, holds the tempo when cancelled | 16 |
+| LOAD refused on any playing deck; the highlight and every control stay put | 17 |
+| Jog moves a paused track; the bend ends when the wheel stops turning | 18 |
+| EQ LOW keys; two held keys work together | 18 |
+| Starting the main player pauses both decks; waveform zoom and key-match colouring removed | 19 |
+| LOW removes the bass | 20 |
+| No automatic Split; `NO HEADPHONES`; fixed delay between outputs measured | 12 |
+
 ## Global Constraints
 
 - Swift 6, strict concurrency `complete`; macOS 26; no new dependencies. Follow `docs/CODE_STANDARDS.md` (no `!`/`try!`/`as!` outside tests, `final` classes, `@Observable` for new state, no `@unchecked Sendable` without a comment saying why it is safe).
@@ -26,8 +52,8 @@
 - Tests per suite: `xcodebuild test -project AmpX.xcodeproj -scheme AmpX -destination "platform=macOS,arch=$(uname -m)" -only-testing:AmpXTests/<Suite> 2>&1 | grep -E 'error: |failed \(|TEST (SUCCEEDED|FAILED)'`. Run `./scripts/generate-fixtures.sh` once first. Full `./scripts/run-tests.sh` once at the end (Task 15).
 - `docs/superpowers` is gitignored but tracked: add files there with `git add -f`.
 - The main player, `AudioGraph`, `AudioDeck`, `AutomixCoordinator`'s blend logic and `MixPoints` are not changed except where a task says so. `AudioGraphTests`, `AudioGraphDeckTests`, `AutomixCoordinatorTests`, `MixPointsTests` pass unmodified.
-- Copy, verbatim: window title `DECKS`; menu items `Decks` (Window menu, ⌘D), `Export Playlist for rekordbox…` (File), `Rehearse Transitions`, `Rehearse Marked Only` (Playback); Outputs menu `Main Output`, `Headphones Output`, `Split (Same Device)`; banner `HEADPHONES DISCONNECTED`; FLX4 labels exactly as printed (`BEAT SYNC`, `PLAY/PAUSE`, `CUE`, `SHIFT`, `HOT CUE`, `PAD FX1`, `BEAT JUMP`, `SAMPLER`, `TEMPO`, `TRIM`, `HI`, `MID`, `LOW`, `CFX`, `LOAD`, `MASTER LEVEL`, `MIX`, `LEVEL`, `MIC LEVEL`, `SMART CFX`, `SMART FADER`, `BEAT FX`, `IN`, `OUT`, `4 BEAT/EXIT`, `CUE/LOOP CALL`).
-- Values, verbatim from the spec: TEMPO ranges ±6% → ±10% → ±16% → ±6%, default ±10%; TRIM −∞…+9 dB; HI/MID/LOW −26…+6 dB at 13 kHz shelf, 1 kHz bell, 70 Hz shelf; keyboard tempo step 0.05%; rehearsal lead-in 30 s, tail 15 s; waveform ~150 peaks per second.
+- Copy, verbatim: window title `DECKS`; menu items `Decks` (Window menu, ⌘D), `Export Playlist for rekordbox…` (File), `Rehearse Transitions`, `Rehearse Marked Only` (Playback); Outputs menu `Main Output`, `Headphones Output`, `Split (Same Device)`; banners `HEADPHONES DISCONNECTED` and `NO HEADPHONES`; FLX4 labels exactly as printed (`BEAT SYNC`, `PLAY/PAUSE`, `CUE`, `SHIFT`, `HOT CUE`, `PAD FX1`, `BEAT JUMP`, `SAMPLER`, `TEMPO`, `TRIM`, `HI`, `MID`, `LOW`, `CFX`, `LOAD`, `MASTER LEVEL`, `MIX`, `LEVEL`, `MIC LEVEL`, `SMART CFX`, `SMART FADER`, `BEAT FX`, `IN`, `OUT`, `4 BEAT/EXIT`, `CUE/LOOP CALL`).
+- Values, verbatim from the spec: TEMPO ranges ±6% → ±10% → ±16% → ±6%, default ±10%; TRIM −∞…+9 dB; HI/MID/LOW −26…+6 dB at 13 kHz shelf, 1 kHz bell, low shelf tuned in Task 20; keyboard tempo step 0.05%; rehearsal lead-in 30 s, tail 15 s; waveform ~150 peaks per second.
 - Failures go to the console only: `Logger(subsystem: "com.ampx.macos", category: "Decks")` (and `"Rehearsal"`).
 
 ## Decisions this plan makes (not in the spec)
@@ -45,6 +71,7 @@
 | CFX: centre ±0.02 bypassed; left low-pass `f = 20000·(100/20000)^|c|`; right high-pass `f = 20·(10000/20)^c` (c −1…1) | Log sweep, like rekordbox's FILTER. |
 | Keyboard jog (hold `A`/`S`, `K`/`L`) bends ±3% | Enough to nudge a beat back in a second or two. |
 | SHIFT + CUE keeps the play state | The manual only says "returns to the beginning". |
+| Fader, LOW and crossfader keys move 0.05 per step; paused jog 1.8 s per turn, SHIFT + jog 20 s per turn (Task 18) | One 33⅓ rpm turn is 1.8 s, a slow, fine movement; search has to be clearly faster. Tuned by feel in Task 11. |
 | Two decks with SYNC on: the most recently pressed follows; the other's SYNC turns off | The spec has no master assignment. |
 | PLAY pressed while CUE is held keeps playing after CUE is released | CDJ/rekordbox behaviour the spec's "held while at the cue point" implies. |
 
@@ -480,10 +507,10 @@ Crossfader ← / → (−0.05 / +0.05 per repeat), Space centres it; BROWSE ↑ 
 - [ ] **Step 4: Run; expect PASS.**
 - [ ] **Step 5: Commit** `feat(decks): keyboard control by physical key`.
 
-### Task 11: Practice check, first build (user)
+### Task 11: Practice check (user; after Tasks 12 and 16–20)
 
 - [ ] **Step 1:** `./build.sh --run`. Open a practice set from `~/Music/DJ/Practice Sets` into the Playlist, open Window ▸ Decks.
-- [ ] **Step 2:** Hand to the user with headphones on the Mac (Split). They check: both LOADs, CUE on the first beat, PLAY, matching tempo with TEMPO and the jog keys, headphone CUE and MIX, a full transition with keys only. Record findings; fix blockers before Task 12.
+- [ ] **Step 2:** Hand to the user with the USB-C adapter: mix on the speakers, cue in the headphones. They check: both LOADs, finding a first beat with the paused jog and CUE, matching tempo by ear with TEMPO and the jog, headphone CUE and MIX, a bass swap with LOW, a full transition with keys only. Then the same transition in Split (headphones as main output). Record findings and fix blockers before Task 15.
 
 ### Task 12: Two outputs (aggregate device)
 
@@ -498,9 +525,9 @@ Crossfader ← / → (−0.05 / +0.05 per repeat), Space centres it; BROWSE ↑ 
 ```swift
 struct OutputDevice: Equatable, Sendable { let id: AudioDeviceID; let uid: String; let name: String; let kind: Kind
     enum Kind: Sendable { case builtInSpeakers, builtInHeadphones, usb, bluetooth, other } }
-enum OutputChoice: Equatable, Sendable { case device(String), split }   // by UID
+enum OutputChoice: Equatable, Sendable { case device(String), split, none }   // device by UID; none is never saved
 enum DecksOutputDefaults {
-    /// Spec § Outputs: main = built-in speakers; headphones = USB, else built-in headphones, else split.
+    /// Spec § Outputs: main = built-in speakers; headphones = USB, else built-in headphones, else none.
     static func choose(devices: [OutputDevice], savedMain: String?, savedHeadphones: OutputChoice?) -> (main: String?, headphones: OutputChoice)
     static func routing(main: String?, headphones: OutputChoice, devices: [OutputDevice]) -> DecksRouting
 }
@@ -514,21 +541,122 @@ enum DecksOutputDefaults {
 
 Kinds: transport type `kAudioDeviceTransportTypeBuiltIn` with data source `'ispk'` → speakers, `'hdpn'` → headphones (fallback: name contains "Headphones"); `USB` → `.usb`; `Bluetooth`/`BluetoothLE` → `.bluetooth`.
 
-`routing`: headphones device present and ≠ main → `.twoDevices`; headphones `.split` and main is not speakers → `.split`; headphones device missing, or `.split` with main = speakers → `.mainOnly` (never Split on speakers; spec § Outputs).
+`routing`: headphones device present and ≠ main → `.twoDevices`; headphones `.split` and main is not speakers → `.split`; everything else (`.none`, device missing, device = main, `.split` with main = speakers) → `.mainOnly`. Split is only ever the user's own choice (spec § Outputs).
 
-- [ ] **Step 1: Spike (throwaway, not committed):** a test-target scratch test, skipped unless `TEST_RUNNER_AMPX_DECKS_SPIKE=1`, that builds a private aggregate of the speakers and the headphones device, binds an engine's output unit to it (`kAudioOutputUnitProperty_CurrentDevice`), and routes a 440 Hz tone to channels 1–2 and a 660 Hz tone to 3–4 through a matrix mixer (`AVAudioUnit` with `kAudioUnitType_Mixer` / `kAudioUnitSubType_MatrixMixer`; set master, input, output and crosspoint volumes, all default to 0). Run 10 minutes with the user listening. **Pass:** each tone only on its device, no glitch or drift. **Fail:** switch the two-device path to manual realtime rendering driven by an `AudioDeviceIOProc` on the aggregate (spec § Outputs) and re-run the spike before Step 2.
+- [ ] **Step 1: Spike (throwaway, not committed):** a test-target scratch test, skipped unless `TEST_RUNNER_AMPX_DECKS_SPIKE=1`, that builds a private aggregate of the speakers and the headphones device, binds an engine's output unit to it (`kAudioOutputUnitProperty_CurrentDevice`), and routes a 440 Hz tone to channels 1–2 and a 660 Hz tone to 3–4 through a matrix mixer (`AVAudioUnit` with `kAudioUnitType_Mixer` / `kAudioUnitSubType_MatrixMixer`; set master, input, output and crosspoint volumes, all default to 0). Run 10 minutes with the user listening. **Then measure the fixed delay:** play the same click on both outputs, log each device's reported latency (`kAudioDevicePropertyLatency`, `kAudioDevicePropertySafetyOffset`, `kAudioStreamPropertyLatency`), and let the user, with one ear on the headphones, step a delay on one output until the clicks coincide. Record both numbers here. **Pass:** each tone only on its device, no glitch or drift. **Fail:** switch the two-device path to manual realtime rendering driven by an `AudioDeviceIOProc` on the aggregate (spec § Outputs) and re-run the spike before Step 2.
 - [ ] **Step 2: Write the failing tests** for `DecksOutputDefaults` (pure):
   - speakers + USB → main speakers, headphones USB, routing `.twoDevices`;
   - speakers + built-in headphones → headphones built-in;
-  - speakers only → headphones `.split`, routing `.mainOnly`;
-  - built-in headphones only → main headphones, `.split`, routing `.split`;
+  - speakers only → headphones `.none`, routing `.mainOnly`;
+  - built-in headphones only → main headphones, `.none`, routing `.mainOnly`; with a saved `.split` → `.split`;
+  - saved `.split` with speakers as main → the defaults apply;
+  - headphones = main device → `.mainOnly`;
   - saved headphones UID present → it wins; saved UID absent → defaults;
   - headphones device unplugged (saved UID missing) → `.mainOnly` (Review Focus 3).
 - [ ] **Step 3: Run `DecksOutputDevicesTests`; expect FAIL.**
-- [ ] **Step 4: Implement** `DecksOutputDevices`, the `.twoDevices` final stage (master stereo → matrix inputs 1–2 → outputs 1–2; headphones stereo → inputs 3–4 → outputs 3–4; output format 4 channels, discrete layout), and in `DecksController`: on `onChange`, recompute routing; going to `.mainOnly` because the headphones vanished sets `headphonesDisconnected = true` without pausing; their return clears it and restores `.twoDevices`. Destroy the aggregate on window close and in `applicationWillTerminate`.
-- [ ] **Step 5: Add the Outputs menu** to the DECKS window (a pop-up in the screen strip's corner, as the window has no menu bar of its own): `Main Output` ▸ devices; `Headphones Output` ▸ devices + `Split (Same Device)`; choosing Split with speakers as main shows the warning text "The cue will play out loud on the speakers." Choices saved in `UserDefaults` under `AmpXDecksMainOutput` / `AmpXDecksHeadphonesOutput`.
+- [ ] **Step 4: Implement** `DecksOutputDevices`, the `.twoDevices` final stage (master stereo → matrix inputs 1–2 → outputs 1–2; headphones stereo → inputs 3–4 → outputs 3–4; output format 4 channels, discrete layout), and in `DecksController`: on `onChange`, recompute routing; going to `.mainOnly` because the headphones vanished sets `headphonesDisconnected = true` without pausing; their return clears it and restores `.twoDevices`. A short gap in the mix is fine. With no headphones device since the window opened, the banner reads `NO HEADPHONES` (replace the `headphonesDisconnected` flag with an optional notice enum: `.notFound`, `.disconnected`). `DecksWindowController.showWindow` starts with the chosen routing, never a hard-coded `.split`. If Step 1 found an audible offset, put an `AVAudioUnitDelay` (`wetDryMix` 100, `feedback` 0) with the measured delay on the earlier output in `.twoDevices`; otherwise add nothing. Destroy the aggregate on window close and in `applicationWillTerminate`.
+- [ ] **Step 5: Add the Outputs menu** to the DECKS window (a pop-up in the screen strip's corner, as the window has no menu bar of its own): `Main Output` ▸ devices; `Headphones Output` ▸ devices except the main one + `Split (Same Device)`, which is disabled while the main output is the built-in speakers. Choices saved in `UserDefaults` under `AmpXDecksMainOutput` / `AmpXDecksHeadphonesOutput`.
 - [ ] **Step 6: Run; expect PASS.** Manual check with the user: speakers + headphones (USB-C adapter or the jack), a 10-minute mix with no drift; unplug the headphones mid-mix → mix continues, banner; plug back → cue returns.
 - [ ] **Step 7: Commit** `feat(decks): two-device output through a private aggregate device`.
+
+---
+
+## Part 4: Spec revision 2
+
+### Task 16: Hot cues, load point and BEAT SYNC like rekordbox
+
+**Files:**
+- Modify: `Sources/Decks/DeckTransport.swift`, `Sources/Decks/DeckTempo.swift`, `Sources/Decks/DecksController.swift`
+- Test: `Tests/AmpXTests/DeckTransportTests.swift`, `Tests/AmpXTests/DeckTempoTests.swift`, `Tests/AmpXTests/DecksControllerTests.swift`
+
+**Interfaces:**
+- `DeckTransport.autoCue(grid:cues:)` becomes `loadPoint(grid:cues:)`: the earliest `start` among cues with `type == 0` and `number` in `-1 ... 7`; else the first downbeat; else 0.
+- `DeckTransport.padPressed` on a set pad: paused → `[.seek(cue), .play]`; playing → `[.seek(target)]`. With `quantize` and a grid, `target = cue + BeatSync.phaseOffset(followerGrid: grid, followerTime: cue, leaderGrid: grid, leaderTime: position)`, clamped to `0...duration`; otherwise `target = cue`.
+- `DeckTempo` gains `private(set) var heldRate: Double?` and `mutating func cancelSync()` (`heldRate = syncRate; syncRate = nil`). `baseRate = syncRate ?? heldRate ?? slider rate`. A new `mutating func moveSlider(to:)` clamps to −1…1 and clears `heldRate`. `step(_:)` starts from the held tempo when there is one, then clears it, so a key press never jumps the tempo.
+- `DecksController`: `setSync(false, …)` calls `cancelSync()`; `setTempoSlider` calls `moveSlider(to:)`; both leave the slider alone while `sync` is on.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `DeckTransportTests`: rename the `autoCue` tests; memory cue 12.3 + hot cue 0.5 → `cuePoint == 0.5`; memory cue 12.3 alone → 12.3; a loop (`type 4`) at 0.2 is ignored. Replace `testPadJumpWhilePausedStaysPaused` with `testPadJumpWhilePausedPlays`: `[.seek(0.5), .play]`. Add `testQuantizedJumpKeepsBeatPhase`: pad at 30.0, playing at 80.1 → seek ≈ 30.1; at 80.4 → ≈ 29.9; `quantize == false` → exactly 30.0.
+  - `DeckTempoTests`: `syncRate = 1.04`, `cancelSync()` → `rate == 1.04`; then `moveSlider(to: 0)` → `rate == 1`; held 1.04 at ±10%, `step(0.05)` → `percent ≈ 4.05`.
+  - `DecksControllerTests`: `testSyncOnPausedDeckStartsInPhase`: deck 0 playing and rendered 0.3 s, deck 1 paused, `syncPressed(1)` → `sync == true`; `playPressed(1)` → the two decks' beat fractions differ by < 0.02. `testCancelSyncHoldsTempo`: rate unchanged after the second `syncPressed(1)`. `testSyncIgnoresSlider`: `setTempoSlider(0.5, deck: 1)` while synced leaves slider and rate unchanged.
+- [ ] **Step 2: Run the three suites; expect FAIL.**
+- [ ] **Step 3: Implement.** In `syncPressed`, drop the `isPlaying` requirement on the leader (both grids still required) and apply the phase seek only when both decks play. In `playPressed`, when the result is `[.play]`, `sync` is on and the leader plays, seek by `phaseOffset` before playing. Holding CUE (Cue Point Sampler) doesn't align.
+- [ ] **Step 4: Run; expect PASS.**
+- [ ] **Step 5: Commit** `feat(decks): hot cues, load point and beat sync like rekordbox`.
+
+### Task 17: LOAD moves nothing else
+
+**Files:**
+- Modify: `Sources/Decks/DecksMixer.swift`, `Sources/Decks/DecksBrowse.swift`, `Sources/Decks/DecksController.swift`
+- Test: `Tests/AmpXTests/DecksMixerTests.swift`, `Tests/AmpXTests/DecksBrowseTests.swift`, `Tests/AmpXTests/DecksControllerTests.swift`
+
+**Interfaces:**
+- Remove `DecksMixer.loadAllowed` and `DecksBrowse.takeForLoad`. `DecksController.load(deck:)` is refused while `decks[deck].isPlaying`, and loads `browse.highlighted` without moving it.
+- The new `DeckState` keeps the old `tempo` (slider, range, held rate) with `bend = 0`. `sync` stays on only if the new track and the other deck both have a grid; otherwise it is cancelled.
+
+- [ ] **Step 1: Write the failing tests.** Remove `testLoadLock` and `testTakeForLoadAdvancesAndStaysOnLast`. In `DecksControllerTests`: the highlight is still 0 after a load (update `testLoadAutoCuesToFirstDownbeat`, and move the highlight explicitly in tests that relied on it advancing); `testLoadLockRefuses` also with fader 0; `testLoadKeepsTempo`: slider 0.5 at ±10%, load → slider 0.5 and the engine's rate 1.05; `testLoadWithoutGridCancelsSync`.
+- [ ] **Step 2: Run the three suites; expect FAIL.**
+- [ ] **Step 3: Implement.** Replace `engine.setRate(1, …)` in `load` with `pushRate(deck)`.
+- [ ] **Step 4: Run; expect PASS.**
+- [ ] **Step 5: Commit** `feat(decks): LOAD leaves the highlight and controls alone`.
+
+### Task 18: Jog while paused, LOW keys, held keys
+
+**Files:**
+- Modify: `Sources/Decks/DecksController.swift`, `Sources/Decks/DecksKeyMap.swift`, `Sources/Decks/UI/DecksPanelView.swift`, `Sources/Decks/UI/DecksWindowController.swift`
+- Test: `Tests/AmpXTests/DecksControllerTests.swift`, `Tests/AmpXTests/DecksKeyMapTests.swift`, `Tests/AmpXTests/DecksWindowTests.swift`
+
+**Interfaces:**
+
+```swift
+// DecksController
+/// The mouse on the jog wheel. SHIFT: search 20 s per turn. Paused: move 1.8 s per turn. Playing: bend.
+func jogTurn(deck: Int, turns: Double, elapsed: Double)   // bend = clamp(turns / elapsed × 0.1, −0.2…0.2)
+// DecksKeyAction
+case lowStep(Int, Double)   // R/T deck 1, Y/U deck 2: ∓0.05 of the knob
+// DecksPanelView
+func repeatHeldKeys()       // called by the window's tick
+```
+
+- A mouse bend returns to 0 after 3 ticks (0.1 s) without `jogTurn`, so holding the wheel still stops the bend. A key bend lasts until key-up.
+- A jog key held on a paused deck moves it 0.25 s of track per second, in `tick()`. Paused movement is silent; the zoomed waveform shows where the beat is.
+- macOS only auto-repeats the last key pressed, so the panel ignores `isARepeat` and repeats by itself: a set of held key codes, each acting once on key-down, then every 2nd tick from the 12th (0.4 s). Cleared on key-up and when the window resigns key.
+- `faderStep` becomes ±0.05, so a held fader takes about 1.3 s for its full travel.
+
+- [ ] **Step 1: Write the failing tests.**
+  - Controller: paused at 0.5, `jogTurn(turns: 0.5, elapsed: 0.1)` → position 1.4, still paused, `bend == 0`; playing, `turns 0.05, elapsed 0.1` → bend 0.05, and 0 after 3 ticks; with SHIFT, `turns 0.1` moves 2 s; paused with `setBend(0.03)`, 30 ticks → position +0.25 (±0.01).
+  - Key map: `R` → `.lowStep(0, -0.05)`, `T` → `.lowStep(0, 0.05)`, `Y`/`U` for deck 2; `label(for: .mixer(.low(0))) == "R T"`; no key maps twice.
+  - Window: hold `D` and `J` together, call `repeatHeldKeys()` 14 times → fader 1 fell and fader 2 rose by the same number of steps; key-up of `D` stops only fader 1; resigning key stops both. Update `testKeysDriveTheMixer` for the new step and repeat.
+- [ ] **Step 2: Run the three suites; expect FAIL.**
+- [ ] **Step 3: Implement.** The view passes `delta / (2π)` and the elapsed time to `jogTurn`; the bend and search maths move out of the view.
+- [ ] **Step 4: Run; expect PASS.**
+- [ ] **Step 5: Commit** `feat(decks): paused jog, LOW keys and simultaneous held keys`.
+
+### Task 19: Main player guard and screen simplification
+
+**Files:**
+- Modify: `Sources/Decks/DecksController.swift`, `Sources/Decks/UI/DecksWindowController.swift`, `Sources/Decks/UI/DecksScreenView.swift`
+- Test: `Tests/AmpXTests/DecksWindowTests.swift`, `Tests/AmpXTests/DecksScreenTests.swift`
+
+- [ ] **Step 1: Write the failing test:** with DECKS open and a deck playing, `player.isPlaying = true` then the window's `tick()` → both decks paused at their positions, and the main player is left alone. Remove `testZoom`.
+- [ ] **Step 2: Run both suites; expect FAIL.**
+- [ ] **Step 3: Implement.** `DecksController.pauseAll()`; the window's `tick()` (made internal) calls it when `mainPlayer.isPlaying` goes from false to true. Delete `DecksZoom` and its ⌘+/⌘− handling (a constant 8 s span; keep the part of `performKeyEquivalent` that claims console keys) and `keyColor` (keys use the row's colour).
+- [ ] **Step 4: Run; expect PASS.** Check with `shoot.sh` that the whole window fits this Mac's screen.
+- [ ] **Step 5: Commit** `feat(decks): pause decks when the main player starts, simplify the screen`.
+
+### Task 20: LOW that removes the bass
+
+A 70 Hz shelf at −26 dB takes only about 8 dB off at 100 Hz (computed for a standard second-order shelf), so a bass swap would leave both basslines playing.
+
+**Files:**
+- Modify: `Sources/Decks/DecksAudioEngine.swift` (after Task 12 is committed)
+- Test: `Tests/AmpXTests/DecksAudioEngineTests.swift`
+
+- [ ] **Step 1: Write the failing test** `testLowKillRemovesBass`: render sine files with `low = 0` and compare with `low = 0.5`: 60 Hz and 100 Hz at least 20 dB down, 1 kHz within 1 dB. In `testEQBands`, drop the 70 Hz assertion.
+- [ ] **Step 2: Run `DecksAudioEngineTests`; expect FAIL.**
+- [ ] **Step 3: Implement:** raise the low shelf's frequency, starting at 200 Hz, until the test passes.
+- [ ] **Step 4: Run; expect PASS.** The user judges it by ear in Task 11; keep the test's limits if the frequency is tuned.
+- [ ] **Step 5: Commit** `fix(decks): LOW removes the bass for a bass swap`.
 
 ---
 
@@ -596,6 +724,6 @@ Caption format: `3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5
 ### Task 15: Full check and docs
 
 - [ ] **Step 1:** `./scripts/run-tests.sh`; expect no failures. Fix any before going on.
-- [ ] **Step 2:** Update the specs: Practice Decks *The window* says a standalone window (not a module), keyboard line with BROWSE `↑`/`↓` and `Space` for the crossfader centre, mono waveforms; DJ mode spec *Non-goals* gets the one-line pointer to the Practice Decks spec; `docs/TECH_STACK.md` gains a line for CoreAudio aggregate devices and the matrix mixer. `git add -f` the specs.
+- [ ] **Step 2:** Update the specs: the Practice Decks spec is already at revision 2, so only record what the build changed (the LOW frequency, the measured output delay); DJ mode spec *Non-goals* gets the one-line pointer to the Practice Decks spec; `docs/TECH_STACK.md` gains a line for CoreAudio aggregate devices and the matrix mixer (the file is on `develop`, not yet on this branch: add the line when the branch has it). `git add -f` the specs.
 - [ ] **Step 3: Commit** `docs: practice decks as built`.
-- [ ] **Step 4:** Tell the user how to run it (`./build.sh --run`), and list the manual checks still open from Tasks 11 and 12. Do not push or open a PR until asked.
+- [ ] **Step 4:** Tell the user how to run it (`./build.sh --run`), and list the manual checks still open from Tasks 11 and 12, plus the spec's *Gig setup* list for the user to set in rekordbox on this Mac and try with the FLX4 connected. Do not push or open a PR until asked.
