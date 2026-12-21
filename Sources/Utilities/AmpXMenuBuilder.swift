@@ -121,6 +121,11 @@ enum AmpXMenuBuilder {
             keyEquivalent: "s",
             modifiers: .command
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.FileItem.exportForRekordbox.rawValue,
+            action: #selector(AmpXApplicationController.exportPlaylistForRekordbox(_:)),
+            target: application
+        )
     }
 
     @MainActor

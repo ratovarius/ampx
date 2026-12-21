@@ -821,6 +821,24 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// File ▸ Export Playlist for rekordbox… (Export for rekordbox spec).
+    func exportForRekordbox() {
+        guard !self.tracks.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "m3u8")].compactMap { $0 }
+        panel.nameFieldStringValue = RekordboxPlaylistExport.defaultFileName(playlistName: nil, date: Date())
+        panel.title = "Export Playlist for rekordbox"
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try RekordboxPlaylistExport.content(for: self.tracks).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            playlistLogger.error("Failed to export playlist: \(error.localizedDescription, privacy: .public)")
+            self.showFileActionError(title: "Could Not Export Playlist", message: "Could not export the playlist. Check the folder permissions and try again.")
+        }
+    }
+
     func showLoadM3UPicker() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false

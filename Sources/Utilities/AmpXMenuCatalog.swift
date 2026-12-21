@@ -10,6 +10,7 @@ enum AmpXMenuCatalog {
         case addLibraryFolder = "Add Library Folder…"
         case loadPlaylist = "Load Playlist…"
         case savePlaylist = "Save Playlist…"
+        case exportForRekordbox = "Export Playlist for rekordbox…"
     }
 
     enum PlaybackItem: String, CaseIterable {
