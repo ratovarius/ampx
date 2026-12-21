@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 
 @MainActor
@@ -11,6 +12,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
+    /// Plays only the Playlist's transitions while on (Playback ▸ Rehearse Transitions).
+    private(set) var rehearsal: RehearsalCoordinator?
+    private var rehearsalCaptionCancellable: AnyCancellable?
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
 
@@ -91,6 +95,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
              #selector(self.toggleAutomixContinuation(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
+            return true
+        case #selector(self.toggleRehearseTransitions(_:)):
+            menuItem.state = self.rehearsal?.isOn == true ? .on : .off
+            return self.rehearsal != nil
+        case #selector(self.toggleRehearseMarkedOnly(_:)):
+            menuItem.state = self.playlistManager.rehearseMarkedOnly ? .on : .off
             return true
         case #selector(self.mixNow(_:)):
             return self.automix?.canMixNow ?? false
@@ -224,6 +234,21 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     // MARK: - Automix (Playback ▸ Automix, Automix Options)
 
+    // MARK: - Rehearse Transitions
+
+    @objc func toggleRehearseTransitions(_: Any?) {
+        guard let rehearsal = self.rehearsal else { return }
+        if rehearsal.isOn {
+            rehearsal.stop()
+        } else {
+            rehearsal.start()
+        }
+    }
+
+    @objc func toggleRehearseMarkedOnly(_: Any?) {
+        self.playlistManager.rehearseMarkedOnly.toggle()
+    }
+
     @objc func toggleAutomix(_: Any?) {
         self.automixSettings.settings.enabled.toggle()
     }
@@ -339,6 +364,20 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             clock: Self.isRunningUnderTest ? .manual : .live
         )
         self.hosts.automix = self.automix
+        if let automix = self.automix {
+            let rehearsal = RehearsalCoordinator(
+                settings: self.automixSettings,
+                playlist: self.playlistManager,
+                deck: self.audioPlayer,
+                blendSwitched: automix.blendSwitched.eraseToAnyPublisher(),
+                library: { libraryController?.engine.map { LibraryEngineAutomixLibrary(engine: $0) } },
+                clock: Self.isRunningUnderTest ? .manual : .live
+            )
+            self.rehearsal = rehearsal
+            self.rehearsalCaptionCancellable = rehearsal.$caption.sink { [weak self] caption in
+                (self?.hosts.moduleView(for: .player)?.content as? PlayerModuleContent)?.rehearsalCaption = caption
+            }
+        }
         if let automix = self.automix {
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,

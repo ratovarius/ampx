@@ -218,6 +218,17 @@ enum AmpXMenuBuilder {
         )
         menu.addItem(.separator())
         menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.rehearseTransitions.rawValue,
+            action: #selector(AmpXApplicationController.toggleRehearseTransitions(_:)),
+            target: application
+        )
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.rehearseMarkedOnly.rawValue,
+            action: #selector(AmpXApplicationController.toggleRehearseMarkedOnly(_:)),
+            target: application
+        )
+        menu.addItem(.separator())
+        menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.remainingTime.rawValue,
             action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
             target: application,

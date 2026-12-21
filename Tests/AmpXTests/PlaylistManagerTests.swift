@@ -614,16 +614,6 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.manager.currentIndex, -1)
     }
 
-    func testAddAndPlayKeepsTheListAndStartsTheFirstNewTrack() {
-        self.manager.tracks = self.makeTracks(2)
-        let added = self.makeTracks(2)
-        self.manager.addAndPlay(added)
-        XCTAssertEqual(self.manager.tracks.count, 4)
-        XCTAssertEqual(self.manager.currentIndex, 2)
-        self.manager.addAndPlay([])
-        XCTAssertEqual(self.manager.currentIndex, 2)
-    }
-
     // MARK: - Pair marks (Rehearse Transitions)
 
     private func markedManager(_ stateStore: PlaylistStateStore) -> PlaylistManager {
@@ -703,5 +693,15 @@ final class PlaylistManagerTests: XCTestCase {
         let mark = PlaylistRowLayout.pairMarkRect(in: row)
         XCTAssertLessThanOrEqual(mark.maxX, PlaylistRowLayout.autoTagRect(in: row).minX)
         XCTAssertGreaterThan(mark.minX, PlaylistRowLayout.titleRect(in: row).minX)
+    }
+
+    func testAddAndPlayKeepsTheListAndStartsTheFirstNewTrack() {
+        self.manager.tracks = self.makeTracks(2)
+        let added = self.makeTracks(2)
+        self.manager.addAndPlay(added)
+        XCTAssertEqual(self.manager.tracks.count, 4)
+        XCTAssertEqual(self.manager.currentIndex, 2)
+        self.manager.addAndPlay([])
+        XCTAssertEqual(self.manager.currentIndex, 2)
     }
 }

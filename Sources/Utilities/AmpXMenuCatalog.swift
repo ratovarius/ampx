@@ -27,6 +27,8 @@ enum AmpXMenuCatalog {
         case automix = "Automix"
         case automixOptions = "Automix Options"
         case mixNow = "Mix Now"
+        case rehearseTransitions = "Rehearse Transitions"
+        case rehearseMarkedOnly = "Rehearse Marked Only"
         case remainingTime = "Show Remaining Time"
         case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
