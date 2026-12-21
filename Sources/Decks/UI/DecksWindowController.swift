@@ -99,11 +99,11 @@ final class DecksWindowController: NSWindowController, NSWindowDelegate {
 /// Lays out the screen strip above the panel; the panel keeps the FLX4's 1207 × 668 ratio.
 @MainActor
 final class DecksContentView: NSView {
-    let strip: NSView
+    let strip: DecksScreenView
     let panel: DecksPanelView
 
     init(controller: DecksController) {
-        self.strip = DecksScreenPlaceholderView()
+        self.strip = DecksScreenView(controller: controller)
         self.panel = DecksPanelView(controller: controller)
         super.init(frame: .zero)
         self.addSubview(self.strip)
@@ -127,17 +127,25 @@ final class DecksContentView: NSView {
         self.panel.frame = CGRect(x: 0, y: stripHeight, width: self.bounds.width, height: panelHeight)
     }
 
+    /// ⌘+ (or ⌘=) and ⌘− zoom both decks' waveforms.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch event.charactersIgnoringModifiers {
+        case "+", "=":
+            self.strip.zoom.zoomIn()
+        case "-":
+            self.strip.zoom.zoomOut()
+        default:
+            return super.performKeyEquivalent(with: event)
+        }
+        self.strip.needsDisplay = true
+        return true
+    }
+
     func refresh() {
         self.strip.needsDisplay = true
         self.panel.needsDisplay = true
-    }
-}
-
-/// Stands in for the screen strip until Task 9.
-@MainActor
-private final class DecksScreenPlaceholderView: NSView {
-    override func draw(_: NSRect) {
-        NSColor(white: 0.08, alpha: 1).setFill()
-        self.bounds.fill()
     }
 }

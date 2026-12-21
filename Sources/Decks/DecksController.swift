@@ -88,6 +88,7 @@ final class DecksController {
             guard !Task.isCancelled, self.decks[deck].track?.id == track.id else { return }
             let transport = DeckTransport(grid: info.grid, duration: duration, cues: info.cues, quantize: self.quantize)
             self.decks[deck].info = info
+            self.rowInfo[track.id] = info
             self.decks[deck].transport = transport
             self.engine.seek(deck: deck, to: transport.cuePoint, play: false)
             self.decks[deck].position = transport.cuePoint
@@ -263,6 +264,36 @@ final class DecksController {
     var playlistCount: Int {
         self.playlist.tracks.count
     }
+
+    var playlistTracks: [Track] {
+        self.playlist.tracks
+    }
+
+    /// BPM and key of Playlist rows BROWSE has shown, by track.
+    private(set) var rowInfo: [UUID: DeckTrackInfo] = [:]
+    @ObservationIgnored private(set) var pendingRowInfo: Task<Void, Never>?
+
+    /// Fetches row info for the tracks not yet cached or being fetched.
+    func requestRowInfo(_ tracks: [Track]) {
+        let wanted = tracks.filter { self.rowInfo[$0.id] == nil && !self.requestedRows.contains($0.id) }
+        guard !wanted.isEmpty else { return }
+        self.requestedRows.formUnion(wanted.map(\.id))
+        let previous = self.pendingRowInfo
+        self.rowInfoGeneration += 1
+        let generation = self.rowInfoGeneration
+        self.pendingRowInfo = Task { [source] in
+            await previous?.value
+            for track in wanted {
+                self.rowInfo[track.id] = await source.info(for: track)
+            }
+            if self.rowInfoGeneration == generation {
+                self.pendingRowInfo = nil
+            }
+        }
+    }
+
+    @ObservationIgnored private var requestedRows: Set<UUID> = []
+    @ObservationIgnored private var rowInfoGeneration = 0
 
     func playlistChanged() {
         self.browse.playlistChanged(count: self.playlist.tracks.count)

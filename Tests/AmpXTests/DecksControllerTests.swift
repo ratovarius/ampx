@@ -170,4 +170,15 @@ final class DecksControllerTests: XCTestCase {
         controller.setTempoSlider(0.1, deck: 0)
         XCTAssertEqual(controller.effectiveBPM(deck: 0) ?? 0, 121.2, accuracy: 1e-6)
     }
+
+    func testRowInfoIsFetchedOnceAndCached() async {
+        let controller = self.makeController()
+        let tracks = Array(controller.playlistTracks.prefix(2))
+        controller.requestRowInfo(tracks)
+        await controller.pendingRowInfo?.value
+        XCTAssertEqual(controller.rowInfo[tracks[0].id]?.camelotKey, "8A")
+        XCTAssertEqual(controller.rowInfo[tracks[1].id]?.bpm, 120)
+        controller.requestRowInfo(tracks)
+        XCTAssertNil(controller.pendingRowInfo)
+    }
 }
