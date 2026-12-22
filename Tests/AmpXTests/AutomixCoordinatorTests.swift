@@ -11,7 +11,7 @@ final class AutomixCoordinatorTests: XCTestCase {
     private var settings: AutomixSettingsStore!
     private var coordinator: AutomixCoordinator!
 
-    /// A, B, C: 128 BPM from 0 s, 375 s long (content ends at bar 200; Last Phrase mixes out at bar 176 = 330 s).
+    /// A, B, C: 128 BPM from 0 s, 375 s long (content ends at bar 200; the default blend mixes out at bar 176 = 330 s).
     private var a: Track!
     private var b: Track!
     private var c: Track!
@@ -30,7 +30,6 @@ final class AutomixCoordinatorTests: XCTestCase {
         self.settings = AutomixSettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         var settings = AutomixSettings()
         settings.enabled = true
-        settings.mixPoints = .lastPhrase
         settings.continueWithMixesWell = false
         self.settings.settings = settings
         (self.a, self.b, self.c) = (self.track("A"), self.track("B"), self.track("C"))
@@ -314,7 +313,7 @@ final class AutomixCoordinatorTests: XCTestCase {
         await self.start([self.a, self.b], at: 321)
         await self.at(326)
         // 8-bar blend: the replacement mixes out at bar 192 (360 s) instead of 176 (330 s).
-        self.settings.settings.lastPhraseBlendBars = 8
+        self.settings.settings.blendBars = 8
         await self.at(326.5)
         XCTAssertEqual(self.deck.cancelCount, 0)
         await self.at(329.2)

@@ -11,14 +11,11 @@ final class AutomixSettingsTests: XCTestCase {
     func testDefaultsMatchSpec() {
         let settings = AutomixSettings()
         XCTAssertFalse(settings.enabled)
-        XCTAssertEqual(settings.mixPoints, .introOutro)
-        XCTAssertEqual(settings.transition, .crossfade)
-        XCTAssertEqual(settings.lastPhraseBlendBars, 16)
-        XCTAssertEqual(settings.longestBlendBars, 32)
+        XCTAssertEqual(settings.blendBars, 16)
+        XCTAssertEqual(settings.transition, .bassSwap)
         XCTAssertTrue(settings.continueWithMixesWell)
         XCTAssertEqual(settings.pickFrom, .currentView)
-        XCTAssertEqual(AutomixSettings.lastPhraseBlendChoices, [8, 16, 32])
-        XCTAssertEqual(AutomixSettings.longestBlendChoices, [16, 32, 64])
+        XCTAssertEqual(AutomixSettings.blendChoices, [8, 16, 32])
     }
 
     func testSettingsRoundTripThroughDefaults() {
@@ -26,10 +23,8 @@ final class AutomixSettingsTests: XCTestCase {
         let store = AutomixSettingsStore(defaults: defaults)
         var changed = AutomixSettings()
         changed.enabled = true
-        changed.mixPoints = .lastPhrase
-        changed.transition = .bassSwap
-        changed.lastPhraseBlendBars = 32
-        changed.longestBlendBars = 64
+        changed.blendBars = 32
+        changed.transition = .crossfade
         changed.continueWithMixesWell = false
         changed.pickFrom = .wholeLibrary
         store.settings = changed

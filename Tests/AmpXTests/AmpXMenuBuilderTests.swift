@@ -246,7 +246,7 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(repeatItem.state, .on)
     }
 
-    // MARK: - Automix (DJ mode spec Revision 2 § User-facing settings)
+    // MARK: - Automix (Automix sound spec § Settings)
 
     private func automixMenu(_ application: AmpXApplicationController) throws -> NSMenu {
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
@@ -275,12 +275,10 @@ final class AmpXMenuBuilderTests: XCTestCase {
     func testAutomixOptionsGroupsAndDefaultsChecked() throws {
         let options = try self.automixMenu(self.makeApplication())
         let headers = options.items.filter(\.isSectionHeader).map(\.title)
-        XCTAssertEqual(headers, AmpXMenuCatalog.AutomixOption.Group.allCases.map(\.rawValue))
+        XCTAssertEqual(headers, ["Blend", "Transition", "Pick From"])
         let app = AmpXApplicationController.self
-        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixMixPoints(_:))), ["Intro / Outro"])
-        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixTransition(_:))), ["Crossfade"])
-        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixLastPhraseBlend(_:))), ["16 Bars"])
-        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixLongestBlend(_:))), ["32 Bars"])
+        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixBlend(_:))), ["16 Bars"])
+        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixTransition(_:))), ["Bass Swap"])
         XCTAssertEqual(self.checked(options, #selector(app.toggleAutomixContinuation(_:))), [AmpXMenuCatalog.AutomixOption.Toggle.continuation.rawValue])
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixPickFrom(_:))), ["Current view"])
     }
@@ -288,17 +286,15 @@ final class AmpXMenuBuilderTests: XCTestCase {
     func testChoosingOptionPersists() throws {
         let application = self.makeApplication()
         let options = try self.automixMenu(application)
-        let bassSwap = try XCTUnwrap(options.items.first { $0.title == "Bass Swap" })
-        application.perform(bassSwap.action, with: bassSwap)
-        let longest64 = try XCTUnwrap(options.items.first {
-            $0.action == #selector(AmpXApplicationController.chooseAutomixLongestBlend(_:)) && $0.title == "64 Bars"
-        })
-        application.perform(longest64.action, with: longest64)
+        for title in ["32 Bars", "Crossfade"] {
+            let item = try XCTUnwrap(options.items.first { $0.title == title })
+            application.perform(item.action, with: item)
+        }
         let whole = try XCTUnwrap(options.items.first { $0.title == "Whole library" })
         application.perform(whole.action, with: whole)
         let settings = application.automixSettings.settings
-        XCTAssertEqual(settings.transition, .bassSwap)
-        XCTAssertEqual(settings.longestBlendBars, 64)
+        XCTAssertEqual(settings.blendBars, 32)
+        XCTAssertEqual(settings.transition, .crossfade)
         XCTAssertEqual(settings.pickFrom, .wholeLibrary)
         application.toggleAutomix(nil)
         XCTAssertTrue(application.automixSettings.settings.enabled)

@@ -87,8 +87,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleRepeat(_:)):
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
-        case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixMixPoints(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.chooseAutomixLastPhraseBlend(_:)), #selector(self.chooseAutomixLongestBlend(_:)),
+        case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
              #selector(self.toggleAutomixContinuation(_:)), #selector(self.chooseAutomixPickFrom(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
@@ -219,24 +218,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.automixSettings.settings.enabled.toggle()
     }
 
-    @objc func chooseAutomixMixPoints(_ sender: Any?) {
-        guard let value = Self.chosen(sender, as: String.self).flatMap(MixPointMethod.init(rawValue:)) else { return }
-        self.automixSettings.settings.mixPoints = value
-    }
-
     @objc func chooseAutomixTransition(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: String.self).flatMap(TransitionStyle.init(rawValue:)) else { return }
         self.automixSettings.settings.transition = value
     }
 
-    @objc func chooseAutomixLastPhraseBlend(_ sender: Any?) {
+    @objc func chooseAutomixBlend(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: Int.self) else { return }
-        self.automixSettings.settings.lastPhraseBlendBars = value
-    }
-
-    @objc func chooseAutomixLongestBlend(_ sender: Any?) {
-        guard let value = Self.chosen(sender, as: Int.self) else { return }
-        self.automixSettings.settings.longestBlendBars = value
+        self.automixSettings.settings.blendBars = value
     }
 
     @objc func toggleAutomixContinuation(_: Any?) {
@@ -258,10 +247,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         let value = item.representedObject
         switch item.action {
         case #selector(self.toggleAutomix(_:)): return settings.enabled
-        case #selector(self.chooseAutomixMixPoints(_:)): return value as? String == settings.mixPoints.rawValue
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
-        case #selector(self.chooseAutomixLastPhraseBlend(_:)): return value as? Int == settings.lastPhraseBlendBars
-        case #selector(self.chooseAutomixLongestBlend(_:)): return value as? Int == settings.longestBlendBars
+        case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
         case #selector(self.chooseAutomixPickFrom(_:)): return value as? String == settings.pickFrom.rawValue
         default: return false

@@ -23,6 +23,37 @@ final class AutomixRealLibraryTests: XCTestCase {
         try RekordboxCollectionParser.parse(Data(contentsOf: folder.appendingPathComponent("collection.xml"))).tracks
     }
 
+    // MARK: - Practice Sets
+
+    /// Every transition in the three sets is beat-matched when each track plays at its own tempo.
+    func testPracticeSetsAreBeatmatched() throws {
+        let folder = try self.musicFolder()
+        let byName = try Dictionary(self.collection(in: folder).map { (($0.path as NSString).lastPathComponent, $0) }) { first, _ in first }
+        let sets = try FileManager.default.contentsOfDirectory(
+            at: folder.appendingPathComponent("Practice Sets"), includingPropertiesForKeys: nil
+        ).filter { $0.pathExtension == "m3u8" }
+        var transitions = 0
+        for set in sets {
+            let lines = try String(contentsOf: set, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }
+            let tracks = try lines.map { line -> AutomixTrack in
+                let name = (String(line) as NSString).lastPathComponent.precomposedStringWithCanonicalMapping
+                let track = try XCTUnwrap(byName[name], name)
+                let duration = try XCTUnwrap(track.duration, name)
+                let grid = MixGrid(segments: track.beatGrid, duration: duration)
+                return AutomixTrack(duration: duration, trackClass: .steady, grid: grid, phrases: nil)
+            }
+            for (index, (a, b)) in zip(tracks, tracks.dropFirst()).enumerated() {
+                transitions += 1
+                let plan = MixPoints.plan(outgoing: a, incoming: b, outgoingRate: 1, outgoingPosition: 0, settings: AutomixSettings())
+                guard case .beatmatched = plan?.kind else {
+                    XCTFail("\(set.lastPathComponent): transition \(index + 1) is not beat-matched")
+                    continue
+                }
+            }
+        }
+        XCTAssertEqual(transitions, 29)
+    }
+
     // MARK: - Beat correction
 
     func testKicksLineUpAcrossEncoders() async throws {

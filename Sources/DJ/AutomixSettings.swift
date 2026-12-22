@@ -1,13 +1,8 @@
 import Combine
 import Foundation
 
-/// Where a transition's mix points come from (DJ mode spec Revision 2 § Mix points).
-enum MixPointMethod: String, Codable, CaseIterable, Sendable {
-    case lastPhrase, introOutro
-}
-
 enum TransitionStyle: String, Codable, CaseIterable, Sendable {
-    case crossfade, bassSwap
+    case bassSwap, crossfade
 }
 
 /// Where the continuation pick comes from when the Playlist runs out.
@@ -15,18 +10,14 @@ enum PickPool: String, Codable, CaseIterable, Sendable {
     case wholeLibrary, currentView
 }
 
-/// Automix's user-facing settings (DJ mode spec Revision 2 § User-facing settings).
+/// Automix's user-facing settings (Automix sound spec § Settings).
 struct AutomixSettings: Codable, Equatable, Sendable {
-    static let lastPhraseBlendChoices = [8, 16, 32]
-    static let longestBlendChoices = [16, 32, 64]
+    static let blendChoices = [8, 16, 32]
 
     var enabled = false
-    var mixPoints = MixPointMethod.introOutro
-    var transition = TransitionStyle.crossfade
-    /// Last Phrase blend, in bars.
-    var lastPhraseBlendBars = 16
-    /// Intro / Outro's longest blend, in bars.
-    var longestBlendBars = 32
+    /// In bars.
+    var blendBars = 16
+    var transition = TransitionStyle.bassSwap
     var continueWithMixesWell = true
     var pickFrom = PickPool.currentView
 }

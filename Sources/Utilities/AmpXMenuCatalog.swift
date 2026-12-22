@@ -29,26 +29,17 @@ enum AmpXMenuCatalog {
         case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
 
-    /// Playback ▸ Automix Options (DJ mode spec Revision 2 § User-facing settings); values as the spec names them.
+    /// Playback ▸ Automix Options (Automix sound spec § Settings); values as the spec names them.
     enum AutomixOption {
         /// Radio groups, in menu order, each under a section header.
         enum Group: String, CaseIterable {
-            case mixPoints = "Mix Points"
+            case blend = "Blend"
             case transition = "Transition"
-            case lastPhraseBlend = "Blend (Last Phrase)"
-            case longestBlend = "Longest Blend (Intro / Outro)"
             case pickFrom = "Pick From"
         }
 
         enum Toggle: String {
             case continuation = "Continue with MIXES WELL When the Playlist Ends"
-        }
-
-        static func title(_ method: MixPointMethod) -> String {
-            switch method {
-            case .lastPhrase: "Last Phrase"
-            case .introOutro: "Intro / Outro"
-            }
         }
 
         static func title(_ transition: TransitionStyle) -> String {
