@@ -50,7 +50,9 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     private let scrollbar: AmpXScrollbar
     private(set) var scrollOffset: CGFloat = 0
     private var dragStart: (point: CGPoint, index: Int)?
-    /// Sort key held down by the current click; it paints pressed until mouse-up.
+    /// Header key the current click started on; releasing over it sorts.
+    private var trackedColumn: LibraryColumn?
+    /// The tracked key while the pointer is over it, painted pressed.
     private(set) var pressedColumn: LibraryColumn? {
         didSet { needsDisplay = true }
     }
@@ -300,8 +302,8 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         let point = convert(event.locationInWindow, from: nil)
         if point.y < Self.headerHeight {
             let column = self.column(atX: point.x)
-            self.pressedColumn = column?.sortColumn == nil ? nil : column
-            self.handleHeaderClick(atX: point.x)
+            self.trackedColumn = column?.sortColumn == nil ? nil : column
+            self.pressedColumn = self.trackedColumn
             return
         }
         let rowY = point.y - self.rowsViewport.minY
@@ -313,9 +315,15 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let start = self.dragStart else { return }
         let point = convert(event.locationInWindow, from: nil)
-        guard hypot(point.x - start.point.x, point.y - start.point.y) > Self.dragThreshold else { return }
+        if let tracked = self.trackedColumn {
+            let isOver = (0 ..< Self.headerHeight).contains(point.y) && self.column(atX: point.x) == tracked
+            self.pressedColumn = isOver ? tracked : nil
+            return
+        }
+        guard let start = self.dragStart,
+              hypot(point.x - start.point.x, point.y - start.point.y) > Self.dragThreshold
+        else { return }
         self.dragStart = nil
         let dragged = self.draggedRows(fromRowAt: start.index)
         guard !dragged.isEmpty else { return }
@@ -329,12 +337,16 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     }
 
     override func mouseUp(with _: NSEvent) {
-        self.dragStart = nil
-        self.pressedColumn = nil
+        let sort = self.pressedColumn?.sortColumn
+        self.cancelInteraction()
+        if let sort {
+            self.onSortClick?(sort)
+        }
     }
 
     override func cancelInteraction() {
         self.dragStart = nil
+        self.trackedColumn = nil
         self.pressedColumn = nil
     }
 
@@ -353,11 +365,6 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
 
     private func column(atX x: CGFloat) -> LibraryColumn? {
         self.columnFrames().first { $0.1.minX <= x && x < $0.1.maxX }?.0
-    }
-
-    func handleHeaderClick(atX x: CGFloat) {
-        guard let sort = self.column(atX: x)?.sortColumn else { return }
-        self.onSortClick?(sort)
     }
 
     /// `y` is measured from the top of the rows area.

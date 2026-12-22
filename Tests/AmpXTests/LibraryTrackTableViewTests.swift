@@ -45,16 +45,48 @@ final class LibraryTrackTableViewTests: XCTestCase {
         XCTAssertEqual(table.visibleRowRange.upperBound, 11000, "scrolling clamps to the last row")
     }
 
-    func testHeaderClickReportsSort() throws {
+    func testHeaderSortsOnReleaseNotOnPress() throws {
         let table = self.makeTable()
         var sorted: [LibrarySortColumn] = []
         table.onSortClick = { sorted.append($0) }
-        let frames = table.columnFrames()
-        let bpm = try XCTUnwrap(frames.first { $0.0 == .bpm }?.1)
-        table.handleHeaderClick(atX: bpm.midX)
-        let format = try XCTUnwrap(frames.first { $0.0 == .format }?.1)
-        table.handleHeaderClick(atX: format.midX)
+        let bpm = try self.headerClick(.bpm, in: table)
+        table.mouseDown(with: bpm)
+        XCTAssertEqual(sorted, [])
+        XCTAssertEqual(table.pressedColumn, .bpm)
+        table.mouseUp(with: bpm)
+        XCTAssertEqual(sorted, [.bpm])
+        XCTAssertNil(table.pressedColumn)
+
+        let format = try self.headerClick(.format, in: table)
+        table.mouseDown(with: format)
+        table.mouseUp(with: format)
         XCTAssertEqual(sorted, [.bpm], "FORMAT is not sortable")
+    }
+
+    func testDraggingOffAHeaderKeyCancelsTheSort() throws {
+        let table = self.makeTable()
+        var sorted: [LibrarySortColumn] = []
+        table.onSortClick = { sorted.append($0) }
+        let bpm = try self.headerClick(.bpm, in: table)
+        let title = try self.headerClick(.title, in: table)
+        table.mouseDown(with: bpm)
+        table.mouseDragged(with: title)
+        XCTAssertNil(table.pressedColumn, "the key lifts while the pointer is off it")
+        table.mouseDragged(with: bpm)
+        XCTAssertEqual(table.pressedColumn, .bpm)
+        table.mouseDragged(with: title)
+        table.mouseUp(with: title)
+        XCTAssertEqual(sorted, [])
+
+        table.mouseDown(with: bpm)
+        table.cancelInteraction()
+        table.mouseUp(with: bpm)
+        XCTAssertEqual(sorted, [], "a cancelled press does not sort")
+    }
+
+    private func headerClick(_ column: LibraryColumn, in table: LibraryTrackTableView) throws -> NSEvent {
+        let frame = try XCTUnwrap(table.columnFrames().first { $0.0 == column }?.1)
+        return try self.click(CGPoint(x: frame.midX, y: 8), in: table)
     }
 
     func testHeaderMenuListsHideableColumnsWithState() {
@@ -92,16 +124,6 @@ final class LibraryTrackTableViewTests: XCTestCase {
         // The last point of row 1, which would be row 2 without the lip.
         try table.mouseDown(with: self.click(CGPoint(x: 40, y: rows.minY + 21.5), in: table))
         XCTAssertEqual(table.selection.ids, [table.rows[0].id])
-    }
-
-    func testHeaderKeyStaysDownUntilMouseUp() throws {
-        let table = self.makeTable()
-        let bpm = try XCTUnwrap(table.columnFrames().first { $0.0 == .bpm }?.1)
-        let event = try self.click(CGPoint(x: bpm.midX, y: 8), in: table)
-        table.mouseDown(with: event)
-        XCTAssertEqual(table.pressedColumn, .bpm)
-        table.mouseUp(with: event)
-        XCTAssertNil(table.pressedColumn)
     }
 
     private func click(_ point: CGPoint, in view: NSView) throws -> NSEvent {
