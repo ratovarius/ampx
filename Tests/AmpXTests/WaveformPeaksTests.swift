@@ -1,7 +1,8 @@
-import AVFoundation
 @testable import AmpX
+import AVFoundation
 import XCTest
 
+/// Automix window spec § Display: the loudness and bass the waveforms are drawn from.
 final class WaveformPeaksTests: XCTestCase {
     private var url: URL!
 

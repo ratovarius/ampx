@@ -89,8 +89,9 @@ struct AutomixPicture {
         guard start < end, let grid = (side == .playing ? self.clock.status.now : self.clock.status.next)?.grid,
               let first = self.clock.fileTime(side, mixTime: start), let last = self.clock.fileTime(side, mixTime: end), first < last
         else { return [] }
-        let beats = Int(grid.beat(at: first).rounded(.up)) ... max(Int(grid.beat(at: last).rounded(.up)), Int(grid.beat(at: first).rounded(.up)))
-        return beats.compactMap { beat in
+        let firstBeat = Int(grid.beat(at: first).rounded(.up))
+        let lastBeat = Int(grid.beat(at: last).rounded(.up))
+        return (firstBeat ... max(firstBeat, lastBeat)).compactMap { beat in
             let time = grid.time(ofBeat: beat)
             guard time >= first, time < last else { return nil }
             let mixTime = start + (time - first) / (last - first) * (end - start)

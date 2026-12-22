@@ -43,5 +43,4 @@ final class AutomixSettingsTests: XCTestCase {
         defaults.set(Data("x".utf8), forKey: AutomixSettingsStore.settingsKey)
         XCTAssertEqual(AutomixSettingsStore(defaults: defaults).settings, AutomixSettings())
     }
-
 }

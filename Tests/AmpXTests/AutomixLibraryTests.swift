@@ -125,5 +125,4 @@ final class AutomixLibraryTests: XCTestCase {
         await library.registerRoot(of: row)
         XCTAssertEqual((defaults.array(forKey: "AmpXSecurityScopedBookmarks") as? [Data])?.count, 1)
     }
-
 }

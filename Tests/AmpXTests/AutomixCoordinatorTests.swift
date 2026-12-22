@@ -447,7 +447,7 @@ final class AutomixCoordinatorTests: XCTestCase {
     }
 
     /// B finishes loading after the planned start: it arms at once with the same plan, and the deck joins it late.
-    func testMixNowWithSlowLoadArmsLate() async throws {
+    func testMixNowWithSlowLoadArmsLate() async {
         await self.start([self.a, self.b], at: 100)
         self.deck.holdsPreparation = true
         await self.coordinator.mixNow()

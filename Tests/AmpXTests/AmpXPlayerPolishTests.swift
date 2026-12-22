@@ -272,7 +272,7 @@ final class AmpXPlayerPolishTests: XCTestCase {
             let bitmap = try self.bitmap(of: light)
             return (0 ..< bitmap.pixelsWide * bitmap.pixelsHigh).map { index in
                 let color = bitmap.colorAt(x: index % bitmap.pixelsWide, y: index / bitmap.pixelsWide)
-                return (color?.greenComponent ?? 0) * (color?.alphaComponent ?? 0) - (color?.redComponent ?? 0) * (color?.alphaComponent ?? 0)
+                return ((color?.greenComponent ?? 0) - (color?.redComponent ?? 0)) * (color?.alphaComponent ?? 0)
             }.max() ?? 0
         }
         XCTAssertLessThan(try shown(), 0.3, "off")
@@ -306,7 +306,10 @@ final class AmpXPlayerPolishTests: XCTestCase {
         let window = NSWindow(contentRect: content.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(content)
-        XCTAssertIdentical(content.hitTest(content.convert(CGPoint(x: light.frame.midX, y: light.frame.midY), to: content.superview)), light)
+        XCTAssertIdentical(
+            content.hitTest(content.convert(CGPoint(x: light.frame.midX, y: light.frame.midY), to: content.superview)),
+            light
+        )
         let point = light.convert(CGPoint(x: light.bounds.midX, y: light.bounds.midY), to: nil)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(

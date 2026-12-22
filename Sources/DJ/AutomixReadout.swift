@@ -82,7 +82,8 @@ struct AutomixReadout: Equatable, Sendable {
                 self.detail = clock.status.next?.bpm.map { "TEMPO MATCHED \(Self.bpm($0)) → \(Self.bpm($0 * rate))" } ?? ""
             } else {
                 self.line = "\(plan.blendBars) BARS · \(transition == .bassSwap ? "BASS SWAP" : "CROSSFADE")"
-                self.detail = [Self.key(clock.status), "NEXT TEMPO \(Self.percent((rate - 1) * 100))"].compactMap(\.self).joined(separator: " · ")
+                let tempo = "NEXT TEMPO \(Self.percent((rate - 1) * 100))"
+                self.detail = Self.key(clock.status).map { "\($0) · \(tempo)" } ?? tempo
             }
         }
         self.filled = progress * Double(self.cells)

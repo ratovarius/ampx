@@ -94,7 +94,8 @@ final class AutomixDisplayTests: XCTestCase {
                     length: Double(bars) * bar, blendBars: bars, switchTime: start + Double(bars / 2) * bar
                 )
                 : MixPlan(
-                    kind: .crossfade, outgoingStart: start, incomingStart: 0, length: 6, blendBars: 0, switchTime: start + 3, reason: crossfade
+                    kind: .crossfade, outgoingStart: start, incomingStart: 0, length: 6, blendBars: 0, switchTime: start + 3,
+                    reason: crossfade
                 )
         }
         return status
@@ -148,13 +149,14 @@ final class AutomixDisplayTests: XCTestCase {
 
     // MARK: - Motion
 
-    func testViewGlidesOutAfterAMix() throws {
+    func testViewGlidesOutAfterAMix() {
         let view = self.content.waveformView
         view.reducesMotion = { false }
-        self.player.isPlaying = true
         let mixing = self.status(.mixing)
         let mixLength = 16 * 240 / 127.0
+        // Parked, it goes there at once, whatever it showed before.
         view.show(self.clock(mixing, secondsToMix: -mixLength + 0.01), at: 10)
+        self.player.isPlaying = true
         XCTAssertEqual(view.ahead, 9)
         XCTAssertEqual(view.laneShift, 0)
 
