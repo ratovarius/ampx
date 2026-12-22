@@ -11,7 +11,7 @@ A native macOS music player with the Winamp workflow (compact player, equalizer,
 
 ## Features
 
-- MP3, FLAC and WAV playback
+- MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis playback
 - 10-band equalizer with presets and Winamp `.eqf` import
 - Playlist with M3U load/save, drag and drop, sort and multi-select
 - Mini visualizer with 8 modes and color palettes

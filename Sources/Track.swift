@@ -94,8 +94,9 @@ enum TrackMetadataLoader {
     static func loadBasic(from url: URL) async -> Metadata {
         let asset = AVURLAsset(url: url)
         let commonMetadata = await (try? asset.load(.commonMetadata)) ?? []
-        // Vorbis TITLE/ARTIST exist only as format items; only FLAC needs the full tag read.
-        let values = self.codec(for: url) == "flac" ? await self.taggedValues(of: asset, commonMetadata: commonMetadata) : TaggedValues()
+        // Vorbis TITLE/ARTIST exist only as format items; only FLAC and Ogg need the full tag read.
+        let usesVorbisComments = ["flac", "opus", "ogg"].contains(self.codec(for: url))
+        let values = usesVorbisComments ? await self.taggedValues(of: asset, commonMetadata: commonMetadata) : TaggedValues()
         let (title, artist) = await self.titleAndArtist(url: url, commonMetadata: commonMetadata, values: values)
         let (duration, readFailed) = await self.duration(of: asset)
         var metadata = Metadata(title: title, artist: artist, duration: duration, fileSize: self.readFileSize(for: url))
