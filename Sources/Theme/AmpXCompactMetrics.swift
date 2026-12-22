@@ -42,6 +42,9 @@ enum AmpXCompactMetrics {
         let listOptions: CGRect
     }
 
+    static let automixOnKey = CGRect(x: 92, y: 5.5, width: 46, height: 18)
+    static let automixStatus = CGRect(x: 145, y: 4.75, width: 286, height: 20)
+
     static func playlistLayout(width: CGFloat) -> PlaylistLayout {
         let extra = max(0, width - 490)
         let referenceWell = self.source(262, 294, 923, 49)

@@ -184,6 +184,21 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertGreaterThan(AmpXShortcutsWindow.makeContent().fittingSize.height, 300)
     }
 
+    func testViewMenuAutomixToggle() throws {
+        let application = self.makeApplication()
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let automix = try XCTUnwrap(view.item(withTitle: AmpXMenuCatalog.ViewPanel.automix.rawValue))
+        view.update()
+        XCTAssertEqual(automix.state, .off)
+
+        application.toggleAutomixWindow(nil)
+        view.update()
+        XCTAssertEqual(automix.state, .on)
+        XCTAssertFalse(application.hosts.state.closed.contains(.automix))
+        XCTAssertFalse(application.automixSettings.settings.enabled, "showing the window leaves Automix off")
+    }
+
     func testViewMenuLibraryToggleAndShortcut() throws {
         let application = self.makeApplication()
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
@@ -272,15 +287,23 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertNotNil(playback.item(withTitle: "Automix Options")?.submenu)
     }
 
+    func testMixNowIsDisabledWithoutAMix() throws {
+        let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        playback.update()
+        let item = try XCTUnwrap(playback.item(withTitle: "Mix Now"))
+        XCTAssertEqual(item.action, #selector(AmpXApplicationController.mixNow(_:)))
+        XCTAssertFalse(item.isEnabled)
+    }
+
     func testAutomixOptionsGroupsAndDefaultsChecked() throws {
         let options = try self.automixMenu(self.makeApplication())
         let headers = options.items.filter(\.isSectionHeader).map(\.title)
-        XCTAssertEqual(headers, ["Blend", "Transition", "Pick From"])
+        XCTAssertEqual(headers, ["Blend", "Transition"])
         let app = AmpXApplicationController.self
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixBlend(_:))), ["16 Bars"])
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixTransition(_:))), ["Bass Swap"])
-        XCTAssertEqual(self.checked(options, #selector(app.toggleAutomixContinuation(_:))), [AmpXMenuCatalog.AutomixOption.Toggle.continuation.rawValue])
-        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixPickFrom(_:))), ["Current view"])
+        XCTAssertEqual(self.checked(options, #selector(app.toggleAutomixContinuation(_:))), ["Auto-Add Tracks When the Playlist Ends"])
     }
 
     func testChoosingOptionPersists() throws {
@@ -290,12 +313,9 @@ final class AmpXMenuBuilderTests: XCTestCase {
             let item = try XCTUnwrap(options.items.first { $0.title == title })
             application.perform(item.action, with: item)
         }
-        let whole = try XCTUnwrap(options.items.first { $0.title == "Whole library" })
-        application.perform(whole.action, with: whole)
         let settings = application.automixSettings.settings
         XCTAssertEqual(settings.blendBars, 32)
         XCTAssertEqual(settings.transition, .crossfade)
-        XCTAssertEqual(settings.pickFrom, .wholeLibrary)
         application.toggleAutomix(nil)
         XCTAssertTrue(application.automixSettings.settings.enabled)
     }

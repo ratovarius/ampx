@@ -67,11 +67,6 @@ actor LibraryIndex {
         return try self.snapshot().first { $0.url.standardizedFileURL == wanted }
     }
 
-    /// Every row the query matches, in its order (Automix's Current view pool).
-    func rows(matching query: LibraryQuery) throws -> [LibraryRow] {
-        try query.evaluate(rows: self.snapshot(), snapshotVersion: self.version, generation: 0).rows
-    }
-
     func everyRow() throws -> [LibraryRow] {
         try self.snapshot()
     }

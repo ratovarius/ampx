@@ -197,4 +197,101 @@ final class MixPointsTests: XCTestCase {
     func testUnderOneSecondLeftGivesNil() {
         XCTAssertNil(self.plan(self.track(), self.track(), position: 374.5))
     }
+
+    // MARK: - Reasons (Automix window spec § Display)
+
+    private func reason(_ a: AutomixTrack, _ b: AutomixTrack, position: Double = 0) -> CrossfadeReason? {
+        self.plan(a, b, position: position)?.reason
+    }
+
+    func testReasonNotInLibrary() {
+        XCTAssertEqual(self.reason(self.track(), .unknown(duration: 300)), .notInLibrary(.next))
+    }
+
+    func testReasonMissing() {
+        XCTAssertEqual(self.reason(.unknown(duration: 300, source: .missing), self.track()), .missing(.playing))
+    }
+
+    func testReasonClasses() {
+        for (trackClass, expected) in [
+            (TrackClass.set, CrossfadeReason.djSet(.next)), (.changing, .changesTempo(.next)), (.noGrid, .noGrid(.next)),
+        ] {
+            XCTAssertEqual(self.reason(self.track(), self.track(trackClass: trackClass)), expected)
+        }
+        let withoutGrid = AutomixTrack(duration: 300, trackClass: .steady, grid: nil, phrases: nil)
+        XCTAssertEqual(self.reason(self.track(), withoutGrid), .noGrid(.next))
+    }
+
+    func testReasonTempoTooFar() throws {
+        guard case let .tempoTooFar(percent) = try XCTUnwrap(self.reason(self.track(128), self.track(140))) else {
+            return XCTFail("expected tempoTooFar")
+        }
+        XCTAssertEqual(percent, 9.375, accuracy: 0.01)
+    }
+
+    func testReasonTooShort() {
+        XCTAssertEqual(self.reason(self.track(duration: 20), self.track()), .tooShort(.playing))
+        XCTAssertEqual(self.reason(self.track(), self.track(duration: 15)), .tooShort(.next))
+    }
+
+    func testReasonTooLate() {
+        XCTAssertEqual(self.reason(self.track(), self.track(), position: 176 * self.bar + 1), .tooLate(bars: 16))
+        XCTAssertEqual(self.reason(self.track(), .unknown(duration: 300), position: 371), .notInLibrary(.next))
+    }
+
+    func testPlayingTrackComesFirst() {
+        XCTAssertEqual(self.reason(self.track(trackClass: .set), .unknown(duration: 300)), .djSet(.playing))
+    }
+
+    func testBeatmatchedHasNoReason() throws {
+        XCTAssertNil(try XCTUnwrap(self.plan(self.track(), self.track())).reason)
+    }
+
+    // MARK: - Mix now (Automix window spec § MIX NOW)
+
+    private func now(_ a: AutomixTrack, _ b: AutomixTrack, at position: Double, rate: Double = 1, blend: Int = 16) -> MixPlan? {
+        MixPoints.planNow(outgoing: a, incoming: b, outgoingRate: rate, outgoingPosition: position, settings: self.settings(blend: blend))
+    }
+
+    func testNowStartsAtNextBarTwoSecondsAway() throws {
+        for rate in [1, 1.05] {
+            let plan = try XCTUnwrap(self.now(self.track(), self.track(), at: 10, rate: rate))
+            XCTAssertEqual(plan.outgoingStart, 7 * self.bar, accuracy: 1e-9)
+            XCTAssertEqual(plan.blendBars, 16)
+            XCTAssertEqual(plan.length, 16 * self.bar, accuracy: 1e-9)
+            XCTAssertEqual(plan.switchTime, 15 * self.bar, accuracy: 1e-9)
+            XCTAssertNil(plan.reason)
+        }
+    }
+
+    /// The 2 s are playback, which a faster track covers in fewer file seconds: 11.1 + 2 is before bar 7, 11.1 + 2 × 1.05 after.
+    func testNowCountsPlaybackSeconds() throws {
+        XCTAssertEqual(try XCTUnwrap(self.now(self.track(), self.track(), at: 11.1)).outgoingStart, 7 * self.bar, accuracy: 1e-9)
+        let faster = try XCTUnwrap(self.now(self.track(), self.track(), at: 11.1, rate: 1.05))
+        XCTAssertEqual(faster.outgoingStart, 8 * self.bar, accuracy: 1e-9)
+    }
+
+    func testNowShortensBlendToFit() throws {
+        for (position, start, blend) in [(176.5, 178.0, 16), (188.5, 190, 8)] {
+            let plan = try XCTUnwrap(self.now(self.track(), self.track(), at: position * self.bar, blend: 32))
+            XCTAssertEqual(plan.outgoingStart, start * self.bar, accuracy: 1e-9)
+            XCTAssertEqual(plan.blendBars, blend)
+        }
+    }
+
+    func testNowTooCloseToEndCrossfades() throws {
+        let plan = try XCTUnwrap(self.now(self.track(), self.track(), at: 194 * self.bar))
+        XCTAssertEqual(plan.kind, .crossfade)
+        XCTAssertEqual(plan.reason, .tooLate(bars: 8))
+        XCTAssertEqual(plan.outgoingStart, 194 * self.bar + 2, accuracy: 1e-9)
+    }
+
+    func testNowUnmatchedCrossfades() throws {
+        let plan = try XCTUnwrap(self.now(self.track(), .unknown(duration: 300), at: 10))
+        XCTAssertEqual(plan.kind, .crossfade)
+        XCTAssertEqual(plan.outgoingStart, 12, accuracy: 1e-9)
+        XCTAssertEqual(plan.length, 6, accuracy: 1e-9)
+        XCTAssertEqual(plan.switchTime, 15, accuracy: 1e-9)
+        XCTAssertEqual(plan.reason, .notInLibrary(.next))
+    }
 }

@@ -18,6 +18,45 @@ final class AmpXLayoutTests: XCTestCase {
         XCTAssertEqual(self.size(.enthea).height, AmpXMetrics.entheaHeight.rounded())
     }
 
+    func testAutomixSize() {
+        var state = AmpXModuleState()
+        XCTAssertEqual(self.size(.automix), CGSize(width: 490, height: 255))
+        state.setCollapsed(.automix, true)
+        state.setCollapsed(.equalizer, true)
+        XCTAssertEqual(self.size(.automix, state: state), self.size(.equalizer, state: state))
+    }
+
+    private func defaultFrames(visibleFrame: CGRect) -> [AmpXModuleID: CGRect] {
+        AmpXLayout.defaultFrames(
+            state: AmpXModuleState(),
+            playlistViewportHeight: self.viewport,
+            playlistWidth: AmpXMetrics.defaultPlaylistWidth,
+            anchorTopLeft: AmpXLayout.defaultAnchor(visibleFrame: visibleFrame),
+            visibleFrame: visibleFrame
+        )
+    }
+
+    func testAutomixDefaultsLeftOfPlayer() throws {
+        let frames = self.defaultFrames(visibleFrame: CGRect(x: 0, y: 0, width: 1600, height: 1200))
+        let (automix, player) = try (XCTUnwrap(frames[.automix]), XCTUnwrap(frames[.player]))
+        XCTAssertEqual(automix.maxX, player.minX)
+        XCTAssertEqual(automix.maxY, player.maxY)
+    }
+
+    func testAutomixDefaultsBelowStackWithoutRoom() throws {
+        let frames = self.defaultFrames(visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        let (automix, playlist) = try (XCTUnwrap(frames[.automix]), XCTUnwrap(frames[.playlist]))
+        XCTAssertEqual(automix.maxY, playlist.minY)
+        XCTAssertEqual(automix.minX, playlist.minX)
+    }
+
+    /// Clusters move onto the screen as one, so an off-screen default would drag the user's windows along.
+    func testAutomixDefaultStaysOnASmallScreen() throws {
+        let visible = CGRect(x: 0, y: 0, width: 1200, height: 750)
+        let automix = try XCTUnwrap(self.defaultFrames(visibleFrame: visible)[.automix])
+        XCTAssertTrue(visible.contains(automix), "\(automix)")
+    }
+
     func testModuleSizesAreWholePoints() {
         var state = AmpXModuleState()
         for id in AmpXModuleID.allCases {

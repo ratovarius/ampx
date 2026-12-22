@@ -41,6 +41,41 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 - Double-click or `Return` replaces the playlist and plays. `⌘↩` adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
 
+## Automix
+
+Automix plays the playlist as one continuous set: it matches tempos, lines up the beats and blends the tracks.
+
+1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder.
+2. Add that folder with **File → Add Library Folder…**. Optional: **ROOTS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
+3. Fill the playlist, open **View → Automix** and press **ON**.
+
+`automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
+
+**The window.** The playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
+
+**The keys** are also in the **Playback** menu.
+
+- **ON:** Automix on or off. A mix that has started finishes.
+- **8 · 16 · 32:** how many bars a blend lasts.
+- **BASS SWAP:** only one track's bass plays at a time. **CROSSFADE** fades everything together.
+- **AUTO-ADD:** when the playlist ends, adds a track with a matching key and a close tempo, from the same genre if there is one.
+- **MIX NOW:** starts the next mix at the next bar, within about 4 seconds.
+
+New settings apply to the next mix, unless it is under 5 seconds away.
+
+**Orange means a plain 6-second crossfade.** The line says why:
+
+| It says | Meaning | What to do |
+|---|---|---|
+| NOT IN THE LIBRARY | AmpX only knows the beats of library tracks | Add its folder to the library |
+| MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **ROOTS → your folder → Relocate…** in the library |
+| HAS NO BEAT GRID | rekordbox hasn't analyzed it, or the export is too old | Analyze it and export again |
+| CHANGES TEMPO | Its tempo varies too much to match | Nothing |
+| IS A DJ SET | Genre `Sets & Mixes`, or over 30 minutes long | Correct a wrong genre |
+| TEMPO TOO FAR | More than 6% apart | Play a track with a tempo in between |
+| IS TOO SHORT | No room for a blend | Try fewer bars |
+| TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
+
 ## Keyboard shortcuts
 
 Also in the app: **Help → Keyboard Shortcuts**.

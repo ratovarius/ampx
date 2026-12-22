@@ -7,7 +7,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let playlistManager: PlaylistManager
     let hosts: AmpXHostCoordinator
     let libraryController: LibraryController?
-    /// Automix settings (Playback ▸ Automix and Automix Options) and the persisted pick filter.
+    /// Automix settings (Playback ▸ Automix and Automix Options).
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
@@ -89,9 +89,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.toggleAutomixContinuation(_:)), #selector(self.chooseAutomixPickFrom(_:)):
+             #selector(self.toggleAutomixContinuation(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
+        case #selector(self.mixNow(_:)):
+            return self.automix?.canMixNow ?? false
         case #selector(self.toggleEqualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.equalizer) ? .off : .on
             return true
@@ -100,6 +102,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             return true
         case #selector(self.toggleLibrary(_:)):
             menuItem.state = self.hosts.state.closed.contains(.library) ? .off : .on
+            return true
+        case #selector(self.toggleAutomixWindow(_:)):
+            menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
             return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
@@ -219,6 +224,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.automixSettings.settings.enabled.toggle()
     }
 
+    @objc func mixNow(_: Any?) {
+        Task { await self.automix?.mixNow() }
+    }
+
     @objc func chooseAutomixTransition(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: String.self).flatMap(TransitionStyle.init(rawValue:)) else { return }
         self.automixSettings.settings.transition = value
@@ -231,11 +240,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     @objc func toggleAutomixContinuation(_: Any?) {
         self.automixSettings.settings.continueWithMixesWell.toggle()
-    }
-
-    @objc func chooseAutomixPickFrom(_ sender: Any?) {
-        guard let value = Self.chosen(sender, as: String.self).flatMap(PickPool.init(rawValue:)) else { return }
-        self.automixSettings.settings.pickFrom = value
     }
 
     private static func chosen<T>(_ sender: Any?, as _: T.Type) -> T? {
@@ -251,7 +255,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
-        case #selector(self.chooseAutomixPickFrom(_:)): return value as? String == settings.pickFrom.rawValue
         default: return false
         }
     }
@@ -272,6 +275,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     @objc func toggleLibrary(_: Any?) {
         self.toggleModule(.library)
+    }
+
+    /// The window only: Playback ▸ Automix turns Automix itself on.
+    @objc func toggleAutomixWindow(_: Any?) {
+        self.toggleModule(.automix)
     }
 
     // MARK: - Window
@@ -326,6 +334,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             library: { libraryController?.engine.map { LibraryEngineAutomixLibrary(engine: $0) } },
             clock: Self.isRunningUnderTest ? .manual : .live
         )
+        self.hosts.automix = self.automix
         if let automix = self.automix {
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,

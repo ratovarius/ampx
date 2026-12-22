@@ -37,6 +37,12 @@ final class AudioDeck: @unchecked Sendable {
         (rate * 512).rounded() / 512
     }
 
+    /// Seconds a player's clock runs ahead of what its deck plays: the time-pitch unit pulls 4,096 samples early, also
+    /// at rate 1 and while bypassed (measured; it reports no latency).
+    static func readAhead(sampleRate: Double) -> Double {
+        4096 / sampleRate
+    }
+
     func setRate(_ rate: Float) {
         let played = Float(Self.playedRate(Double(rate)))
         self.timePitch.rate = played

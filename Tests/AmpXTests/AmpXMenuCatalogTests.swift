@@ -31,6 +31,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
                 "Repeat",
                 "Automix",
                 "Automix Options",
+                "Mix Now",
                 "Show Remaining Time",
                 "Normalize Volume (ReplayGain)",
             ]
@@ -40,7 +41,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
     func testViewPanelsMatchClassicChrome() {
         XCTAssertEqual(
             AmpXMenuCatalog.ViewPanel.allCases.map(\.rawValue),
-            ["Equalizer", "Playlist", "Library", "Visualizer"]
+            ["Equalizer", "Playlist", "Library", "Automix", "Visualizer"]
         )
     }
 

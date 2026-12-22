@@ -55,6 +55,40 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.moduleView(for: .enthea))
     }
 
+    // MARK: - Automix
+
+    func testAutomixWindowOpensDocksAndCloses() throws {
+        let hosts = self.makeCoordinator()
+        let automix = AutomixCoordinator(
+            settings: AutomixSettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+            playlist: PlaylistManager(
+                audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+                alertPresenter: SilentPlaylistAlertPresenter()
+            ),
+            deck: MockAutomixDeck(), library: { nil }, clock: .manual
+        )
+        hosts.automix = automix
+        hosts.showAll()
+        XCTAssertNil(hosts.window(for: .automix))
+        XCTAssertFalse(automix.isShown)
+
+        hosts.reopenModule(.automix)
+        XCTAssertEqual(hosts.window(for: .automix)?.isVisible, true)
+        XCTAssertTrue(automix.isShown)
+        XCTAssertEqual(
+            AmpXSnapGeometry.connected(from: .player, frames: hosts.openFrames()), [.player, .equalizer, .playlist, .automix]
+        )
+
+        let top = try self.frame(hosts, .automix).maxY
+        hosts.setCollapsed(.automix, true)
+        XCTAssertEqual(try self.frame(hosts, .automix).maxY, top)
+        XCTAssertTrue(automix.isShown, "the collapsed form shows the countdown")
+
+        hosts.closeModule(.automix)
+        XCTAssertEqual(hosts.window(for: .automix)?.isVisible, false)
+        XCTAssertFalse(automix.isShown)
+    }
+
     // MARK: - Close / reopen
 
     func testCloseEqualizerLeavesGap() throws {

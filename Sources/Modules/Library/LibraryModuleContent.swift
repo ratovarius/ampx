@@ -100,9 +100,8 @@ final class LibraryModuleContent: AmpXModuleContent {
     private var playerObservation: AnyCancellable?
     private var automixObservation: AnyCancellable?
 
-    /// Automix's settings and live tempo, set by the host once Automix exists. Each filter change writes the
-    /// settings' pick filter (Current view); attaching does not, so the saved filter outlives the unfiltered window
-    /// that opens at launch. The PLAYING reference matches against the live tempo.
+    /// Automix's settings and live tempo, set by the host once Automix exists. The PLAYING reference matches against
+    /// the live tempo.
     var automix: LibraryAutomixLink? {
         didSet {
             self.automixObservation = self.automix?.tempoChanges
@@ -484,7 +483,6 @@ final class LibraryModuleContent: AmpXModuleContent {
         let query = self.filter.query
         self.table.sort = (query.sort, query.ascending)
         self.model?.setQuery(query)
-        self.automix?.settings.pickFilter = query
         self.updateFooter()
     }
 

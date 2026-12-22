@@ -15,6 +15,7 @@ AmpX takes its cues from compact audio hardware. Keep the dark navy grain quiet 
 - Use green (#00FF32) for display text and active indicators. Light Play during playback and Pause while paused. Leave both neutral when stopped. Keep the clock visible throughout pause.
 - Give volume, balance and EQ sliders a raised cap with a sunken slot across their travel. Keep three engraved grooves on the seek and scrollbar handles. Mark the balance midpoint above and below the track so it stays visible when the thumb moves.
 - In lists, set every pane in a display well and make sortable column headers raised keys. Keep artist and title in full green and dim the other columns. When a table is too narrow, hide the least important columns instead of cutting values short.
+- In the Automix window, use blue (#4FA8FF) for the next track, amber (#FFB000) for the bass swap marker and orange for warnings.
 
 ## Typography
 

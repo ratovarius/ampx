@@ -5,6 +5,7 @@ enum AmpXModuleID: String, CaseIterable, Codable {
     case enthea
     /// Music Library window: never part of the stack, snaps like any module (Library Module spec).
     case library
+    case automix
 
     /// Name shown in menus and read by assistive tools.
     var title: String {
@@ -14,6 +15,7 @@ enum AmpXModuleID: String, CaseIterable, Codable {
         case .playlist: "Playlist"
         case .enthea: "ENTHEA"
         case .library: "Library"
+        case .automix: "Automix"
         }
     }
 }

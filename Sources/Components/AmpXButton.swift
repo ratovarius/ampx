@@ -33,8 +33,8 @@ final class AmpXButton: AmpXControlView {
         didSet { needsDisplay = true }
     }
 
-    /// Active state is shown as a depressed face. Unused by the Midnight Hardware keys, which keep
-    /// transient presses and persistent state (green glyph or lamp) separate.
+    /// Active state is shown as a depressed face with green ink, for the chosen key of a group. Switches keep
+    /// transient presses and persistent state (green glyph or lamp) separate instead.
     var showsActiveFace = false {
         didSet { needsDisplay = true }
     }
@@ -157,7 +157,8 @@ final class AmpXButton: AmpXControlView {
         }
 
         context.saveGState()
-        if faceStyle.isPressed {
+        // A chosen key keeps its label level with its neighbours.
+        if self.isPressed {
             context.translateBy(x: 0, y: Self.pressedInkOffset)
         }
         if self.label != nil {
@@ -179,7 +180,8 @@ final class AmpXButton: AmpXControlView {
 
     private func drawLabel(in context: CGContext) {
         let font = self.labelFont
-        let color = isEnabled ? self.inkColor : self.dimInkColor
+        let isChosen = self.showsActiveFace && self.displaysActive
+        let color = !isEnabled ? self.dimInkColor : isChosen ? skin.green : self.inkColor
         let rect = self.labelRect
         let lineHeight = font.ascender - font.descender
         for (index, line) in self.labelLines.enumerated() {
