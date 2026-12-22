@@ -101,6 +101,7 @@ final class AutomixCoordinator: ObservableObject {
         let next: Context
         let plan: MixPlan
         let outgoingRate: Double
+        var hasSwitched = false
     }
 
     /// The live track's way back to its own tempo; `bar` is the one its last step was taken in.
@@ -434,6 +435,7 @@ final class AutomixCoordinator: ObservableObject {
         }
         self.next = nil
         self.phase = .idle
+        self.running?.hasSwitched = true
         self.planned = nil
         self.manual = nil
         self.easing = nil
@@ -497,6 +499,7 @@ final class AutomixCoordinator: ObservableObject {
             status.now = mix.now.deck
             status.next = mix.next.deck
             status.plan = mix.plan
+            status.hasSwitched = mix.hasSwitched
             status.outgoingRate = mix.outgoingRate
             return status
         }

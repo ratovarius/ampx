@@ -537,6 +537,28 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.status.next?.trackID, self.c.id)
     }
 
+    /// Repeat with one track: it mixes into itself, so only the coordinator can tell which copy is live.
+    func testStatusSwitchesForATrackMixedIntoItself() async throws {
+        self.playlist.repeatEnabled = true
+        await self.start([self.a], at: 329.2)
+        self.deck.isBlending = true
+        await self.at(341.9)
+        XCTAssertFalse(self.status.hasSwitched)
+        let plan = try XCTUnwrap(self.status.plan)
+        let before = MixClock(status: self.status, fileTime: plan.switchTime, rate: 1).mixTime
+
+        self.deck.fileTime = plan.incomingStart + before
+        self.deck.onAutomixTrackChanged?(self.a)
+        XCTAssertEqual(self.status.phase, .mixing)
+        XCTAssertTrue(self.status.hasSwitched)
+        XCTAssertEqual(MixClock(status: self.status, fileTime: self.deck.fileTime, rate: 1).mixTime, before, accuracy: 1e-6)
+
+        self.deck.isBlending = false
+        await self.at(30)
+        XCTAssertFalse(self.status.hasSwitched)
+        XCTAssertEqual(self.status.phase, .planned)
+    }
+
     func testStatusFollowsSettingsWhilePaused() async {
         await self.start([self.a, self.b], at: 100)
         self.deck.isPlaying = false

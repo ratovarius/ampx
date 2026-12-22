@@ -103,7 +103,7 @@ final class AutomixDisplayTests: XCTestCase {
 
     private func clock(_ status: AutomixStatus, secondsToMix: Double, rate: Double = 1) -> MixClock {
         let start = status.plan?.outgoingStart ?? 302.4
-        return MixClock(status: status, liveTrackID: status.now?.trackID, fileTime: start - secondsToMix, rate: rate)
+        return MixClock(status: status, fileTime: start - secondsToMix, rate: rate)
     }
 
     private func settle() async throws {
@@ -188,7 +188,7 @@ final class AutomixDisplayTests: XCTestCase {
         after.now = mixing.next
         after.next = self.deck("C", url: self.a, bpm: 128)
         after.plan = self.status().plan
-        let clock = MixClock(status: after, liveTrackID: after.now?.trackID, fileTime: mixLength, rate: 1)
+        let clock = MixClock(status: after, fileTime: mixLength, rate: 1)
         let target = AutomixPicture.ahead(clock)
         view.show(clock, at: 10.02)
         XCTAssertEqual(view.ahead, 9, accuracy: 0.1)
@@ -199,6 +199,34 @@ final class AutomixDisplayTests: XCTestCase {
         XCTAssertLessThan(view.ahead, target)
         view.show(clock, at: 12.5)
         XCTAssertEqual(view.ahead, target)
+    }
+
+    func testATrackMixedIntoItselfStaysInItsLane() {
+        let view = self.content.waveformView
+        view.reducesMotion = { false }
+        self.player.isPlaying = true
+        var status = self.status(.mixing)
+        status.next = status.now
+        for second in 0 ..< 3 {
+            view.show(self.clock(status, secondsToMix: -Double(second)), at: 10 + Double(second))
+            XCTAssertEqual(view.laneShift, 0)
+        }
+    }
+
+    /// Next completes a mix at once: from there on the new track plays at full level.
+    func testFadeInEndsWhereTheMixWasCutShort() {
+        let view = self.content.waveformView
+        view.reducesMotion = { false }
+        self.player.isPlaying = true
+        let mixing = self.status(.mixing)
+        view.show(self.clock(mixing, secondsToMix: -3), at: 10)
+        var after = self.status()
+        after.now = mixing.next
+        after.next = self.deck("C", url: self.a, bpm: 128)
+        view.show(MixClock(status: after, fileTime: 3.05, rate: 127.0 / 128), at: 10.05)
+        XCTAssertEqual(view.fadeIn(of: after.now, at: 1.5), sin(1.5 / (16 * 240 / 128) * .pi / 2), accuracy: 0.001)
+        XCTAssertEqual(view.fadeIn(of: after.now, at: 3.1), 1)
+        XCTAssertEqual(view.fadeIn(of: after.next, at: 1.5), 1)
     }
 
     func testReduceMotionStepsZoom() {
@@ -245,7 +273,7 @@ final class AutomixDisplayTests: XCTestCase {
             ("2-swap", self.clock(self.status(.mixing), secondsToMix: -8 * 240 / 127.0 + 4)),
             ("3-easing", self.clock(easing, secondsToMix: 240, rate: 0.9928)),
             ("4-crossfade", self.clock(self.status(crossfade: .notInLibrary(.next)), secondsToMix: 9)),
-            ("5-off", MixClock(status: off, liveTrackID: off.now?.trackID, fileTime: 290, rate: 1)),
+            ("5-off", MixClock(status: off, fileTime: 290, rate: 1)),
             ("6-long", self.clock(self.status(bars: 32, transition: .crossfade), secondsToMix: 32)),
         ]
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("automix-render")
@@ -286,7 +314,7 @@ final class AutomixDisplayTests: XCTestCase {
         var after = self.status()
         after.now = mixing.next
         after.next = self.deck("Korolova, JOA - My Mind (Extended Mix)", url: self.a, bpm: 129)
-        let clock = MixClock(status: after, liveTrackID: after.now?.trackID, fileTime: mixLength * 127 / 128, rate: 127.0 / 128)
+        let clock = MixClock(status: after, fileTime: mixLength * 127 / 128, rate: 127.0 / 128)
         waveform.show(clock, at: 10.02)
         waveform.show(clock, at: 10.42)
         self.content.statusView.show(clock, at: 0)

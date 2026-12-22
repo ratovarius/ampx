@@ -7,12 +7,21 @@ final class AmpXTestScreen: NSScreen {
         AmpXTestScreen()
     }
 
+    /// A 14-inch laptop's own display.
+    static var laptop: NSScreen {
+        let screen = AmpXTestScreen()
+        screen.size = NSSize(width: 1440, height: 900)
+        return screen
+    }
+
+    private var size = NSSize(width: 1920, height: 1080)
+
     override var frame: NSRect {
-        NSRect(x: 0, y: 0, width: 1920, height: 1080)
+        NSRect(origin: .zero, size: self.size)
     }
 
     override var visibleFrame: NSRect {
-        NSRect(x: 0, y: 0, width: 1920, height: 1055)
+        NSRect(x: 0, y: 0, width: self.size.width, height: self.size.height - 25)
     }
 
     override var backingScaleFactor: CGFloat {

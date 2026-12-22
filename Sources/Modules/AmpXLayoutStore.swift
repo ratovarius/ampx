@@ -108,7 +108,9 @@ final class AmpXLayoutStore {
             anchorTopLeft: anchor,
             visibleFrame: screen.visibleFrame
         )
-        let frames = self.clampedClustersToVisibleFrame(fallback.merging(saved) { _, stored in stored }, screen: screen)
+        let frames = self.clampedClustersToVisibleFrame(
+            fallback.merging(saved) { _, stored in stored }, closed: state.closed, screen: screen
+        )
 
         return AmpXSavedLayout(
             state: state, frames: frames, playlistViewportHeight: viewport, playlistWidth: width, librarySize: librarySize
@@ -198,9 +200,14 @@ final class AmpXLayoutStore {
     /// Moves each docked cluster onto the visible frame with one translation, so windows saved on
     /// a larger or disconnected display reopen still docked. A cluster bigger than the visible
     /// frame falls back to clamping each window on its own.
-    static func clampedClustersToVisibleFrame(_ frames: [AmpXModuleID: CGRect], screen: NSScreen) -> [AmpXModuleID: CGRect] {
+    /// A closed Library or Automix window, often still where it was first placed, must not make its cluster too big for the
+    /// screen: it follows the cluster and is clamped alone.
+    static func clampedClustersToVisibleFrame(
+        _ frames: [AmpXModuleID: CGRect], closed: Set<AmpXModuleID>, screen: NSScreen
+    ) -> [AmpXModuleID: CGRect] {
         let visible = screen.visibleFrame
-        var remaining = frames
+        let followers = closed.intersection([.library, .automix])
+        var remaining = frames.filter { !followers.contains($0.key) }
         var clamped: [AmpXModuleID: CGRect] = [:]
         for id in AmpXModuleID.allCases where remaining[id] != nil {
             let members = AmpXSnapGeometry.connected(from: id, frames: remaining)
@@ -217,6 +224,14 @@ final class AmpXLayoutStore {
             for (member, frame) in members {
                 clamped[member] = frame.offsetBy(dx: dx, dy: dy)
             }
+        }
+        for id in followers {
+            guard var frame = frames[id] else { continue }
+            let neighbours = AmpXSnapGeometry.connected(from: id, frames: frames).subtracting(followers)
+            if let leader = AmpXModuleID.allCases.first(where: neighbours.contains), let old = frames[leader], let new = clamped[leader] {
+                frame = frame.offsetBy(dx: new.minX - old.minX, dy: new.minY - old.minY)
+            }
+            clamped[id] = self.clampedToVisibleFrame(frame, screen: screen)
         }
         return clamped
     }

@@ -33,7 +33,7 @@ final class AutomixPictureTests: XCTestCase {
     private func picture(at time: Double, phase: AutomixStatus.Phase = .planned, plan: MixPlan?) -> AutomixPicture {
         let status = self.status(phase, plan: plan)
         return AutomixPicture(
-            clock: MixClock(status: status, liveTrackID: status.now?.trackID, fileTime: time, rate: 1),
+            clock: MixClock(status: status, fileTime: time, rate: 1),
             width: self.width, playheadX: self.playheadX
         )
     }
@@ -77,15 +77,16 @@ final class AutomixPictureTests: XCTestCase {
 
     /// The same moment, seen from A before the bass swap and from B after it.
     func testNothingMovesAtTheSwitch() {
-        let status = self.status(.mixing, plan: self.plan)
-        func picture(_ deck: AutomixStatus.Deck?, _ time: Double, _ rate: Double) -> AutomixPicture {
-            AutomixPicture(
-                clock: MixClock(status: status, liveTrackID: deck?.trackID, fileTime: time, rate: rate),
+        var status = self.status(.mixing, plan: self.plan)
+        func picture(hasSwitched: Bool, _ time: Double, _ rate: Double) -> AutomixPicture {
+            status.hasSwitched = hasSwitched
+            return AutomixPicture(
+                clock: MixClock(status: status, fileTime: time, rate: rate),
                 width: self.width, playheadX: self.playheadX
             )
         }
-        let before = picture(status.now, 330.1 + 15, 1)
-        let after = picture(status.next, 0.1 + 15 * self.rate, self.rate)
+        let before = picture(hasSwitched: false, 330.1 + 15, 1)
+        let after = picture(hasSwitched: true, 0.1 + 15 * self.rate, self.rate)
         for time in [0.0, 10, 20, 24] {
             XCTAssertEqual(before.x(mixTime: time), after.x(mixTime: time), accuracy: 1e-6)
             for side in [CrossfadeReason.Side.playing, .next] {

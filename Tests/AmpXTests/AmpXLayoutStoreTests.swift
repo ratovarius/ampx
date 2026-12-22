@@ -187,6 +187,29 @@ final class AmpXLayoutStoreTests: XCTestCase {
         XCTAssertEqual(self.store(defaults).load().state.closed, [.automix])
     }
 
+    /// The stack was docked on a display that is gone, and Automix's first frame would dock below it.
+    func testClosedWindowsDoNotBreakUpAnOffscreenStack() throws {
+        let (defaults, name) = self.isolatedDefaults()
+        defer { cleanup(name) }
+
+        let laptop = AmpXLayoutStore(defaults: defaults, screen: AmpXTestScreen.laptop)
+        let visible = AmpXTestScreen.laptop.visibleFrame
+        var layout = AmpXLayoutStore.defaultLayout(for: AmpXTestScreen.laptop)
+        let player = try XCTUnwrap(layout.frames[.player])
+        layout.frames = layout.frames.filter { [.player, .equalizer, .playlist].contains($0.key) }
+            .mapValues { $0.offsetBy(dx: visible.maxX + 300 - player.minX, dy: visible.maxY + 400 - player.maxY) }
+        layout.state.closed.insert(.equalizer)
+        laptop.save(layout)
+
+        let frames = laptop.load().frames
+        let stack = try [AmpXModuleID.player, .equalizer, .playlist].map { try XCTUnwrap(frames[$0]) }
+        XCTAssertEqual(stack[1].maxY, stack[0].minY, "a closed window stays docked where it was")
+        XCTAssertEqual(stack[2].maxY, stack[1].minY)
+        for frame in frames.values {
+            XCTAssertTrue(visible.contains(frame), "\(frame)")
+        }
+    }
+
     func testAutomixOpenRoundTrips() {
         let (defaults, name) = self.isolatedDefaults()
         defer { cleanup(name) }

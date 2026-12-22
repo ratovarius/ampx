@@ -46,7 +46,7 @@ final class AutomixReadoutTests: XCTestCase {
         status.next = next ?? self.deck("B", bpm: 128 / 0.992)
         status.plan = plan
         status.easing = easing
-        return AutomixReadout(clock: MixClock(status: status, liveTrackID: now.trackID, fileTime: time, rate: rate))
+        return AutomixReadout(clock: MixClock(status: status, fileTime: time, rate: rate))
     }
 
     // MARK: - Status table
@@ -146,7 +146,7 @@ final class AutomixReadoutTests: XCTestCase {
     }
 
     func testStopped() {
-        let readout = AutomixReadout(clock: MixClock(status: AutomixStatus(), liveTrackID: nil, fileTime: 0, rate: 1))
+        let readout = AutomixReadout(clock: MixClock(status: AutomixStatus(), fileTime: 0, rate: 1))
         XCTAssertEqual(readout.label, "")
         XCTAssertNil(readout.seconds)
         XCTAssertEqual(readout.line, "NOTHING PLAYING")
@@ -223,8 +223,9 @@ final class AutomixReadoutTests: XCTestCase {
             length: 16 * bar, blendBars: 16, switchTime: 100 + 8 * bar
         )
         status.plan = plan
-        let before = MixClock(status: status, liveTrackID: status.now?.trackID, fileTime: plan.switchTime, rate: 1)
-        let after = MixClock(status: status, liveTrackID: status.next?.trackID, fileTime: 0.2 + 8 * 1.875, rate: rate)
+        let before = MixClock(status: status, fileTime: plan.switchTime, rate: 1)
+        status.hasSwitched = true
+        let after = MixClock(status: status, fileTime: 0.2 + 8 * 1.875, rate: rate)
         XCTAssertEqual(before.mixTime, 8 * bar, accuracy: 1e-9)
         XCTAssertEqual(before.mixTime, after.mixTime, accuracy: 0.001)
     }
@@ -234,7 +235,7 @@ final class AutomixReadoutTests: XCTestCase {
         status.phase = .planned
         status.now = self.deck("A")
         status.plan = self.beatmatched()
-        let clock = MixClock(status: status, liveTrackID: status.now?.trackID, fileTime: 319.5, rate: 1.05)
+        let clock = MixClock(status: status, fileTime: 319.5, rate: 1.05)
         XCTAssertEqual(clock.mixTime, -10, accuracy: 1e-9)
     }
 
@@ -246,7 +247,8 @@ final class AutomixReadoutTests: XCTestCase {
         status.plan = self.beatmatched(rate: 1.024)
         func clock(_ phase: AutomixStatus.Phase, _ deck: AutomixStatus.Deck?, _ time: Double, _ rate: Double) -> MixClock {
             status.phase = phase
-            return MixClock(status: status, liveTrackID: deck?.trackID, fileTime: time, rate: rate)
+            status.hasSwitched = deck?.trackID == status.next?.trackID
+            return MixClock(status: status, fileTime: time, rate: rate)
         }
         XCTAssertEqual(clock(.planned, status.now, 20, 0.992).tempo(.playing) ?? 0, 126.976, accuracy: 1e-9)
         XCTAssertEqual(clock(.planned, status.now, 300, 1).tempo(.next) ?? 0, 125, accuracy: 1e-9)

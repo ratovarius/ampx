@@ -20,7 +20,7 @@ final class AutomixWaveformView: AutomixDisplayView {
     /// 1 when a mix has just ended and its next track still sits in the lower lane, 0 once that has moved up.
     private(set) var laneShift: CGFloat = 0
     /// How the playing track came in, for the fade behind the playhead.
-    private var entry: (trackID: UUID, start: Double, end: Double)?
+    private var entry: (trackID: UUID, start: Double, end: Double, cut: Double)?
     private var glide: (from: Double, start: TimeInterval)?
     private var laneMoveStart: TimeInterval?
     private var isVisible = false
@@ -106,10 +106,16 @@ final class AutomixWaveformView: AutomixDisplayView {
             return
         }
         if let last {
-            if last.status.phase == .mixing, let next = last.status.next, next.trackID == clock.status.now?.trackID {
+            if last.status.phase == .mixing, clock.status.phase != .mixing, let next = last.status.next,
+               next.trackID == clock.status.now?.trackID
+            {
                 self.laneMoveStart = time
                 let start = last.status.plan?.incomingStart ?? 0
-                self.entry = (next.trackID, start, last.fileTime(.next, mixTime: last.mixLength) ?? start)
+                // Next or a seek can end the mix early: from there on the track plays at full level.
+                self.entry = (
+                    next.trackID, start, last.fileTime(.next, mixTime: last.mixLength) ?? start,
+                    last.fileTime(.next, mixTime: last.mixTime) ?? start
+                )
             }
             // The zoom follows the approaching mix by itself; a jump is a new plan, a seek or the end of a mix.
             let expected = AutomixPicture.ahead(last)
@@ -208,7 +214,6 @@ final class AutomixWaveformView: AutomixDisplayView {
         let firstColumn = Int((Double((left - Self.lanes.minX) * bitmap.scale) + first - from / span).rounded())
         let full = peaks.slice(from: first * span, to: (first + Double(count)) * span, columns: count)
         let bass = peaks.bassSlice(from: first * span, to: (first + Double(count)) * span, columns: count)
-        let entry = side == .playing && self.entry?.trackID == deck.trackID ? self.entry : nil
         let middle = Self.laneHeight / 2 + (side == .playing ? self.laneShift : 1 + self.laneShift) * Self.laneStep
         let alpha = side == .next ? max(0, 1 - 5 * self.laneShift) : 1
         // What has been played is dimmer than what comes.
@@ -217,10 +222,7 @@ final class AutomixWaveformView: AutomixDisplayView {
             let time = (first + Double(index)) * span
             let x = left + CGFloat((time - from) / span) / bitmap.scale
             let mixTime = picture.mixTime(x: x)
-            var gain = picture.gain(side, mixTime: mixTime)
-            if let entry, time < entry.end {
-                gain *= time < entry.start ? 0 : sin((time - entry.start) / (entry.end - entry.start) * .pi / 2)
-            }
+            let gain = picture.gain(side, mixTime: mixTime) * (side == .playing ? self.fadeIn(of: deck, at: time) : 1)
             guard gain > 0 else { continue }
             var height = min(full[index] / peaks.level, 1)
             let low = min(bass[index] / peaks.level, height)
@@ -239,6 +241,12 @@ final class AutomixWaveformView: AutomixDisplayView {
                 bitmap.fill(column: firstColumn + index, rows: rows(low), with: paint.core)
             }
         }
+    }
+
+    /// How loud the mix that brought `deck` in had made it at `time`.
+    func fadeIn(of deck: AutomixStatus.Deck?, at time: Double) -> Double {
+        guard let entry = self.entry, entry.trackID == deck?.trackID, time < min(entry.end, entry.cut) else { return 1 }
+        return time < entry.start ? 0 : sin((time - entry.start) / (entry.end - entry.start) * .pi / 2)
     }
 
     /// A pale edge, and the bass core that lies over it.
