@@ -6,13 +6,13 @@ import XCTest
 /// Add Files panel derives its types from it so the panel and folder import cannot disagree.
 final class LibraryExtensionsTests: XCTestCase {
     func testAIFFAndM4AAcceptedCaseInsensitively() {
-        for ext in ["aif", "AIF", "aiff", "AIFF", "m4a", "M4A", "mp3", "FLAC", "wav"] {
+        for ext in ["aif", "AIF", "aiff", "AIFF", "m4a", "M4A", "mp3", "FLAC", "wav", "opus", "OPUS", "ogg", "OGG"] {
             XCTAssertTrue(M3UParser.isSupportedAudioExtension(ext), ext)
         }
     }
 
     func testUnsupportedExtensionsRejected() {
-        for ext in ["ogg", "opus", "m3u", "txt", ""] {
+        for ext in ["wma", "m3u", "txt", ""] {
             XCTAssertFalse(M3UParser.isSupportedAudioExtension(ext), ext)
         }
     }

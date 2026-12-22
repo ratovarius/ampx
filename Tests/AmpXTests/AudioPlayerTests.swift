@@ -52,6 +52,15 @@ final class AudioPlayerTests: XCTestCase {
         XCTAssertGreaterThan(self.player.duration, 0)
     }
 
+    func testLoadTrackSucceedsForOggOpusAndVorbis() throws {
+        let library = try XCTUnwrap(Bundle(for: AudioPlayerTests.self).resourceURL).appendingPathComponent("Library")
+        for name in ["tagged.opus", "tagged.ogg"] {
+            let track = Track(title: name, artist: "Test", url: library.appendingPathComponent(name))
+            XCTAssertTrue(self.waitForLoad(track), name)
+            XCTAssertEqual(self.player.duration, 2, accuracy: 0.1, name)
+        }
+    }
+
     func testLoadTrackFailsForMissingFile() {
         let track = Track(title: "Missing", artist: "Test", url: URL(fileURLWithPath: "/tmp/does-not-exist-\(UUID().uuidString).wav"))
         XCTAssertFalse(self.waitForLoad(track))

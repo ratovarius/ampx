@@ -1,7 +1,7 @@
 """Generate the tagged and untagged audio fixtures used by the music library tests.
 
-Encoding uses the system `afconvert` (FLAC, AIFF, M4A) and `lameenc` (MP3); tags are written
-with `mutagen`. No FFmpeg, so CI can generate them on a stock macOS runner.
+Encoding uses the system `afconvert` (FLAC, AIFF, M4A), `lameenc` (MP3) and FFmpeg (Opus, Vorbis:
+`afconvert` decodes Ogg but cannot write it); tags are written with `mutagen`.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -20,6 +21,8 @@ from mutagen.aiff import AIFF
 from mutagen.flac import FLAC
 from mutagen.id3 import APIC, COMM, ID3, RVAD, TALB, TBPM, TCON, TDRC, TIT2, TKEY, TPE1, TPE2, TRCK
 from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
 from mutagen.wave import WAVE
 from PIL import Image
 
@@ -114,20 +117,40 @@ def tag_id3_file(tagged: WAVE | AIFF, version: int) -> None:
     tagged.save(v2_version=version)
 
 
-def tag_flac(path: Path) -> None:
-    flac = FLAC(str(path))
-    flac["TITLE"] = TAGS["title"]
-    flac["ARTIST"] = TAGS["artist"]
-    flac["ALBUM"] = TAGS["album"]
-    flac["ALBUMARTIST"] = TAGS["albumArtist"]
-    flac["GENRE"] = TAGS["genre"]
-    flac["DATE"] = str(TAGS["year"])
-    flac["TRACKNUMBER"] = str(TAGS["trackNumber"])
-    flac["TRACKTOTAL"] = str(TAGS["trackTotal"])
-    flac["BPM"] = str(TAGS["bpm"])
-    flac["INITIALKEY"] = TAGS["musicalKey"]
-    flac["COMMENT"] = TAGS["comment"]
-    flac.save()
+def ffmpeg(source: Path, destination: Path, codec: str) -> None:
+    if shutil.which("ffmpeg") is None:
+        raise SystemExit("ffmpeg is required for the Ogg fixtures: brew install ffmpeg")
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(source),
+            "-c:a",
+            codec,
+            "-strict",
+            "experimental",
+            str(destination),
+        ],
+        check=True,
+    )
+
+
+def tag_vorbis_comments(audio: FLAC | OggOpus | OggVorbis) -> None:
+    audio["TITLE"] = TAGS["title"]
+    audio["ARTIST"] = TAGS["artist"]
+    audio["ALBUM"] = TAGS["album"]
+    audio["ALBUMARTIST"] = TAGS["albumArtist"]
+    audio["GENRE"] = TAGS["genre"]
+    audio["DATE"] = str(TAGS["year"])
+    audio["TRACKNUMBER"] = str(TAGS["trackNumber"])
+    audio["TRACKTOTAL"] = str(TAGS["trackTotal"])
+    audio["BPM"] = str(TAGS["bpm"])
+    audio["INITIALKEY"] = TAGS["musicalKey"]
+    audio["COMMENT"] = TAGS["comment"]
+    audio.save()
 
 
 def tag_m4a(path: Path) -> None:
@@ -155,7 +178,12 @@ def cover_png() -> bytes:
 def id3v22_tag() -> bytes:
     """A hand-built ID3v2.2 tag (mutagen and TagLib write only v2.3/v2.4): title, artist, BPM and key."""
     frames = b""
-    for frame_id, text in (("TT2", TAGS["title"]), ("TP1", TAGS["artist"]), ("TBP", str(TAGS["bpm"])), ("TKE", TAGS["musicalKey"])):
+    for frame_id, text in (
+        ("TT2", TAGS["title"]),
+        ("TP1", TAGS["artist"]),
+        ("TBP", str(TAGS["bpm"])),
+        ("TKE", TAGS["musicalKey"]),
+    ):
         data = b"\x00" + text.encode("latin-1")
         frames += frame_id.encode("ascii") + len(data).to_bytes(3, "big") + data
     size = len(frames)
@@ -221,8 +249,16 @@ def write_library_fixtures(fixtures_dir: Path) -> Path:
         write_wav(base, pcm)
 
         afconvert(base, root / "tagged.flac", "flac", "flac")
-        tag_flac(root / "tagged.flac")
+        tag_vorbis_comments(FLAC(str(root / "tagged.flac")))
         record("tagged.flac", "flac-vorbis", TAGS)
+
+        ffmpeg(base, root / "tagged.opus", "libopus")
+        tag_vorbis_comments(OggOpus(str(root / "tagged.opus")))
+        record("tagged.opus", "ogg-opus", TAGS)
+
+        ffmpeg(base, root / "tagged.ogg", "vorbis")
+        tag_vorbis_comments(OggVorbis(str(root / "tagged.ogg")))
+        record("tagged.ogg", "ogg-vorbis", TAGS)
 
         afconvert(base, root / "tagged.aiff", "AIFF", "BEI16")
         tag_id3_file(AIFF(str(root / "tagged.aiff")), 3)

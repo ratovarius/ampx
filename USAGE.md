@@ -9,7 +9,7 @@ AmpX opens as one window with three stacked modules: **Player**, **Equalizer** a
 - The eject button on the player
 - **File → Load Playlist… / Save Playlist…** for M3U files
 
-Supported formats: MP3, FLAC and WAV.
+Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
 ## Modules
 
@@ -68,5 +68,5 @@ Right-click a playlist row for Play, Get Info, Remove from Playlist and Remove f
 
 ## Troubleshooting
 
-- **A file won't play:** make sure it is MP3, FLAC or WAV, and check the volume and system output device.
+- **A file won't play:** make sure it is a supported format (above), and check the volume and system output device.
 - **A file can't be opened:** add it with Add Files or Add Folder so macOS grants access.
