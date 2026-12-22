@@ -194,7 +194,6 @@ final class AmpXButton: AmpXControlView {
         }
     }
 
-    /// Every toggle lamp is the same 8 × 8 pt rounded square; only its core changes with state.
     private func drawIndicator(in context: CGContext) {
         let size = AmpXMetrics.keyLampSize
         let lamp = self.indicatorRect ?? CGRect(
@@ -203,19 +202,7 @@ final class AmpXButton: AmpXControlView {
             width: size.width,
             height: size.height
         )
-        func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor {
-            NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1).cgColor
-        }
-        let on = self.displaysActive
-        context.addPath(CGPath(roundedRect: lamp, cornerWidth: 2, cornerHeight: 2, transform: nil))
-        context.setFillColor(color(5, 13, 10))
-        context.fillPath()
-        let core = lamp.insetBy(dx: 1, dy: 1)
-        context.addPath(CGPath(roundedRect: core, cornerWidth: 1, cornerHeight: 1, transform: nil))
-        context.setFillColor(on ? color(71, 240, 51) : color(41, 55, 70))
-        context.fillPath()
-        context.setFillColor(on ? color(158, 255, 133) : color(69, 83, 103))
-        context.fill(CGRect(x: lamp.minX + 1.5, y: lamp.minY + 1.5, width: lamp.width - 3, height: 0.5))
+        (self.displaysActive ? AmpXLamp.on : .off).draw(in: lamp, context: context)
     }
 
     private func measuredWidth(of text: String) -> CGFloat {

@@ -133,7 +133,6 @@ final class PlaylistModuleContent: AmpXModuleContent {
             self?.rowsView.revealCursor()
         }
 
-        self.scrollbar.usesPlaylistStyle = true
         self.scrollbar.fixedThumbLength = AmpXMetrics.playlistScrollbarThumbLength
         self.scrollbar.onScroll = { [weak self] offset in
             self?.setScrollOffset(offset)

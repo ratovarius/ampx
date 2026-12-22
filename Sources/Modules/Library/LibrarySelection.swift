@@ -55,7 +55,8 @@ struct LibrarySelection: Equatable, Sendable {
         self.focused = self.focused ?? order.first
     }
 
-    /// After a refresh: ids no longer displayed are dropped (L1 rule), as are a vanished anchor and focus.
+    /// After a refresh: ids no longer displayed are dropped (L1 rule), as is a vanished anchor.
+    /// A vanished focus moves to the first row that is still selected.
     mutating func retain(present order: [UUID]) {
         let present = Set(order)
         self.ids.formIntersection(present)
@@ -63,7 +64,7 @@ struct LibrarySelection: Equatable, Sendable {
             self.anchor = nil
         }
         if let focused = self.focused, !present.contains(focused) {
-            self.focused = nil
+            self.focused = order.first(where: self.ids.contains)
         }
     }
 

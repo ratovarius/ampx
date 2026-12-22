@@ -76,6 +76,22 @@ final class AmpXToolTipTests: XCTestCase {
         XCTAssertEqual(owner.view(header, stringForToolTip: 0, point: CGPoint(x: 100, y: 14), userData: nil), "")
     }
 
+    func testCollapsedLibraryOffersToExpand() throws {
+        let module = AmpXModuleView(
+            moduleID: .library,
+            content: LibraryModuleContent(skin: ClassicModernSkin(), controller: nil, playlist: self.playlist, audioPlayer: nil),
+            skin: ClassicModernSkin()
+        )
+        func key() throws -> String? {
+            try XCTUnwrap(module.header.accessibilityChildren()?.first as? NSAccessibilityElement).accessibilityLabel()
+        }
+        XCTAssertEqual(try key(), "Collapse")
+        module.setContentCollapsed(true)
+        XCTAssertEqual(try key(), "Expand")
+        module.setContentCollapsed(false)
+        XCTAssertEqual(try key(), "Collapse")
+    }
+
     func testTogglesReportTheirState() throws {
         let player = self.makePlayer()
         for (name, toggle) in [

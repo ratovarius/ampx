@@ -44,16 +44,14 @@ enum AmpXThumbMaterial {
     case steel
     /// Seek handle: `steel` with engraved cuts.
     case engraved
-    /// Playlist scrollbar handle: three engraved horizontal grip cuts.
+    /// Scrollbar handle: three engraved horizontal grip cuts.
     case steelLevel
     /// Seek handle; same hardware as `steel`.
     case gold
-    /// Playlist scrollbar handle; same hardware as `steelLevel`.
-    case goldTab
 
     /// Grip cuts run across the travel axis.
     var travelsVertically: Bool {
-        self == .levelCap || self == .steelLevel || self == .goldTab
+        self == .levelCap || self == .steelLevel
     }
 }
 

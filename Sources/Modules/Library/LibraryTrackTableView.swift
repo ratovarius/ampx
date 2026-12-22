@@ -1,13 +1,17 @@
 import AppKit
 
-/// Custom-drawn track table (Library Module spec § Layout): a sortable header, 22 pt rows drawn for the
+/// Custom-drawn track table (Library Module spec § Layout): a header of raised sort keys, 22 pt rows drawn for the
 /// visible range only, show/hide columns from the header's context menu, click/⇧/⌘ selection, double-click
 /// activation, file-URL drags to the Playlist, and an `AmpXScrollbar`.
 final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     static let headerHeight: CGFloat = 22
     static let rowHeight: CGFloat = AmpXMetrics.playlistRowHeight
     static let fontSize: CGFloat = 12
-    private static let cellInset: CGFloat = 6
+    static let cellInset: CGFloat = 6
+    /// Width a header key keeps for its sort arrow, right of the title.
+    static let sortArrowSpace: CGFloat = 11
+    /// Every column but ARTIST and TITLE is dimmed.
+    static let secondaryTextAlpha: CGFloat = 0.72
     private static let dragThreshold: CGFloat = 4
 
     var rows: [LibraryRow] = [] {
@@ -46,6 +50,10 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     private let scrollbar: AmpXScrollbar
     private(set) var scrollOffset: CGFloat = 0
     private var dragStart: (point: CGPoint, index: Int)?
+    /// Sort key held down by the current click; it paints pressed until mouse-up.
+    private(set) var pressedColumn: LibraryColumn? {
+        didSet { needsDisplay = true }
+    }
 
     override init(skin: any AmpXSkin) {
         self.scrollbar = AmpXScrollbar(skin: skin)
@@ -69,13 +77,12 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         AmpXMetrics.playlistScrollbar.width
     }
 
-    private var rowsViewport: CGRect {
-        CGRect(
-            x: 0,
-            y: Self.headerHeight,
-            width: max(0, bounds.width - self.scrollbarWidth),
-            height: max(0, bounds.height - Self.headerHeight)
-        )
+    private var rowsWell: CGRect {
+        LibraryModuleLayout.listWell(in: bounds, top: Self.headerHeight)
+    }
+
+    var rowsViewport: CGRect {
+        LibraryModuleLayout.rowsViewport(in: self.rowsWell)
     }
 
     private var contentLength: CGFloat {
@@ -83,7 +90,8 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     }
 
     func columnFrames() -> [(LibraryColumn, CGRect)] {
-        self.columns.frames(width: self.rowsViewport.width)
+        let viewport = self.rowsViewport
+        return self.columns.frames(width: viewport.width).map { ($0.0, $0.1.offsetBy(dx: viewport.minX, dy: 0)) }
     }
 
     var visibleRowRange: Range<Int> {
@@ -197,10 +205,9 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
-        context.setFillColor(skin.display.cgColor)
-        context.fill(bounds)
+        skin.displayWell(self.rowsWell, in: context, backingScale: backingScale)
         let frames = self.columnFrames()
-        self.drawHeader(frames: frames, context: context)
+        self.drawHeader(frames: frames, context: context, backingScale: backingScale)
 
         let viewport = self.rowsViewport
         if let placeholder = self.placeholder {
@@ -217,7 +224,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         for index in self.visibleRowRange {
             let row = self.rows[index]
             let rect = CGRect(
-                x: 0, y: viewport.minY + CGFloat(index) * Self.rowHeight - self.scrollOffset,
+                x: viewport.minX, y: viewport.minY + CGFloat(index) * Self.rowHeight - self.scrollOffset,
                 width: viewport.width, height: Self.rowHeight
             )
             if self.selection.ids.contains(row.id) {
@@ -232,8 +239,9 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
             let baseline = rect.minY + Self.rowHeight / 2 + 4
             for (column, frame) in frames {
                 let text = self.cellText(column, row: row, index: index)
-                let isDash = text == "—"
-                let color = !row.isAvailable || isDash ? skin.textDim : skin.green
+                let isMain = column == .artist || column == .title
+                let green = isMain ? skin.green : skin.green.withAlphaComponent(Self.secondaryTextAlpha)
+                let color = !row.isAvailable || text == "—" ? skin.textDim : green
                 self.drawCell(text, column: column, frame: frame, baseline: baseline, color: color, context: context)
             }
         }
@@ -241,22 +249,39 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         drawFocusRing(in: context, backingScale: backingScale)
     }
 
-    private func drawHeader(frames: [(LibraryColumn, CGRect)], context: CGContext) {
-        let header = CGRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
-        context.setFillColor(skin.panel.cgColor)
-        context.fill(header)
-        context.setFillColor(skin.borderDark.cgColor)
-        context.fill(CGRect(x: 0, y: header.maxY - 1, width: header.width, height: 1))
-        let baseline = header.midY + 4
-        for (column, frame) in frames {
-            var title = column.title
-            if column.sortColumn == self.sort.column {
-                title += self.sort.ascending ? " ▲" : " ▼"
+    /// One raised key per column; the outer keys reach the edges of the well below them.
+    private func drawHeader(frames: [(LibraryColumn, CGRect)], context: CGContext, backingScale: CGFloat) {
+        let well = self.rowsWell
+        for (index, (column, frame)) in frames.enumerated() {
+            let minX = index == 0 ? well.minX : frame.minX
+            let maxX = index == frames.count - 1 ? well.maxX : frame.maxX - 1
+            let key = CGRect(x: minX, y: 0, width: maxX - minX, height: Self.headerHeight - 2)
+            let style = AmpXFaceStyle.resolve(pressed: self.pressedColumn == column, hovered: false)
+            skin.raisedFace(key, style: style, in: context, backingScale: backingScale)
+
+            let sink = style.isPressed ? AmpXButton.pressedInkOffset : 0
+            let isSorted = column.sortColumn == self.sort.column
+            var cell = frame
+            if isSorted {
+                cell.size.width -= Self.sortArrowSpace
+                let arrow = CGRect(x: frame.maxX - Self.cellInset - 7, y: key.midY - 2.5 + sink, width: 7, height: 5)
+                self.drawSortArrow(in: arrow, context: context)
             }
-            self.drawCell(title, column: column, frame: frame, baseline: baseline, color: skin.text, context: context)
-            context.setFillColor(skin.borderDark.cgColor)
-            context.fill(CGRect(x: frame.maxX - 1, y: 4, width: 1, height: header.height - 8))
+            self.drawCell(
+                column.title, column: column, frame: cell, baseline: key.midY + 4 + sink,
+                color: isSorted ? skin.text : skin.faceInk, context: context
+            )
         }
+    }
+
+    private func drawSortArrow(in rect: CGRect, context: CGContext) {
+        context.saveGState()
+        if self.sort.ascending {
+            context.translateBy(x: 0, y: rect.midY * 2)
+            context.scaleBy(x: 1, y: -1)
+        }
+        AmpXIcon.dropdown.draw(in: rect, context: context, skin: skin, color: skin.faceGreen)
+        context.restoreGState()
     }
 
     private func drawCell(_ text: String, column: LibraryColumn, frame: CGRect, baseline: CGFloat, color: NSColor, context: CGContext) {
@@ -274,12 +299,15 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         if point.y < Self.headerHeight {
+            let column = self.column(atX: point.x)
+            self.pressedColumn = column?.sortColumn == nil ? nil : column
             self.handleHeaderClick(atX: point.x)
             return
         }
+        let rowY = point.y - self.rowsViewport.minY
         let flags = event.modifierFlags.intersection([.shift, .command])
-        self.handleRowClick(atY: point.y - Self.headerHeight, modifiers: flags, clickCount: event.clickCount)
-        if let index = self.rowIndex(atRowY: point.y - Self.headerHeight) {
+        self.handleRowClick(atY: rowY, modifiers: flags, clickCount: event.clickCount)
+        if let index = self.rowIndex(atRowY: rowY) {
             self.dragStart = (point, index)
         }
     }
@@ -302,10 +330,12 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
 
     override func mouseUp(with _: NSEvent) {
         self.dragStart = nil
+        self.pressedColumn = nil
     }
 
     override func cancelInteraction() {
         self.dragStart = nil
+        self.pressedColumn = nil
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -321,10 +351,12 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         return point.y < Self.headerHeight ? self.headerMenu() : nil
     }
 
+    private func column(atX x: CGFloat) -> LibraryColumn? {
+        self.columnFrames().first { $0.1.minX <= x && x < $0.1.maxX }?.0
+    }
+
     func handleHeaderClick(atX x: CGFloat) {
-        guard let column = self.columnFrames().first(where: { $0.1.minX <= x && x < $0.1.maxX })?.0,
-              let sort = column.sortColumn
-        else { return }
+        guard let sort = self.column(atX: x)?.sortColumn else { return }
         self.onSortClick?(sort)
     }
 
@@ -363,11 +395,15 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
 
     func headerMenu() -> NSMenu {
         let menu = NSMenu(title: "Columns")
+        let shown = self.columnFrames().map(\.0)
         for column in LibraryColumn.allCases where column.isHideable {
             let item = NSMenuItem(title: column.title, action: #selector(self.toggleColumn(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = column.rawValue
-            item.state = self.columns.visible.contains(column) ? .on : .off
+            if self.columns.visible.contains(column) {
+                item.state = shown.contains(column) ? .on : .mixed
+                item.toolTip = shown.contains(column) ? nil : "Shown when the window is wider"
+            }
             menu.addItem(item)
         }
         return menu
@@ -408,9 +444,10 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
                 "\(row.artist), \(row.title), \(AmpXTimeFormatting.format(row.duration))" +
                     (row.bpm.map { ", \(Int($0.rounded())) BPM" } ?? "")
             )
+            let viewport = self.rowsViewport
             element.setAccessibilityFrameInParentSpace(CGRect(
-                x: 0, y: Self.headerHeight + CGFloat(index) * Self.rowHeight - self.scrollOffset,
-                width: self.rowsViewport.width, height: Self.rowHeight
+                x: viewport.minX, y: viewport.minY + CGFloat(index) * Self.rowHeight - self.scrollOffset,
+                width: viewport.width, height: Self.rowHeight
             ))
             return element
         }

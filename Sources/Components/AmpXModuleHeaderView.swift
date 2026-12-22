@@ -2,12 +2,13 @@ import AppKit
 
 final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
     enum HeaderButton {
-        case minimize, collapse, close
+        case minimize, collapse, expand, close
 
         var accessibilityLabel: String {
             switch self {
             case .minimize: "Minimize"
             case .collapse: "Collapse"
+            case .expand: "Expand"
             case .close: "Close"
             }
         }
@@ -64,6 +65,14 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
 
     // MARK: - Geometry (reference coordinates scaled with the module width)
 
+    /// Library and ENTHEA keep this header while collapsed; its collapse key then expands.
+    var isModuleCollapsed = false {
+        didSet {
+            needsDisplay = true
+            needsLayout = true
+        }
+    }
+
     /// Playlist headers stretch: reference geometry at scale 1, title centered, buttons right-anchored.
     var stretchesHorizontally = false {
         didSet { needsDisplay = true }
@@ -101,7 +110,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
         if self.moduleID == .player {
             layout.append((.minimize, self.scaled(AmpXMetrics.headerMinimizeButton)))
         }
-        layout.append((.collapse, self.scaled(AmpXMetrics.headerCollapseButton)))
+        layout.append((self.isModuleCollapsed ? .expand : .collapse, self.scaled(AmpXMetrics.headerCollapseButton)))
         layout.append((.close, self.scaled(AmpXMetrics.headerCloseButton)))
         let offset = self.rightAnchorOffset - (self.usesInsetHeader ? 2 * self.scale : 0)
         guard offset != 0 else { return layout }
@@ -125,9 +134,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
     }
 
     func view(_: NSView, stringForToolTip _: NSView.ToolTipTag, point: NSPoint, userData _: UnsafeMutableRawPointer?) -> String {
-        guard let button = self.headerButton(at: point) else { return "" }
-        // Library and ENTHEA keep this header, and its key, while collapsed.
-        return button == .collapse && !self.usesInsetHeader ? "Collapse or expand" : button.accessibilityLabel
+        self.headerButton(at: point)?.accessibilityLabel ?? ""
     }
 
     private var brandLabel: AmpXLabel {
@@ -293,6 +300,9 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
         case .collapse:
             icon = .collapse
             glyphRect = AmpXMetrics.headerCollapseGlyph
+        case .expand:
+            icon = .expand
+            glyphRect = AmpXMetrics.headerCollapseGlyph
         case .close:
             icon = .close
             glyphRect = AmpXMetrics.headerCloseGlyph
@@ -386,7 +396,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
         switch button {
         case .close:
             self.onClose?()
-        case .collapse:
+        case .collapse, .expand:
             self.onCollapse?()
         case .minimize:
             self.onMinimize?()
@@ -413,7 +423,8 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
             actions.append(NSAccessibilityCustomAction(name: "Minimize", target: self, selector: #selector(self.accessibilityMinimize)))
         }
 
-        actions.append(NSAccessibilityCustomAction(name: "Collapse", target: self, selector: #selector(self.accessibilityCollapse)))
+        let collapse = self.isModuleCollapsed ? "Expand" : "Collapse"
+        actions.append(NSAccessibilityCustomAction(name: collapse, target: self, selector: #selector(self.accessibilityCollapse)))
         actions.append(NSAccessibilityCustomAction(name: "Close", target: self, selector: #selector(self.accessibilityClose)))
 
         return actions

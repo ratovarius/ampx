@@ -161,6 +161,7 @@ final class AmpXModuleView: NSView {
         let ownedFocus = responder.map { $0 === self || $0.isDescendant(of: self) } ?? false
         self.content.cancelInteractions()
         self.compactContent?.cancelInteractions()
+        self.header.isModuleCollapsed = collapsed
         if collapsed {
             self.content.setEffectivelyVisible(false)
             if let responder, responder.isDescendant(of: self.content) {

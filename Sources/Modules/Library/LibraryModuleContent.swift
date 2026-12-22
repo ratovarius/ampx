@@ -73,7 +73,7 @@ final class LibraryModuleContent: AmpXModuleContent {
     let resizeHandle: PlaylistResizeHandleView
     let reportView: LibraryRekordboxReportView
     let tagSummaryView: LibraryTagSummaryView
-    private let emptyButton: AmpXButton
+    let emptyButton: AmpXButton
     private(set) var rekordboxState = RekordboxSyncState(status: .hidden, sources: [])
     private var rekordboxTask: Task<Void, Never>?
 
@@ -443,8 +443,7 @@ final class LibraryModuleContent: AmpXModuleContent {
             self.applyFilter()
         }
         self.table.onSelectionChange = { [weak self] selection in
-            self?.syncSelectionToModel(selection)
-            self?.updateSidebarReference()
+            self?.selectionChanged(selection)
         }
         self.table.onActivate = { [weak self] id in
             self?.startTask { await $0.model?.enqueue(append: false, clickedID: id) }
@@ -476,6 +475,14 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.preferences.save(self.defaults)
     }
 
+    /// The user changed the selection, by mouse, keyboard or VoiceOver.
+    private func selectionChanged(_ selection: LibrarySelection) {
+        self.syncSelectionToModel(selection)
+        if self.sidebar.followsSelection {
+            self.updateSidebarReference()
+        }
+    }
+
     private func syncSelectionToModel(_ selection: LibrarySelection) {
         self.model?.selection = selection.ids
         self.model?.focusedID = selection.focused
@@ -502,7 +509,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         var selection = self.table.selection
         selection.selectAll(order: self.table.rows.map(\.id))
         self.table.selection = selection
-        self.syncSelectionToModel(selection)
+        self.selectionChanged(selection)
     }
 
     func enqueueSelection(append: Bool) async {
@@ -569,7 +576,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         self.table.selection = selection
         self.table.scrollToFocused()
-        self.syncSelectionToModel(selection)
+        self.selectionChanged(selection)
         return true
     }
 
@@ -649,7 +656,8 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.table.frame = frames.table
         self.sidebar.frame = frames.sidebar
         self.footer.frame = frames.footer
-        self.emptyButton.frame = CGRect(x: frames.table.midX - 70, y: frames.table.midY + 8, width: 140, height: 28)
+        let rows = self.table.rowsViewport.offsetBy(dx: frames.table.minX, dy: frames.table.minY)
+        self.emptyButton.frame = CGRect(x: rows.midX - 70, y: rows.midY + 4, width: 140, height: 28)
         self.reportView.frame = frames.table
         self.tagSummaryView.frame = frames.table
         self.resizeHandle.frame = bounds
