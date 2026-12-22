@@ -14,6 +14,6 @@ enum AmpXCompactSliderDrawing {
                 context.fill(CGRect(x: x, y: y, width: 1, height: 3))
             }
         }
-        skin.metallicThumb(thumb, material: .engraved, style: thumbStyle, in: context, backingScale: backingScale)
+        skin.metallicThumb(thumb, material: .cap, style: thumbStyle, in: context, backingScale: backingScale)
     }
 }

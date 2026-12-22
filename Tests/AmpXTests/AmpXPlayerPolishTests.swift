@@ -77,8 +77,9 @@ final class AmpXPlayerPolishTests: XCTestCase {
 
     func testHoverLiftsTheKeyFace() throws {
         func faceBrightness(_ style: AmpXFaceStyle) throws -> CGFloat {
-            let face = FaceView(skin: self.skin, style: style)
-            face.frame = CGRect(x: 0, y: 0, width: 44, height: 36)
+            let face = DrawingView(skin: self.skin, size: CGSize(width: 44, height: 36)) { skin, bounds, context in
+                skin.raisedFace(bounds, style: style, in: context, backingScale: 2)
+            }
             return try self.brightness(self.bitmap(of: face), x: 22, y: 18)
         }
         XCTAssertGreaterThan(try faceBrightness(.hovered), try faceBrightness(.normal) + 0.08)
@@ -108,6 +109,108 @@ final class AmpXPlayerPolishTests: XCTestCase {
         }
         XCTAssertGreaterThan(try labelBrightness(.stereoBars), 0.4)
         XCTAssertEqual(try labelBrightness(.classicSpectrum), 0)
+    }
+
+    func testFrameHighlightMeetsAtEveryCorner() throws {
+        let size = CGSize(width: 120, height: 80)
+        let content = CGRect(origin: .zero, size: size).insetBy(dx: 7, dy: 7)
+        let bitmap = try self.bitmap(of: DrawingView(skin: self.skin, size: size) { skin, bounds, context in
+            skin.panelFrame(bounds, contentFrame: content, in: context, backingScale: 2)
+        })
+        // Brightest depth, in half points, walking inward from an edge of the content frame.
+        func highlight(_ point: (CGFloat) -> CGPoint) -> (depth: Int, value: CGFloat) {
+            let values = (0 ..< 8).map { step -> CGFloat in
+                let p = point(CGFloat(step) / 2 + 0.25)
+                return self.brightness(bitmap, x: p.x, y: p.y)
+            }
+            let brightest = values.max() ?? 0
+            return (values.firstIndex(of: brightest) ?? -1, brightest)
+        }
+        let sides = [
+            highlight { CGPoint(x: content.midX, y: content.maxY - $0) },
+            highlight { CGPoint(x: content.minX + $0, y: content.midY) },
+            highlight { CGPoint(x: content.maxX - $0, y: content.midY) },
+            highlight { CGPoint(x: content.midX, y: content.minY + $0) },
+        ]
+        XCTAssertTrue(sides.allSatisfy { abs($0.depth - sides[0].depth) <= 1 }, "\(sides)")
+        let corners = [
+            highlight { CGPoint(x: content.minX + $0, y: content.minY + $0) },
+            highlight { CGPoint(x: content.maxX - $0, y: content.minY + $0) },
+            highlight { CGPoint(x: content.minX + $0, y: content.maxY - $0) },
+            highlight { CGPoint(x: content.maxX - $0, y: content.maxY - $0) },
+        ]
+        let panel = self.brightness(bitmap, x: content.midX, y: content.midY)
+        for corner in corners {
+            XCTAssertGreaterThan(corner.value, panel + 0.12)
+            XCTAssertLessThanOrEqual(corner.depth, 3)
+        }
+    }
+
+    func testFrameRimIsEquallyDeepOnEverySide() throws {
+        let size = CGSize(width: 120, height: 80)
+        let bitmap = try self.bitmap(of: DrawingView(skin: self.skin, size: size) { skin, bounds, context in
+            skin.panelFrame(bounds, contentFrame: nil, in: context, backingScale: 2)
+        })
+        let panel = self.brightness(bitmap, x: 60, y: 40)
+        for point in [CGPoint(x: 60, y: 3.25), CGPoint(x: 60, y: 76.75), CGPoint(x: 3.25, y: 40), CGPoint(x: 116.75, y: 40)] {
+            XCTAssertEqual(self.brightness(bitmap, x: point.x, y: point.y), panel, accuracy: 0.02, "\(point)")
+        }
+    }
+
+    func testOnlyValueSlidersCarryTheSlottedCap() throws {
+        /// Dark cuts met along the handle's travel: one slot, or three grip grooves.
+        func cuts(_ artwork: AmpXSlider.Artwork, vertical: Bool = false) throws -> Int {
+            let slider = AmpXSlider(skin: self.skin)
+            slider.artwork = artwork
+            slider.isVertical = vertical
+            slider.frame = CGRect(x: 0, y: 0, width: vertical ? 24 : 100, height: vertical ? 100 : 24)
+            slider.trackSize = vertical ? CGSize(width: 10, height: 90) : CGSize(width: 90, height: 10)
+            slider.thumbSize = CGSize(width: 19, height: 19)
+            slider.value = 0.5
+            let bitmap = try self.bitmap(of: slider)
+            let thumb = slider.thumbRect
+            let dark = stride(from: CGFloat(3), to: 16, by: 0.5).map { step in
+                self.brightness(
+                    bitmap,
+                    x: vertical ? thumb.midX : thumb.minX + step,
+                    y: vertical ? thumb.minY + step : thumb.midY
+                ) < 0.16
+            }
+            return zip([false] + dark, dark).count { !$0 && $1 }
+        }
+        XCTAssertEqual(try cuts(.pill(.volume)), 1)
+        XCTAssertEqual(try cuts(.pill(.balance)), 1)
+        XCTAssertEqual(try cuts(.compact(.volume)), 1)
+        XCTAssertEqual(try cuts(.level, vertical: true), 1)
+        XCTAssertEqual(try cuts(.seek), 3, "The seek handle keeps its grooves")
+    }
+
+    func testCompactPlaylistTitleIsCentredAndKeepsItsDescenders() throws {
+        let audio = AudioPlayer(installRemoteCommands: false)
+        let manager = PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        let menu = PlaylistListOptionsMenu(manager: manager, keyboardAdapter: PlaylistKeyboardAdapter(manager: manager))
+        let view = PlaylistCompactContent(skin: self.skin, manager: manager, audioPlayer: audio, listOptionsMenu: menu)
+        view.frame = CGRect(x: 0, y: 0, width: AmpXMetrics.compositionWidth, height: AmpXCompactMetrics.playlistHeight)
+        let well = AmpXCompactMetrics.playlistLayout(width: view.bounds.width).well
+        func inkRows(_ title: String) throws -> ClosedRange<Int> {
+            view.referencePresentation = AmpXCompactPlaylistSummary(title: title, duration: "")
+            let bitmap = try self.bitmap(of: view)
+            let columns = Int(well.minX * 2) + 16 ... Int(well.minX * 2) + 60
+            let rows = (Int(well.minY * 2) + 3 ..< Int(well.maxY * 2) - 2).filter { y in
+                columns.contains { (bitmap.colorAt(x: $0, y: y)?.greenComponent ?? 0) > 0.4 }
+            }
+            return try XCTUnwrap(rows.first) ... XCTUnwrap(rows.last)
+        }
+        let capital = try inkRows("H")
+        XCTAssertEqual(CGFloat(capital.lowerBound + capital.upperBound + 1) / 4, well.midY, accuracy: 0.6)
+
+        let font = self.skin.font(size: 11, weight: .regular)
+        let descent = -font.boundingRect(forCGGlyph: CTFontGetGlyphWithName(font, "g" as CFString)).minY
+        let drawn = try CGFloat(inkRows("g").upperBound - capital.upperBound) / 2
+        XCTAssertEqual(drawn, descent, accuracy: 0.5)
     }
 
     func testPausedPlayerShowsThePauseSymbol() throws {
@@ -176,12 +279,13 @@ final class AmpXPlayerPolishTests: XCTestCase {
     }
 }
 
-private final class FaceView: AmpXDrawingView {
-    private let style: AmpXFaceStyle
+private final class DrawingView: AmpXDrawingView {
+    private let drawing: (any AmpXSkin, CGRect, CGContext) -> Void
 
-    init(skin: any AmpXSkin, style: AmpXFaceStyle) {
-        self.style = style
+    init(skin: any AmpXSkin, size: CGSize, drawing: @escaping (any AmpXSkin, CGRect, CGContext) -> Void) {
+        self.drawing = drawing
         super.init(skin: skin)
+        self.frame = CGRect(origin: .zero, size: size)
     }
 
     @available(*, unavailable)
@@ -191,6 +295,6 @@ private final class FaceView: AmpXDrawingView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        skin.raisedFace(self.bounds, style: self.style, in: context, backingScale: 2)
+        self.drawing(self.skin, self.bounds, context)
     }
 }

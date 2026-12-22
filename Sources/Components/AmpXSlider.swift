@@ -194,13 +194,13 @@ final class AmpXSlider: AmpXControlView {
                 in: context,
                 backingScale: backingScale
             )
-            skin.metallicThumb(thumb, material: .engraved, style: thumbStyle, in: context, backingScale: backingScale)
+            skin.metallicThumb(thumb, material: .cap, style: thumbStyle, in: context, backingScale: backingScale)
         case .seek:
             skin.seekWell(bounds, track: track, in: context, backingScale: backingScale)
             skin.metallicThumb(thumb, material: .engraved, style: thumbStyle, in: context, backingScale: backingScale)
         case .level:
             skin.levelTrack(track, decibels: self.displayValueOverride ?? self.value, in: context, backingScale: backingScale)
-            skin.metallicThumb(thumb, material: .steelLevel, style: thumbStyle, in: context, backingScale: backingScale)
+            skin.metallicThumb(thumb, material: .levelCap, style: thumbStyle, in: context, backingScale: backingScale)
         case let .compact(fill):
             AmpXCompactSliderDrawing.draw(
                 track: track, thumb: thumb, fill: fill,

@@ -36,10 +36,15 @@ enum AmpXFaceStyle {
 }
 
 enum AmpXThumbMaterial {
-    /// Handle travelling horizontally: three vertical grip cuts (volume, balance, seek).
+    /// Slotted cap travelling horizontally (volume, balance).
+    case cap
+    /// Slotted cap travelling vertically (EQ bands).
+    case levelCap
+    /// Handle travelling horizontally: three vertical grip cuts.
     case steel
+    /// Seek handle: `steel` with engraved cuts.
     case engraved
-    /// Handle travelling vertically: three horizontal grip cuts (EQ bands).
+    /// Playlist scrollbar handle: three engraved horizontal grip cuts.
     case steelLevel
     /// Seek handle; same hardware as `steel`.
     case gold
@@ -48,7 +53,7 @@ enum AmpXThumbMaterial {
 
     /// Grip cuts run across the travel axis.
     var travelsVertically: Bool {
-        self == .steelLevel || self == .goldTab
+        self == .levelCap || self == .steelLevel || self == .goldTab
     }
 }
 

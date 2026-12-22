@@ -138,7 +138,9 @@ private final class AmpXCompactPlaylistReadout: AmpXDrawingView {
             durationWidth: duration.measuredSize(skin: self.skin).width
         )
         let font = title.font(skin: self.skin)
-        let baseline = self.bounds.midY + (font.ascender + font.descender) / 2
+        // AppKit rounds the ascent up, which would draw the line that much too low.
+        let ascentRounding = font.ascender.rounded(.up) - font.ascender
+        let baseline = self.bounds.midY + font.capHeight / 2 - ascentRounding
         context.saveGState()
         context.clip(to: columns.title)
         title.draw(x: columns.title.minX, baseline: baseline, context: context, skin: self.skin)

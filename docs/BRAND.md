@@ -6,14 +6,14 @@ AmpX takes its cues from compact audio hardware. Keep the dark navy grain quiet 
 
 - Align the player, EQ and Playlist along their left edges. Docked windows meet flush. Preserve spacing when users detach them.
 - Use a 490 pt base width. The expanded player and EQ each occupy a 224 pt window after rounding to whole points.
-- Keep title bars, border lighting and black display wells consistent. Compact layouts retain the same materials and controls.
+- Keep title bars, border lighting and black display wells consistent. Compact layouts retain the same materials and controls. Give every side of a frame the same bands so its highlight runs unbroken around the corners.
 
 ## Controls
 
 - Light raised keys from the upper left. Brighten the bevel on hover. On press, reverse the bevel and lower the ink by 1 pt.
 - Use light ink (#EEF3FC) for ordinary controls and muted ink (#808DA3) for disabled controls. Reserve gold (#FFD21A) for menu accents, branding and rounded keyboard focus outlines.
 - Use green (#00FF32) for display text and active indicators. Light Play during playback and Pause while paused. Leave both neutral when stopped. Keep the clock visible throughout pause.
-- Engrave three grooves across slider travel. Mark the balance midpoint above and below the track so it stays visible when the thumb moves.
+- Give volume, balance and EQ sliders a raised cap with a sunken slot across their travel. Keep three engraved grooves on the seek and scrollbar handles. Mark the balance midpoint above and below the track so it stays visible when the thumb moves.
 
 ## Typography
 
