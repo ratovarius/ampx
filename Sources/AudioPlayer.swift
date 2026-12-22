@@ -76,18 +76,21 @@ class AudioPlayer: NSObject, ObservableObject {
     var onAutomixTrackChanged: (@MainActor @Sendable (Track) -> Void)?
     /// Fires when a seek, a load, a stop or a pause before the mix-out drops a prepared or armed transition.
     var onTransitionCancelled: (@MainActor @Sendable () -> Void)?
-    /// The transition being prepared, armed or blended; `audioQueue` only.
+    // The unsafe properties below are safe because only `audioQueue`, a serial queue, reads and writes them.
+
+    /// The transition being prepared, armed or blended.
     private nonisolated(unsafe) var transition: ActiveTransition?
     private nonisolated(unsafe) var blendTimer: DispatchSourceTimer?
     /// Set at the transport switch: the incoming deck's completion then behaves as the live deck's.
     private nonisolated(unsafe) var liveTransitionToken: UUID?
     private nonisolated(unsafe) var liveTransitionGeneration = 0
-    /// Tests drive the blend with `testing_tick(outgoingFileTime:)` instead of the 10 ms ticker.
+    /// Tests drive the blend with `testing_tick(outgoingFileTime:)` instead of the 10 ms ticker. Safe: they set it
+    /// before the first transition and never change it.
     nonisolated(unsafe) var testing_manualBlendTicks = false
 
     private nonisolated(unsafe) var audioGraph: AudioGraph?
     private nonisolated(unsafe) var audioEngine: AVAudioEngine?
-    /// Per-deck playback state; read and written on `audioQueue` only.
+    /// Per-deck playback state. Safe: only the serial `audioQueue` reads and writes it.
     private nonisolated(unsafe) var deckStates = [DeckPlayback(), DeckPlayback()]
 
     /// The live deck's player node (the graph's `source`).

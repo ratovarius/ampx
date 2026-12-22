@@ -1,6 +1,6 @@
 # Automix Sound (first part of the Automix rework)
 
-**Date:** 2026-12-22 · **Status:** Approved · **Branch:** `feature/dj-mode-automix` (PR #17)
+**Date:** 2026-12-22 · **Status:** Implemented, pending the listening check · **Branch:** `feature/dj-mode-automix` (PR #17)
 **Changes:** [DJ mode](./2026-09-11-dj-mode-design.md) § Delivery 2. Where the two differ, this one applies.
 
 ## Intent

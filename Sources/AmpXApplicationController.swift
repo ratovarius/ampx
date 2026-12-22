@@ -31,7 +31,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.hosts = hosts
         self.libraryController = libraryController
         // Tests get a throwaway suite, so they never read or write the app's Automix settings.
-        self.automixSettings = automixSettings ?? AutomixSettingsStore(defaults: UserDefaults(suiteName: "AmpX.automix.\(UUID().uuidString)")!)
+        self.automixSettings = automixSettings
+            ?? AutomixSettingsStore(defaults: UserDefaults(suiteName: "AmpX.automix.\(UUID().uuidString)") ?? .standard)
         self.playsStartupSound = playsStartupSound ?? !Self.isRunningUnderTest
         super.init()
     }
