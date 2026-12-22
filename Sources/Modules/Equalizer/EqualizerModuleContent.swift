@@ -50,6 +50,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
     private func configureControls() {
         self.configureToggle(self.onToggle, label: "ON", indicator: AmpXMetrics.eqOnIndicator, labelInk: AmpXMetrics.eqOnLabelInk)
         self.onToggle.accessibilityTitle = "Equalizer on"
+        self.onToggle.toolTip = "Turn the Equalizer on or off"
         self.onToggle.action = { [weak audioPlayer] in
             guard let audioPlayer else { return }
             audioPlayer.setEQEnabled(!audioPlayer.eqEnabled)
@@ -57,6 +58,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
 
         self.configureToggle(self.autoToggle, label: "AUTO", indicator: AmpXMetrics.eqAutoIndicator, labelInk: AmpXMetrics.eqAutoLabelInk)
         self.autoToggle.accessibilityTitle = "Equalizer auto"
+        self.autoToggle.toolTip = "Lower the preamp automatically to prevent clipping"
         self.autoToggle.action = { [weak audioPlayer] in
             guard let audioPlayer else { return }
             audioPlayer.setEQAutoEnabled(!audioPlayer.eqAutoEnabled)
@@ -71,6 +73,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
         self.presetsButton.iconColor = skin.faceInk
         self.presetsButton.iconRect = AmpXMetrics.eqPresetsTriangle
         self.presetsButton.accessibilityTitle = "Equalizer presets"
+        self.presetsButton.toolTip = "Load a preset or reset the Equalizer"
         self.presetsButton.action = { [weak self] in
             self?.showPresetsMenu()
         }
@@ -101,6 +104,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
         button.applyKeyLabelStyle()
         button.labelBaselineOrigin = Self.labelOrigin(label, inkX: labelInk.x, baseline: labelInk.y, skin: skin)
         button.showsActiveIndicator = true
+        button.isToggle = true
         button.indicatorRect = indicator
     }
 

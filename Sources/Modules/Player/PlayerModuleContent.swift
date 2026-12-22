@@ -184,6 +184,8 @@ final class PlayerModuleContent: AmpXModuleContent {
                 button.showsActiveIndicator = true
                 button.indicatorRect = AmpXMetrics.playerShuffleIndicator
                 button.accessibilityTitle = "Shuffle"
+                button.toolTip = "Shuffle (S)"
+                button.isToggle = true
                 button.action = { [weak self] in
                     guard let self else { return }
                     self.playlistManager.shuffleEnabled.toggle()
@@ -192,6 +194,7 @@ final class PlayerModuleContent: AmpXModuleContent {
                 button.icon = .menu
                 button.iconColor = skin.faceAmber
                 button.accessibilityTitle = "Menu"
+                button.toolTip = "Menu"
                 button.action = { [weak self] in
                     guard let self, let button = self.transportButtons[safe: 8] else { return }
                     self.menuAction?(button)
@@ -199,6 +202,8 @@ final class PlayerModuleContent: AmpXModuleContent {
             } else if let icon = transportIcons[index] {
                 button.icon = icon
                 button.accessibilityTitle = self.transportLabel(for: icon)
+                button.toolTip = AmpXTransportActions.toolTip(for: icon)
+                button.isToggle = icon == .repeat
                 button.action = self.transportAction(for: icon)
             }
             self.transportButtons.append(button)
@@ -219,6 +224,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         button.showsActiveIndicator = true
         button.indicatorRect = indicator
         button.accessibilityTitle = title
+        button.toolTip = "Show or hide the \(title)"
+        button.isToggle = true
     }
 
     /// Label origin that puts the key label's ink left edge at `ink.x`, on the `ink.y` baseline.

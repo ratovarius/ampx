@@ -253,12 +253,14 @@ final class AmpXSlider: AmpXControlView {
 
     func describeAsVolume() {
         self.accessibilityTitle = "Volume"
+        self.toolTip = "Volume"
         self.accessibilityRangeOverride = 0 ... 100
         self.accessibilityValueFormatter = { "\(Int(($0 * 100).rounded()))%" }
     }
 
     func describeAsBalance() {
         self.accessibilityTitle = "Balance"
+        self.toolTip = "Balance"
         self.accessibilityRangeOverride = -100 ... 100
         self.accessibilityValueFormatter = {
             let balance = Int((($0 * 2 - 1) * 100).rounded())

@@ -87,6 +87,7 @@ final class PlaylistFooterView: AmpXDrawingView {
             button.label = label
             button.applyKeyLabelStyle()
             button.accessibilityTitle = label
+            button.toolTip = Self.toolTips[label]
             button.action = { [weak self, weak button] in
                 guard let button else { return }
                 self?.showMenu(for: label, button: button)
@@ -100,6 +101,7 @@ final class PlaylistFooterView: AmpXDrawingView {
             button.icon = icon
             button.iconRect = AmpXMetrics.playlistFooterTransport[index].glyph
             button.accessibilityTitle = self.miniTransportLabel(for: icon)
+            button.toolTip = AmpXTransportActions.toolTip(for: icon)
             button.action = self.transportAction(for: icon)
             self.miniTransportButtons.append(button)
             addSubview(button)
@@ -110,6 +112,14 @@ final class PlaylistFooterView: AmpXDrawingView {
         addSubview(self.remainingReadout)
         self.layoutControls()
     }
+
+    static let toolTips = [
+        "ADD": "Add files or folders",
+        "REM": "Remove tracks",
+        "SEL": "Select tracks",
+        "MISC": "Sort tracks and show file info",
+        "LIST OPTS": "Start, save or load a list",
+    ]
 
     static func summary(for tracks: [Track]) -> String {
         let total = tracks.reduce(0.0) { $0 + ($1.duration.isFinite ? max(0, $1.duration) : 0) }

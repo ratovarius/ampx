@@ -28,11 +28,16 @@ final class LibraryFooterView: AmpXDrawingView {
         self.rootsButton.style = .menu
         self.enqueueButton.label = "ENQUEUE"
         self.missingButton.showsActiveIndicator = true
+        self.missingButton.isToggle = true
         self.missingButton.isHidden = true
         for button in [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton] {
             button.applyKeyLabelStyle()
             addSubview(button)
         }
+        self.missingButton.toolTip = "Show only tracks whose file is missing"
+        self.rekordboxButton.toolTip = "Show the last rekordbox sync report"
+        self.rootsButton.toolTip = "Library folders and rekordbox options"
+        self.enqueueButton.toolTip = "Add the selected tracks to the Playlist"
         self.missingButton.action = { [weak self] in self?.onToggleMissing?() }
         self.enqueueButton.action = { [weak self] in self?.onEnqueue?() }
         self.rekordboxButton.action = { [weak self] in self?.onRekordboxClick?() }

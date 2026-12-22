@@ -30,6 +30,7 @@ final class PlayerCompactContent: AmpXCompactModuleView {
             let button = self.transportButtons[index]
             button.icon = icons[index]
             button.accessibilityTitle = names[index]
+            button.toolTip = AmpXTransportActions.toolTip(for: icons[index])
             button.confinesHitTestingToBounds = true
             button.focusRingInset = 1
             button.action = AmpXTransportActions.make(for: icons[index], audioPlayer: audioPlayer, playlistManager: playlistManager)

@@ -38,14 +38,17 @@ class AmpXCompactModuleView: AmpXModuleContent {
         }
         self.expandButton.icon = .expand
         self.expandButton.accessibilityTitle = "Expand \(moduleID.rawValue)"
+        self.expandButton.toolTip = "Expand"
         self.expandButton.action = { [weak self] in self?.onExpand?() }
         self.closeButton.icon = .close
         self.closeButton.iconColor = skin.faceInk
         self.closeButton.accessibilityTitle = "Close \(moduleID.rawValue)"
+        self.closeButton.toolTip = "Close"
         self.closeButton.action = { [weak self] in self?.onClose?() }
         self.minimizeButton?.icon = .minimize
         self.minimizeButton?.iconColor = skin.faceInk
         self.minimizeButton?.accessibilityTitle = "Minimize Player"
+        self.minimizeButton?.toolTip = "Minimize"
         self.minimizeButton?.action = { [weak self] in self?.onMinimize?() }
     }
 

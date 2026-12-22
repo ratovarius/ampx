@@ -1,6 +1,6 @@
 import AppKit
 
-final class AmpXModuleHeaderView: AmpXDrawingView {
+final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
     enum HeaderButton {
         case minimize, collapse, close
 
@@ -106,6 +106,28 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         let offset = self.rightAnchorOffset - (self.usesInsetHeader ? 2 * self.scale : 0)
         guard offset != 0 else { return layout }
         return layout.map { ($0.button, $0.frame.offsetBy(dx: offset, dy: 0)) }
+    }
+
+    // MARK: - Tooltips
+
+    /// The keys are drawn rather than hosted as views, so each needs a tooltip rectangle.
+    override func layout() {
+        super.layout()
+        removeAllToolTips()
+        for item in self.headerButtonLayout() {
+            addToolTip(item.frame, owner: self, userData: nil)
+        }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
+    func view(_: NSView, stringForToolTip _: NSView.ToolTipTag, point: NSPoint, userData _: UnsafeMutableRawPointer?) -> String {
+        guard let button = self.headerButton(at: point) else { return "" }
+        // Library and ENTHEA keep this header, and its key, while collapsed.
+        return button == .collapse && !self.usesInsetHeader ? "Collapse or expand" : button.accessibilityLabel
     }
 
     private var brandLabel: AmpXLabel {

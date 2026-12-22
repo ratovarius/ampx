@@ -41,6 +41,7 @@ final class PlaylistCompactContent: AmpXCompactModuleView {
         self.listOptionsButton.confinesHitTestingToBounds = true
         self.listOptionsButton.focusRingInset = 1
         self.listOptionsButton.accessibilityTitle = "List Options"
+        self.listOptionsButton.toolTip = PlaylistFooterView.toolTips["LIST OPTS"]
         self.listOptionsButton.action = { [weak self] in
             guard let self else { return }
             self.listOptionsMenu.show(relativeTo: self.listOptionsButton)

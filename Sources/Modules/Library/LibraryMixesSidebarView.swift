@@ -55,6 +55,9 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         self.selectedButton.label = "SELECTED"
         self.queueButton.label = "+ QUEUE"
         self.queueButton.isEnabled = false
+        self.playingButton.toolTip = "Match the track that is playing"
+        self.selectedButton.toolTip = "Match the track selected in the list"
+        self.queueButton.toolTip = "Add the chosen match to the Playlist"
         for button in [self.playingButton, self.selectedButton, self.queueButton] {
             button.applyKeyLabelStyle()
             addSubview(button)

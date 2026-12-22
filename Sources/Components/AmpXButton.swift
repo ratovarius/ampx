@@ -24,6 +24,11 @@ final class AmpXButton: AmpXControlView {
         didSet { needsDisplay = true }
     }
 
+    /// Reports `isActive` as an on/off state to assistive tools.
+    var isToggle = false {
+        didSet { setAccessibilityRole(self.isToggle ? .checkBox : .button) }
+    }
+
     var showsActiveIndicator = false {
         didSet { needsDisplay = true }
     }
@@ -254,6 +259,10 @@ final class AmpXButton: AmpXControlView {
 
     override func accessibilityLabel() -> String? {
         self.accessibilityTitle ?? self.label ?? super.accessibilityLabel()
+    }
+
+    override func accessibilityValue() -> Any? {
+        self.isToggle ? self.isActive : super.accessibilityValue()
     }
 
     override func accessibilityPerformPress() -> Bool {
