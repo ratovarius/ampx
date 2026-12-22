@@ -16,14 +16,15 @@ struct MixGrid: Equatable, Sendable {
     /// 0-based index of the first beat that starts a bar.
     let firstDownbeat: Int
 
-    init?(segments: [RekordboxBeat], duration: Double) {
+    /// `shift` moves every beat earlier (see `EncoderPadding`).
+    init?(segments: [RekordboxBeat], duration: Double, shift: Double = 0) {
         guard let first = segments.first, duration > 0, segments.allSatisfy({ $0.bpm > 0 && $0.bpm.isFinite }) else {
             return nil
         }
         var built: [Segment] = []
         var beatIndex = 0
         for (index, segment) in segments.enumerated() {
-            built.append(Segment(start: segment.start, bpm: segment.bpm, firstBeat: beatIndex))
+            built.append(Segment(start: segment.start - shift, bpm: segment.bpm, firstBeat: beatIndex))
             if index + 1 < segments.count {
                 beatIndex += max(1, Int(((segments[index + 1].start - segment.start) * segment.bpm / 60).rounded()))
             }

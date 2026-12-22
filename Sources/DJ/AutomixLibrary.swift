@@ -33,7 +33,9 @@ struct LibraryEngineAutomixLibrary: AutomixLibrary {
         }
         let total = length > 0 ? length : row.duration
         let data = try? await self.store.mixData(rowID: row.id)
-        let grid = data?.beatGrid.flatMap(RekordboxBeatGrid.unpack).flatMap { MixGrid(segments: $0, duration: total) }
+        let grid = data?.beatGrid.flatMap(RekordboxBeatGrid.unpack).flatMap {
+            MixGrid(segments: $0, duration: total, shift: EncoderPadding.seconds(for: url))
+        }
         let phrases = data?.phrases.flatMap(RekordboxAnalysisFile.unpack)
         return (row, AutomixTrack(duration: total, trackClass: row.trackClass, grid: grid, phrases: phrases))
     }

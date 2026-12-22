@@ -98,7 +98,7 @@ enum MixPoints {
         }
 
         let outgoingStart = gridA.time(ofBar: outBar)
-        let incomingStart = max(0, gridB.time(ofBar: inBar))
+        let incomingStart = gridB.time(ofBar: inBar)
         guard let rate = TempoPlan.matchRate(
             outgoingEffectiveBPM: gridA.localBPM(at: outgoingStart) * outgoingRate,
             incomingLocalBPM: gridB.localBPM(at: incomingStart)

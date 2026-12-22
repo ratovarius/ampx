@@ -70,6 +70,13 @@ final class MixPointsTests: XCTestCase {
         XCTAssertEqual(plan.incomingStart, 0, accuracy: 1e-9)
     }
 
+    /// The beat correction can put B's first downbeat before its file starts; the plan keeps it so the bars still line up.
+    func testIncomingDownbeatBeforeFileStart() throws {
+        let grid = MixGrid(segments: [RekordboxBeat(start: 0.03, bpm: 128, meter: "4/4", beat: 1)], duration: 300, shift: 0.05)
+        let b = AutomixTrack(duration: 300, trackClass: .steady, grid: grid, phrases: nil)
+        XCTAssertEqual(try XCTUnwrap(self.plan(self.track(), b)).incomingStart, -0.02, accuracy: 1e-9)
+    }
+
     // MARK: - Intro / Outro
 
     func testIntroOutroUsesShorterOfIntroAndOutro() throws {

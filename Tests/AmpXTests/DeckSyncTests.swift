@@ -36,4 +36,15 @@ final class DeckSyncTests: XCTestCase {
         XCTAssertEqual(start.requestedDelay, DeckSync.minimumLead, accuracy: 1e-12)
         XCTAssertEqual(start.incomingStart, DeckSync.minimumLead - 0.01, accuracy: 1e-9)
     }
+
+    /// B's downbeat 20 ms before its file starts: B starts from 0, 20 ms of its own time later.
+    func testNegativeIncomingStartDelaysB() {
+        let start = self.start(now: 50, rateB: 1.05, incomingStart: -0.02)
+        XCTAssertEqual(start.requestedDelay, 10.52, accuracy: 1e-9)
+        XCTAssertEqual(start.incomingStart, 0)
+    }
+
+    func testNegativeIncomingStartLate() {
+        XCTAssertEqual(self.start(now: 61, incomingStart: -0.02).incomingStart, 1.03, accuracy: 1e-9)
+    }
 }

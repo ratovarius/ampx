@@ -28,10 +28,11 @@ final class AutomixLibraryTests: XCTestCase {
         genre: String = "Techno",
         grid: Bool = true,
         phrases: Bool = true,
-        missing: Bool = false
+        missing: Bool = false,
+        rootID: UUID? = nil
     ) throws -> UUID {
         let id = UUID()
-        try T.seedTrack(self.container, id: id, rootID: self.rootID, path: path)
+        try T.seedTrack(self.container, id: id, rootID: rootID ?? self.rootID, path: path)
         let context = ModelContext(self.container)
         let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
         track.genre = genre
@@ -62,6 +63,23 @@ final class AutomixLibraryTests: XCTestCase {
         XCTAssertEqual(track.duration, 299.5)
         XCTAssertEqual(try XCTUnwrap(track.grid).localBPM(at: 10), 128)
         XCTAssertEqual(track.phrases?.endBeat, 600)
+    }
+
+    /// Automix sound spec § Beat correction.
+    func testMP3GridIsShifted() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let rootID = UUID()
+        try T.seedRoot(self.container, id: rootID, path: directory.path)
+        try self.seed("a.mp3", rootID: rootID)
+        var frame = Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413)
+        frame.replaceSubrange(36 ..< 40, with: Data("Info".utf8))
+        frame.replaceSubrange(44 ..< 48, with: Data("LAME".utf8))
+        let url = directory.appendingPathComponent("a.mp3")
+        try frame.write(to: url)
+        let (_, track) = await self.library.track(url: url, duration: 300)
+        XCTAssertEqual(try XCTUnwrap(track.grid).time(ofBeat: 0), 0.1 - 2257.0 / 44100, accuracy: 1e-9)
     }
 
     func testTrackForUnknownURLIsUnknown() async throws {

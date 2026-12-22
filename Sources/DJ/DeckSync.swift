@@ -16,7 +16,7 @@ enum DeckSync {
     /// `play(at:)` on a player in front of an active time-pitch unit waits `requestedDelay / incomingRate` of real
     /// time (measured: the player's clock runs at its playback rate), so the request is scaled by B's rate. When A
     /// is already past its mix-out, or too close to it, B starts after `minimumLead` from the point it would have
-    /// reached by then.
+    /// reached by then. A negative `incomingStart` (B's downbeat falls before its file starts) becomes extra delay.
     static func start(
         outgoingNow: Double,
         outgoingTarget: Double,
@@ -26,7 +26,8 @@ enum DeckSync {
     ) -> Start {
         let rateA = max(outgoingRate, 0.000_1)
         let rateB = max(incomingRate, 0.000_1)
-        let delay = (outgoingTarget - outgoingNow) / rateA
+        let delay = (outgoingTarget - outgoingNow) / rateA + max(0, -incomingStart) / rateB
+        let incomingStart = max(0, incomingStart)
         guard delay < self.minimumLead else {
             return Start(requestedDelay: delay * rateB, incomingStart: incomingStart)
         }
