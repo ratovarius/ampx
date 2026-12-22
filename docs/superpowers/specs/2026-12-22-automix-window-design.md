@@ -1,6 +1,6 @@
 # Automix Window (second part of the Automix rework)
 
-**Date:** 2026-12-22 · **Status:** Waiting for the user's approval · **Branch:** `feature/automix-window`, on top of `feature/dj-mode-automix` (PR #17)
+**Date:** 2026-12-22 · **Status:** Approved by the user (2026-12-22) · **Branch:** `feature/automix-window`, on top of `feature/dj-mode-automix` (PR #17)
 **Follows:** [Automix Sound](./2026-12-22-automix-sound-design.md). **Changes:** [DJ mode](./2026-09-11-dj-mode-design.md) § Continue with MIXES WELL. Where they differ, this one applies.
 
 Items marked **(my call)** were not discussed with the user.
@@ -48,7 +48,7 @@ The approved mockup is the reference for layout and look. The reasons below repl
 - A module like the Equalizer: 490 × 255 pt, fixed size, with docking, collapse, close and saved position. Title **AUTOMIX**.
 - **View ▸ Automix** shows and hides it. It starts closed, also for people whose saved layout predates it. Turning Automix on doesn't open it.
 - First position: flush left of the Player, tops aligned, if the screen has room; otherwise flush below the stack **(my call)**.
-- Collapsed, it is as tall as the collapsed Equalizer and shows the ON key, the countdown and the bar cells, without waveforms **(my call)**.
+- Collapsed, it is as tall as the collapsed Equalizer and shows the ON key, the countdown and the bar cells, without waveforms **(my call)**: [picture](./automix-window/collapsed.png).
 
 ### Keys
 
@@ -68,7 +68,7 @@ The approved mockup is the reference for layout and look. The reasons below repl
 
 - The mix starts at the playing track's first bar line at least 2 s away, so within about 4 s. That leaves time to load the next track. The bar can fall mid-phrase; starting now matters more.
 - It uses the current settings. If the blend no longer fits before the track's end, it uses the longest of 16 or 8 bars that does, and otherwise the plain crossfade.
-- If the pair can't be beat-matched, the plain crossfade starts as soon as the next track is loaded.
+- If the pair can't be beat-matched, the plain crossfade starts 2 s later, which leaves time to load the next track.
 - A pause, seek, stop or track change before it starts cancels it, and Automix plans normally again.
 - Disabled with Automix off, while paused or stopped, without a next track, from 5 s before a mix, and during one.
 
