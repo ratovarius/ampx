@@ -177,7 +177,7 @@ Left hand plays deck 1, right hand deck 2. Shift is SHIFT.
 | Headphones CUE | `C` | `N` |
 | LOAD | `Tab` | `\` |
 
-Crossfader: `←` / `→` (hold moves it), `Space` centres it. BROWSE: `↑` / `↓`, plus `Return` to load into the deck that isn't playing. HI, MID, TRIM and CFX use the mouse. Two keys held together both work (for example, one fader down while the other goes up). Keys show as small labels on the controls while ⌥ is held.
+Crossfader: `←` / `→` (hold moves it), `Space` centres it. BROWSE: `↑` / `↓`, plus `Return` to load into the deck that isn't playing. HI, MID, TRIM and CFX use the mouse. Other plain keys do nothing here, so they never reach the main player. Two keys held together both work (for example, one fader down while the other goes up). Keys show as small labels on the controls while ⌥ is held.
 
 ## The screen
 

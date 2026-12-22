@@ -113,7 +113,9 @@ final class DecksWindowTests: XCTestCase {
         let content = try XCTUnwrap(self.window.window?.contentView)
         XCTAssertTrue(content.performKeyEquivalent(with: try self.key(37))) // L
         XCTAssertEqual(self.controller.decks[1].tempo.bend, 0.03, accuracy: 1e-9)
-        XCTAssertFalse(content.performKeyEquivalent(with: try self.key(5))) // G: unmapped
+        for unmapped in [9, 11, 5] { // V and B are the main player's Stop and Next Track; G
+            XCTAssertTrue(content.performKeyEquivalent(with: try self.key(unmapped)))
+        }
         XCTAssertFalse(content.performKeyEquivalent(with: try self.key(37, flags: .command))) // ⌘L stays the menu's
     }
 
