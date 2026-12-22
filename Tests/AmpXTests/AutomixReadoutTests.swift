@@ -237,4 +237,21 @@ final class AutomixReadoutTests: XCTestCase {
         let clock = MixClock(status: status, liveTrackID: status.now?.trackID, fileTime: 319.5, rate: 1.05)
         XCTAssertEqual(clock.mixTime, -10, accuracy: 1e-9)
     }
+
+    /// The display's tempo is the one being played.
+    func testTempoIsWhatPlays() {
+        var status = AutomixStatus()
+        status.now = self.deck("A", bpm: 128)
+        status.next = self.deck("B", bpm: 125)
+        status.plan = self.beatmatched(rate: 1.024)
+        func clock(_ phase: AutomixStatus.Phase, _ deck: AutomixStatus.Deck?, _ time: Double, _ rate: Double) -> MixClock {
+            status.phase = phase
+            return MixClock(status: status, liveTrackID: deck?.trackID, fileTime: time, rate: rate)
+        }
+        XCTAssertEqual(clock(.planned, status.now, 20, 0.992).tempo(.playing) ?? 0, 126.976, accuracy: 1e-9)
+        XCTAssertEqual(clock(.planned, status.now, 300, 1).tempo(.next) ?? 0, 125, accuracy: 1e-9)
+        XCTAssertEqual(clock(.mixing, status.now, 331, 1).tempo(.next) ?? 0, 128, accuracy: 1e-9)
+        XCTAssertEqual(clock(.mixing, status.next, 20, 1.024).tempo(.playing) ?? 0, 128, accuracy: 1e-9)
+        XCTAssertEqual(clock(.mixing, status.next, 20, 1.024).tempo(.next) ?? 0, 128, accuracy: 1e-9)
+    }
 }

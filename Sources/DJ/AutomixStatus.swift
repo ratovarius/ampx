@@ -59,4 +59,31 @@ struct MixClock: Equatable, Sendable {
     var switchTime: Double {
         self.status.plan.map { ($0.switchTime - $0.outgoingStart) / self.status.outgoingRate } ?? 0
     }
+
+    /// The rate each track plays at in the mix, and A before it.
+    private func rate(_ side: CrossfadeReason.Side) -> Double {
+        if (side == .next) == self.isPastSwitch {
+            return self.rate
+        }
+        guard side == .next else { return self.status.outgoingRate }
+        return if case let .beatmatched(rate, _) = self.status.plan?.kind { rate } else { 1 }
+    }
+
+    /// A track's own time at `mixTime`, also where it doesn't play; nil without the track.
+    func fileTime(_ side: CrossfadeReason.Side, mixTime: Double) -> Double? {
+        guard (side == .playing ? self.status.now : self.status.next) != nil else { return nil }
+        if (side == .next) == self.isPastSwitch {
+            return self.fileTime + (mixTime - self.mixTime) * self.rate
+        }
+        let start = side == .playing ? self.status.plan?.outgoingStart : self.status.plan?.incomingStart
+        return start.map { $0 + mixTime * self.rate(side) }
+    }
+
+    /// The tempo a track is heard at: the next one's own until the mix starts.
+    func tempo(_ side: CrossfadeReason.Side) -> Double? {
+        guard let deck = side == .playing ? self.status.now : self.status.next else { return nil }
+        let rate = side == .next && self.status.phase != .mixing ? 1 : self.rate(side)
+        let time = self.fileTime(side, mixTime: self.mixTime) ?? 0
+        return (deck.grid?.localBPM(at: time) ?? deck.bpm).map { $0 * rate }
+    }
 }

@@ -24,7 +24,9 @@ class AudioPlayer: NSObject, ObservableObject {
 
     @Published private(set) var isPaused = false
     @Published var isPlaying = false {
-        didSet { if self.isPlaying { self.isPaused = false } }
+        didSet {
+            if self.isPlaying { self.isPaused = false } else { self.clockAnchor = nil }
+        }
     }
     /// Playback position lives on a dedicated observable so its ~10 Hz updates re-render
     /// only the time readouts that observe `playbackClock`, not every view that observes
@@ -122,6 +124,10 @@ class AudioPlayer: NSObject, ObservableObject {
     private let eqSettingsStore: EQSettingsStore
     private let remoteCommandController = RemoteCommandController()
     private var timer: Timer?
+    /// The live deck's position at one host time, for the display; nil until the first reading after a start.
+    private var clockAnchor: PlaybackAnchor?
+    /// The last position shown, which stands while paused.
+    private var shownTime: Double?
     private nonisolated(unsafe) var shouldAutoAdvance = true
     private let playStateLock = OSAllocatedUnfairLock()
     private nonisolated(unsafe) var isPlayingInternalStorage = false
@@ -985,15 +991,21 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private func refreshCurrentTimeFromEngine() {
         self.audioQueue.async { [weak self] in
-            guard let self, let time = self.playbackTimeSnapshot() else { return }
+            guard let self, let (time, host) = self.playbackAnchorSnapshot() else { return }
             self.runOnMainActor(weak: self) { player in
                 guard player.isPlaying else { return }
                 player.currentTime = time
+                player.clockAnchor = PlaybackAnchor(time: time, host: host, following: player.clockAnchor, rate: player.liveRate)
             }
         }
     }
 
     private nonisolated func playbackTimeSnapshot() -> TimeInterval? {
+        self.playbackAnchorSnapshot()?.time
+    }
+
+    /// The live deck's position and the host time, in seconds, it is heard at.
+    private nonisolated func playbackAnchorSnapshot() -> (time: TimeInterval, host: Double)? {
         guard let player = playerNode,
               let lastRenderTime = player.lastRenderTime,
               let playerTime = player.playerTime(forNodeTime: lastRenderTime),
@@ -1004,7 +1016,8 @@ class AudioPlayer: NSObject, ObservableObject {
         let sampleRate = file.fileFormat.sampleRate
         guard sampleRate > 0 else { return nil }
         let relative = Double(playerTime.sampleTime) / sampleRate
-        return max(0, self.playbackSegmentStartTime + relative)
+        let host = AVAudioTime.seconds(forHostTime: lastRenderTime.hostTime)
+        return (max(0, self.playbackSegmentStartTime + relative), host + AudioDeck.readAhead(sampleRate: playerTime.sampleRate))
     }
 
     private func decaySpectrumDisplay() {
@@ -1065,6 +1078,23 @@ class AudioPlayer: NSObject, ObservableObject {
 
 /// A transition the coordinator has planned: the incoming track, its mix plan, and both grids for per-bar rate
 /// updates (DJ mode spec Revision 2 § Audio graph, Drifting class).
+/// A deck's position at one host time. Readings jitter by a render cycle, so each new one corrects the last by a tenth.
+struct PlaybackAnchor {
+    private let time: Double
+    private let host: Double
+
+    init(time: Double, host: Double, following last: PlaybackAnchor? = nil, rate: Double = 1) {
+        self.host = host
+        let expected = last?.time(at: host, rate: rate) ?? time
+        // Further off than jitter: a seek.
+        self.time = abs(time - expected) < 0.05 ? expected + (time - expected) * 0.1 : time
+    }
+
+    func time(at host: Double, rate: Double) -> Double {
+        self.time + (host - self.host) * rate
+    }
+}
+
 struct PreparedTransition: Sendable {
     let token: UUID
     let track: Track
@@ -1202,6 +1232,20 @@ extension AudioPlayer {
     /// The live track's position and rate, for the coordinator.
     func liveEffectiveState() -> (fileTime: Double, rate: Double)? {
         self.currentTrack == nil ? nil : (self.currentTime, self.liveRate)
+    }
+
+    /// The live track's position at `hostTime`, for a display drawn between the 100 ms updates of `currentTime`.
+    /// Stands still while paused.
+    func liveClock(at hostTime: UInt64) -> (fileTime: Double, rate: Double)? {
+        guard self.currentTrack != nil else { return nil }
+        if let anchor = self.clockAnchor {
+            let time = anchor.time(at: AVAudioTime.seconds(forHostTime: hostTime), rate: self.liveRate)
+            self.shownTime = time
+            return (time, self.liveRate)
+        }
+        // `currentTime` lags by up to 100 ms: a larger difference is a seek or another track.
+        let time = self.shownTime.flatMap { abs($0 - self.currentTime) < 0.15 ? $0 : nil } ?? self.currentTime
+        return (time, self.liveRate)
     }
 
     // MARK: Audio queue
@@ -1362,7 +1406,8 @@ extension AudioPlayer {
         let incoming = transition.incoming
         let track = transition.prepared.track
         let rate = Double(graph.decks[incoming].timePitch.rate)
-        let time = self.playbackTimeSnapshot() ?? transition.prepared.plan.incomingStart
+        let anchor = self.playbackAnchorSnapshot()
+        let time = anchor?.time ?? transition.prepared.plan.incomingStart
         let format = (transition.duration, transition.sampleRate, transition.channels, transition.bitrate)
         let token = transition.prepared.token
         self.runOnMainActor(weak: self) { player in
@@ -1387,6 +1432,7 @@ extension AudioPlayer {
             player.currentChannels = format.2
             player.currentBitrate = format.3
             player.currentTime = time
+            player.clockAnchor = anchor.map { PlaybackAnchor(time: $0.time, host: $0.host) }
             player.updateNowPlayingInfo()
             player.onAutomixTrackChanged?(track)
         }
