@@ -51,6 +51,8 @@ class AmpXModuleContent: AmpXDrawingView {
             preconditionFailure("Enthea module content must be constructed by AmpXHostCoordinator")
         case .library:
             preconditionFailure("Library module content must be constructed by AmpXHostCoordinator")
+        case .automix:
+            preconditionFailure("Automix module content must be constructed by AmpXHostCoordinator")
         }
     }
 }

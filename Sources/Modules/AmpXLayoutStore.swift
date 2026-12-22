@@ -70,7 +70,8 @@ final class AmpXLayoutStore {
     }
 
     fileprivate static func normalizedLayout(from dto: AmpXLayoutV2DTO, screen: NSScreen) -> AmpXSavedLayout {
-        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, libraryOpen: dto.libraryOpen)
+        let opened: [AmpXModuleID] = (dto.libraryOpen == true ? [.library] : []) + (dto.automixOpen == true ? [.automix] : [])
+        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, opened: opened)
         let (viewport, width) = self.boundedPlaylistSize(
             viewportHeight: self.validatedPlaylistViewportHeight(dto.playlistViewportHeight),
             width: self.validatedPlaylistWidth(dto.playlistWidth),
@@ -117,7 +118,7 @@ final class AmpXLayoutStore {
     /// V1 kept one stack window; its frames can't map onto separate windows, so the default
     /// arrangement is anchored at the old stack's top-left instead.
     fileprivate static func migratedLayout(from dto: AmpXLayoutV1DTO, screen: NSScreen) -> AmpXSavedLayout {
-        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, libraryOpen: nil)
+        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, opened: [])
         let (viewport, width) = self.boundedPlaylistSize(
             viewportHeight: self.validatedPlaylistViewportHeight(dto.playlistViewportHeight),
             width: self.validatedPlaylistWidth(dto.playlistWidth),
@@ -139,16 +140,18 @@ final class AmpXLayoutStore {
         )
     }
 
-    /// Payloads written before the Library existed have no `libraryOpen`: the Library stays closed.
-    private static func normalizedState(collapsed: [String], closed: [String], libraryOpen: Bool?) -> AmpXModuleState {
+    /// Payloads written before the Library or Automix existed don't say they were open: they stay closed.
+    private static func normalizedState(collapsed: [String], closed: [String], opened: [AmpXModuleID]) -> AmpXModuleState {
         var state = AmpXModuleState()
         state.collapsed = self.normalizedIDSet(collapsed)
         state.closed = self.normalizedIDSet(closed)
         state.closed.remove(.player)
-        if libraryOpen == true {
-            state.closed.remove(.library)
-        } else {
-            state.closed.insert(.library)
+        for id in [AmpXModuleID.library, .automix] {
+            if opened.contains(id) {
+                state.closed.remove(id)
+            } else {
+                state.closed.insert(id)
+            }
         }
         return state
     }
@@ -279,6 +282,8 @@ private struct AmpXLayoutV2DTO: Codable {
     let libraryOpen: Bool?
     let libraryWidth: Double?
     let libraryHeight: Double?
+    /// Absent in payloads written before the Automix window existed.
+    let automixOpen: Bool?
 
     init(layout: AmpXSavedLayout) {
         self.version = 2
@@ -291,6 +296,7 @@ private struct AmpXLayoutV2DTO: Codable {
         self.libraryOpen = !layout.state.closed.contains(.library)
         self.libraryWidth = Double(layout.librarySize.width)
         self.libraryHeight = Double(layout.librarySize.height)
+        self.automixOpen = !layout.state.closed.contains(.automix)
     }
 }
 

@@ -184,6 +184,21 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertGreaterThan(AmpXShortcutsWindow.makeContent().fittingSize.height, 300)
     }
 
+    func testViewMenuAutomixToggle() throws {
+        let application = self.makeApplication()
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let automix = try XCTUnwrap(view.item(withTitle: AmpXMenuCatalog.ViewPanel.automix.rawValue))
+        view.update()
+        XCTAssertEqual(automix.state, .off)
+
+        application.toggleAutomixWindow(nil)
+        view.update()
+        XCTAssertEqual(automix.state, .on)
+        XCTAssertFalse(application.hosts.state.closed.contains(.automix))
+        XCTAssertFalse(application.automixSettings.settings.enabled, "showing the window leaves Automix off")
+    }
+
     func testViewMenuLibraryToggleAndShortcut() throws {
         let application = self.makeApplication()
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)

@@ -117,7 +117,7 @@ final class AutomixCoordinator: ObservableObject {
         case armed
     }
 
-    private let settings: AutomixSettingsStore
+    let settings: AutomixSettingsStore
     private let playlist: PlaylistManager
     private let deck: AutomixDeckControlling
     private let library: @MainActor () -> AutomixLibrary?

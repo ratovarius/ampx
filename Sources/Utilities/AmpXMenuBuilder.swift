@@ -303,6 +303,11 @@ enum AmpXMenuBuilder {
             keyEquivalent: "l",
             modifiers: .command
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.automix.rawValue,
+            action: #selector(AmpXApplicationController.toggleAutomixWindow(_:)),
+            target: application
+        )
         if application.hosts.isEntheaEnabled {
             menu.addItem(
                 titled: AmpXMenuCatalog.ViewPanel.visualizer.rawValue,

@@ -103,6 +103,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleLibrary(_:)):
             menuItem.state = self.hosts.state.closed.contains(.library) ? .off : .on
             return true
+        case #selector(self.toggleAutomixWindow(_:)):
+            menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
+            return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
             return self.hosts.isEntheaEnabled
@@ -274,6 +277,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.toggleModule(.library)
     }
 
+    /// The window only: Playback ▸ Automix turns Automix itself on.
+    @objc func toggleAutomixWindow(_: Any?) {
+        self.toggleModule(.automix)
+    }
+
     // MARK: - Window
 
     /// Same as the Player's own button: the other windows hide with it.
@@ -326,6 +334,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             library: { libraryController?.engine.map { LibraryEngineAutomixLibrary(engine: $0) } },
             clock: Self.isRunningUnderTest ? .manual : .live
         )
+        self.hosts.automix = self.automix
         if let automix = self.automix {
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,

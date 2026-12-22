@@ -41,7 +41,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
     func testViewPanelsMatchClassicChrome() {
         XCTAssertEqual(
             AmpXMenuCatalog.ViewPanel.allCases.map(\.rawValue),
-            ["Equalizer", "Playlist", "Library", "Visualizer"]
+            ["Equalizer", "Playlist", "Library", "Automix", "Visualizer"]
         )
     }
 
