@@ -598,9 +598,10 @@ class AudioPlayer: NSObject, ObservableObject {
 
         // A seek while paused/stopped disarms auto-advance; playing again re-arms it.
         self.shouldAutoAdvance = true
-        player.play()
         if let transition = self.transition, transition.blending {
-            self.audioGraph?.idleDeck?.player.play()
+            self.resumeBlend(transition)
+        } else {
+            player.play()
         }
         self.isPlayingInternal = true
         self.isPausedInternal = false
@@ -1087,6 +1088,7 @@ struct ActiveTransition {
     var blending = false
     var switched = false
     var lastBar: Int?
+    var carry = RateCarry()
 }
 
 extension AudioPlayer {
@@ -1152,10 +1154,9 @@ extension AudioPlayer {
     func armTransition(token: UUID) {
         self.audioQueue.async { [weak self] in
             guard let self, var transition = self.transition, transition.prepared.token == token, !transition.armed,
-                  let graph = self.audioGraph, let file = self.deckStates[transition.incoming].file
+                  let graph = self.audioGraph, self.deckStates[transition.incoming].file != nil
             else { return }
             let plan = transition.prepared.plan
-            let outgoing = graph.decks[transition.outgoing]
             let incoming = graph.decks[transition.incoming]
 
             if case let .beatmatched(rate, _) = plan.kind {
@@ -1164,34 +1165,7 @@ extension AudioPlayer {
             incoming.fade.outputVolume = 0
             incoming.setLowCut(transition.curve.lowCut(atOutgoingTime: plan.outgoingStart).incoming)
 
-            // When B starts, and from where: on time when A is still before its mix-out, else mid-blend.
-            let render = outgoing.player.lastRenderTime.flatMap { $0.isHostTimeValid ? $0 : nil }
-            let outgoingNow = render.flatMap { self.deckFileTime(transition.outgoing, at: $0) }
-            let start = DeckSync.start(
-                outgoingNow: outgoingNow ?? plan.outgoingStart,
-                outgoingTarget: plan.outgoingStart,
-                outgoingRate: Double(outgoing.timePitch.rate),
-                incomingRate: Double(incoming.timePitch.rate),
-                incomingStart: plan.incomingStart
-            )
-            self.deckStates[transition.incoming].segmentStart = start.incomingStart
-            let sampleRate = file.fileFormat.sampleRate
-            let startFrame = min(max(AVAudioFramePosition(start.incomingStart * sampleRate), 0), max(file.length - 1, 0))
-            incoming.player.scheduleSegment(
-                file,
-                startingFrame: startFrame,
-                frameCount: AVAudioFrameCount(file.length - startFrame),
-                at: nil,
-                completionCallbackType: .dataPlayedBack
-            ) { [weak self] _ in
-                self?.handleIncomingCompletion(token: token)
-            }
-            if let render, outgoingNow != nil {
-                let ticks = start.requestedDelay * Double(AVAudioTime.hostTime(forSeconds: 1))
-                incoming.player.play(at: AVAudioTime(hostTime: render.hostTime + UInt64(ticks.rounded())))
-            } else {
-                incoming.player.play()
-            }
+            self.startIncoming(transition, at: plan.outgoingStart, from: plan.incomingStart)
             transition.armed = true
             self.transition = transition
             if !self.testing_manualBlendTicks {
@@ -1219,7 +1193,7 @@ extension AudioPlayer {
 
     /// Sets the live deck's tempo rate (easing back to its own tempo).
     func setLiveRate(_ rate: Double) {
-        self.liveRate = rate
+        self.liveRate = AudioDeck.playedRate(rate)
         self.audioQueue.async { [weak self] in
             self?.audioGraph?.liveDeck?.setRate(Float(rate))
         }
@@ -1231,6 +1205,73 @@ extension AudioPlayer {
     }
 
     // MARK: Audio queue
+
+    /// Schedules B to be at `incomingStart` when A reaches `target`: on time when A is still before it, else from
+    /// where B would be by now.
+    private nonisolated func startIncoming(_ transition: ActiveTransition, at target: Double, from incomingStart: Double) {
+        guard let graph = self.audioGraph, let file = self.deckStates[transition.incoming].file else { return }
+        let outgoing = graph.decks[transition.outgoing]
+        let incoming = graph.decks[transition.incoming]
+        let render = outgoing.player.lastRenderTime.flatMap { $0.isHostTimeValid ? $0 : nil }
+        let outgoingNow = render.flatMap { self.deckFileTime(transition.outgoing, at: $0) }
+        let start = DeckSync.start(
+            outgoingNow: outgoingNow ?? target,
+            outgoingTarget: target,
+            outgoingRate: Double(outgoing.timePitch.rate),
+            incomingRate: Double(incoming.timePitch.rate),
+            incomingStart: incomingStart
+        )
+        self.deckStates[transition.incoming].segmentStart = start.incomingStart
+        self.deckStates[transition.incoming].schedule += 1
+        let schedule = self.deckStates[transition.incoming].schedule
+        let token = transition.prepared.token
+        let incomingIndex = transition.incoming
+        let sampleRate = file.fileFormat.sampleRate
+        let startFrame = min(max(AVAudioFramePosition(start.incomingStart * sampleRate), 0), max(file.length - 1, 0))
+        incoming.player.scheduleSegment(
+            file,
+            startingFrame: startFrame,
+            frameCount: AVAudioFrameCount(file.length - startFrame),
+            at: nil,
+            completionCallbackType: .dataPlayedBack
+        ) { [weak self] _ in
+            self?.handleIncomingCompletion(token: token, deck: incomingIndex, schedule: schedule)
+        }
+        if let render, outgoingNow != nil {
+            let ticks = start.requestedDelay * Double(AVAudioTime.hostTime(forSeconds: 1))
+            incoming.player.play(at: AVAudioTime(hostTime: render.hostTime + UInt64(ticks.rounded())))
+        } else {
+            incoming.player.play()
+        }
+    }
+
+    /// Resumes a paused blend. Two players paused and resumed one after the other land in different render cycles
+    /// (12 to 21 ms measured), so a beat-matched B restarts from A's clock, about 0.1 s after A.
+    private nonisolated func resumeBlend(_ transition: ActiveTransition) {
+        guard let graph = self.audioGraph else { return }
+        let outgoing = graph.decks[transition.outgoing]
+        let incoming = graph.decks[transition.incoming]
+        outgoing.player.play()
+        guard case .beatmatched = transition.prepared.plan.kind, let now = self.deckFileTime(transition.outgoing),
+              let gridA = transition.prepared.outgoingGrid, let gridB = transition.prepared.incomingGrid
+        else {
+            incoming.player.play()
+            return
+        }
+        let rate = Double(outgoing.timePitch.rate)
+        let target = now + 0.1 * rate
+        let incomingStart = DeckSync.incomingTime(
+            atOutgoingTime: target,
+            outgoingStart: transition.prepared.plan.outgoingStart,
+            incomingStart: transition.prepared.plan.incomingStart,
+            outgoingRate: rate,
+            outgoingGrid: gridA,
+            incomingGrid: gridB
+        )
+        incoming.player.stop()
+        self.startIncoming(transition, at: target, from: incomingStart)
+        self.transition?.carry = RateCarry()
+    }
 
     private nonisolated func startBlendTimer() {
         self.blendTimer?.cancel()
@@ -1293,7 +1334,7 @@ extension AudioPlayer {
                     outgoingEffectiveBPM: gridA.localBPM(at: time) * Double(outgoing.timePitch.rate),
                     incomingLocalBPM: gridB.localBPM(at: incomingTime)
                 ) {
-                    incoming.setRate(Float(rate))
+                    incoming.setRate(Float(transition.carry.next(rate)))
                 }
             }
         }
@@ -1420,9 +1461,10 @@ extension AudioPlayer {
         }
     }
 
-    private nonisolated func handleIncomingCompletion(token: UUID) {
+    /// `schedule`: a resumed blend restarts B, and the segment it dropped is not B ending.
+    private nonisolated func handleIncomingCompletion(token: UUID, deck: Int, schedule: Int) {
         self.audioQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.deckStates[deck].schedule == schedule else { return }
             if let transition = self.transition, transition.prepared.token == token, transition.armed,
                !transition.switched
             {
@@ -1565,6 +1607,15 @@ extension AudioPlayer {
         }
     }
 
+    /// Each deck's audio after its fade, with the deck's index.
+    func testing_tapDecks(_ handler: @escaping @Sendable (Int, AVAudioPCMBuffer, AVAudioTime) -> Void) {
+        self.audioQueue.async { [weak self] in
+            for (index, deck) in (self?.audioGraph?.decks ?? []).enumerated() {
+                deck.fade.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, time in handler(index, buffer, time) }
+            }
+        }
+    }
+
     func testing_configureDeck(_ index: Int, rate: Float, fade: Float, lowCut: Bool) {
         self.audioQueue.async { [weak self] in
             guard let deck = self?.audioGraph?.decks[index] else { return }
@@ -1596,4 +1647,6 @@ struct DeckPlayback {
     var preparation: UUID?
     /// Absolute file time at the start of the deck's scheduled segment.
     var segmentStart: TimeInterval = 0
+    /// Counts the segments Automix scheduled on the deck, so a dropped one's completion is ignored.
+    var schedule = 0
 }

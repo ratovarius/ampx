@@ -34,4 +34,22 @@ enum DeckSync {
         let late = self.minimumLead - delay
         return Start(requestedDelay: self.minimumLead * rateB, incomingStart: incomingStart + late * rateB)
     }
+
+    /// B's file time for A's file time mid-blend: as many beats past its start as A is past its mix-out (half or
+    /// twice as many in a half- or double-tempo mix).
+    static func incomingTime(
+        atOutgoingTime time: Double,
+        outgoingStart: Double,
+        incomingStart: Double,
+        outgoingRate: Double,
+        outgoingGrid: MixGrid,
+        incomingGrid: MixGrid
+    ) -> Double {
+        let octave = TempoPlan.octaveFactor(
+            incoming: incomingGrid.localBPM(at: incomingStart),
+            outgoing: outgoingGrid.localBPM(at: time) * outgoingRate
+        )
+        let beats = (outgoingGrid.beat(at: time) - outgoingGrid.beat(at: outgoingStart)) / octave
+        return incomingGrid.time(ofBeat: incomingGrid.beat(at: incomingStart) + beats)
+    }
 }

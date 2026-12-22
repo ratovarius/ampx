@@ -146,7 +146,8 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.playlist.tracks.last?.url, second.url, "a removed AUTO pick does not come back")
     }
 
-    func testContinuationUsesEffectiveTempo() async {
+    /// The last track eases back to its own tempo long before its mix-out, so the pick has to fit that tempo.
+    func testContinuationUsesOwnTempo() async {
         self.settings.settings.continueWithMixesWell = true
         let slow = self.row("Slow", bpm: 125)
         let fast = self.row("Fast", bpm: 133)
@@ -155,7 +156,7 @@ final class AutomixCoordinatorTests: XCTestCase {
         self.deck.rate = 1.06
         await self.start([live], at: 1)
         XCTAssertEqual(self.coordinator.effectiveTempo ?? 0, 132.5, accuracy: 1e-9)
-        XCTAssertEqual(self.playlist.tracks.last?.url, fast.url)
+        XCTAssertEqual(self.playlist.tracks.last?.url, slow.url)
     }
 
     func testEmptyPoolStopsAfterCurrentTrack() async {

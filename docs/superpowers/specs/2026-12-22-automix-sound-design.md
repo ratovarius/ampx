@@ -44,6 +44,8 @@ Changing playback when Automix is off.
 - When the blend ends, B eases to its own tempo over about 60 s, in equal steps, one per bar. It then plays unstretched.
 - Easing always runs to the track's own tempo, whatever plays next. It stops 10 s before the next mix-out, when the next transition is prepared, and that blend matches the tempo playing then.
 - Turning Automix off during the easing lets it finish.
+- The time-stretch unit rounds every rate to the nearest 1/512. Uncorrected, the kicks drift up to about 30 ms apart over 16 bars, so B's rounding error is made up in the next bar (within 2 ms, measured).
+- The MIXES WELL continuation picks against the last track's own tempo, because the track is back there by its mix-out.
 - The ±6% limit, half/double tempo and the plain 6 s crossfade beyond the limit stay as they are.
 
 ### Blend
@@ -52,6 +54,7 @@ Changing playback when Automix is off.
 - Default: **16 bars, Bass Swap**.
 - The bass changes over at the bar where B's intro ends, if that is at least 4 bars from both ends of the blend. Otherwise, or without phrases, or in a half/double tempo mix, it changes halfway.
 - The player and Playlist switch to B when the bass does. With Crossfade, they switch halfway.
+- Pausing during a blend freezes both tracks. On resume, B restarts from A's position about 0.1 s after A, so the beats stay together.
 - Short tracks, sets, tracks without a grid and variable-tempo tracks keep their current rules.
 
 ### Beat correction

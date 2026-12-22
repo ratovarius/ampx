@@ -39,6 +39,12 @@ struct MixGrid: Equatable, Sendable {
         return segment.start + Double(index - segment.firstBeat) * 60 / segment.bpm
     }
 
+    /// The time of a fractional beat index.
+    func time(ofBeat beat: Double) -> Double {
+        let segment = self.segments.last { Double($0.firstBeat) <= beat } ?? self.segments[0]
+        return segment.start + (beat - Double(segment.firstBeat)) * 60 / segment.bpm
+    }
+
     /// Fractional beat index at `time`.
     func beat(at time: Double) -> Double {
         let segment = self.segment(at: time)

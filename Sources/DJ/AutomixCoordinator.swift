@@ -53,7 +53,7 @@ final class AutomixCoordinator: ObservableObject {
     /// B is scheduled this long before the mix-out.
     static let armLead = 1.0
 
-    /// The live deck's local BPM × its rate; nil when unknown. MIXES WELL and the continuation match against it.
+    /// The live deck's local BPM × its rate; nil when unknown. MIXES WELL matches against it.
     @Published private(set) var effectiveTempo: Double?
     /// Library rows played since Automix was turned on: never picked again.
     private(set) var playedRowIDs: Set<UUID> = []
@@ -187,9 +187,10 @@ final class AutomixCoordinator: ObservableObject {
     private func continueWithMixesWellIfNeeded(liveTrackID: UUID) async {
         let settings = self.settings.settings
         guard settings.continueWithMixesWell, !self.playlist.repeatEnabled, self.continuationTriedFor != liveTrackID,
-              let reference = self.live?.row, let tempo = self.effectiveTempo ?? reference.bpm, let library = self.library()
+              let reference = self.live?.row, let tempo = reference.bpm, let library = self.library()
         else { return }
         self.continuationTriedFor = liveTrackID
+        // The pick has to fit the track's own tempo: it eases back there before its mix-out.
         let pool = await library.pool(settings.pickFrom, filter: self.settings.pickFilter)
         // The pool load suspends: Automix, the continuation, Repeat or the live track may have changed meanwhile.
         let now = self.settings.settings

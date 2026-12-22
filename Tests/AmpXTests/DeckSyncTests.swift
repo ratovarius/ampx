@@ -47,4 +47,27 @@ final class DeckSyncTests: XCTestCase {
     func testNegativeIncomingStartLate() {
         XCTAssertEqual(self.start(now: 61, incomingStart: -0.02).incomingStart, 1.03, accuracy: 1e-9)
     }
+
+    // MARK: - Where B belongs mid-blend
+
+    private func grid(_ bpm: Double, start: Double = 0) throws -> MixGrid {
+        try XCTUnwrap(MixGrid(segments: [RekordboxBeat(start: start, bpm: bpm, meter: "4/4", beat: 1)], duration: 300))
+    }
+
+    /// Two and a half beats past the mix-out, B is two and a half of its own beats past its start.
+    func testIncomingTimeFollowsBeats() throws {
+        let time = try DeckSync.incomingTime(
+            atOutgoingTime: 60 + 2.5 * 60 / 128, outgoingStart: 60, incomingStart: 0.3, outgoingRate: 1,
+            outgoingGrid: self.grid(128), incomingGrid: self.grid(125, start: 0.3)
+        )
+        XCTAssertEqual(time, 0.3 + 2.5 * 60 / 125, accuracy: 1e-9)
+    }
+
+    func testIncomingTimeHalfTempo() throws {
+        let time = try DeckSync.incomingTime(
+            atOutgoingTime: 60 + 32 * 60 / 174, outgoingStart: 60, incomingStart: 0, outgoingRate: 1,
+            outgoingGrid: self.grid(174), incomingGrid: self.grid(87)
+        )
+        XCTAssertEqual(time, 16 * 60 / 87, accuracy: 1e-9)
+    }
 }

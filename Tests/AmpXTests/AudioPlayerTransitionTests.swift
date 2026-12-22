@@ -97,12 +97,19 @@ final class AudioPlayerTransitionTests: XCTestCase {
     }
 
     @discardableResult
-    private func prepare(_ plan: MixPlan? = nil, track: Track? = nil) -> (UUID, Bool) {
+    private func prepare(
+        _ plan: MixPlan? = nil,
+        track: Track? = nil,
+        outgoingGrid: MixGrid? = nil,
+        incomingGrid: MixGrid? = nil
+    ) -> (UUID, Bool) {
         let token = UUID()
         let done = expectation(description: "prepare")
         let box = SendableBox(false)
         self.player.prepareTransition(
-            PreparedTransition(token: token, track: track ?? self.trackB, plan: plan ?? self.plan(), incomingGrid: nil, outgoingGrid: nil)
+            PreparedTransition(
+                token: token, track: track ?? self.trackB, plan: plan ?? self.plan(), incomingGrid: incomingGrid, outgoingGrid: outgoingGrid
+            )
         ) { ok in
             box.value = ok
             done.fulfill()
@@ -111,8 +118,8 @@ final class AudioPlayerTransitionTests: XCTestCase {
         return (token, box.value)
     }
 
-    private func arm(_ plan: MixPlan? = nil) {
-        let (token, ok) = self.prepare(plan)
+    private func arm(_ plan: MixPlan? = nil, outgoingGrid: MixGrid? = nil, incomingGrid: MixGrid? = nil) {
+        let (token, ok) = self.prepare(plan, outgoingGrid: outgoingGrid, incomingGrid: incomingGrid)
         XCTAssertTrue(ok)
         self.player.armTransition(token: token)
         self.settle()
@@ -144,7 +151,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
     func testArmedBlendRampsEqualPower() {
         self.startA()
         self.arm()
-        XCTAssertEqual(self.idle(self.snapshot()).rate, 1.02, accuracy: 1e-6)
+        XCTAssertEqual(self.idle(self.snapshot()).rate, 522.0 / 512)
         for quarter in 0 ... 4 {
             let progress = Double(quarter) / 4
             self.tick(10 + 8 * progress)
@@ -206,6 +213,67 @@ final class AudioPlayerTransitionTests: XCTestCase {
         XCTAssertEqual(self.player.currentTrack?.title, "A")
     }
 
+    private func grid(_ bpm: Double) -> MixGrid? {
+        MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: 30)
+    }
+
+    private func wait(_ seconds: Double) {
+        let done = expectation(description: "wait")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { done.fulfill() }
+        wait(for: [done], timeout: seconds + 2)
+    }
+
+    /// Final review: the two players pause and resume in different render cycles, 12 to 21 ms apart. Measured on the
+    /// decks' audio: two click tracks, beat-matched.
+    func testPauseMidBlendKeepsBeatsTogether() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        self.trackA = try Track(title: "A", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30))
+        self.trackB = try Track(title: "B", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30))
+        let plan = MixPlan(
+            kind: .beatmatched(rate: 1.024, transition: .bassSwap),
+            outgoingStart: 0.9375, incomingStart: 0, length: 4, blendBars: 16, switchTime: 3
+        )
+        let recorder = ClickRecorder()
+        self.startA()
+        self.arm(plan, outgoingGrid: self.grid(128), incomingGrid: self.grid(125))
+        self.tick(2)
+        self.player.testing_tapDecks { deck, buffer, time in recorder.add(deck: deck, buffer, at: time.sampleTime) }
+        self.wait(2)
+        // The second pause comes after the switch, with B live.
+        for time in [2, 3.2] {
+            self.tick(time)
+            self.player.pause()
+            self.settle()
+            self.player.resume()
+            self.wait(1.6)
+        }
+        let gaps = recorder.gaps()
+        XCTAssertGreaterThanOrEqual(gaps.count, 6)
+        XCTAssertTrue(gaps.allSatisfy { abs($0) < 0.004 }, "\(gaps)")
+        XCTAssertTrue(self.player.isBlending)
+        XCTAssertEqual(self.changes.map(\.title), ["B"])
+        XCTAssertEqual(self.finished, 0, "restarting B is not B ending")
+    }
+
+    /// Final review: the unit plays multiples of 1/512, so the rounding is carried from bar to bar.
+    func testBlendRateCarriesRoundingFromBarToBar() throws {
+        let (a, b) = try (XCTUnwrap(self.grid(128)), XCTUnwrap(self.grid(125)))
+        let plan = MixPlan(
+            kind: .beatmatched(rate: 1.024, transition: .crossfade),
+            outgoingStart: 0, incomingStart: 0, length: 29, blendBars: 16, switchTime: 28
+        )
+        self.startA()
+        self.arm(plan, outgoingGrid: a, incomingGrid: b)
+        let rates = (0 ..< 14).map { bar -> Double in
+            self.tick(Double(bar) * 1.875 + 0.1)
+            return Double(self.idle(self.snapshot()).rate)
+        }
+        XCTAssertTrue(rates.allSatisfy { ($0 * 512).rounded() == $0 * 512 }, "\(rates)")
+        XCTAssertEqual(rates.reduce(0, +) / 14, 1.024, accuracy: 0.5 / 512 / 14 + 1e-9)
+    }
+
     func testPauseMidBlendThenSeekAborts() {
         self.startA()
         self.arm()
@@ -243,10 +311,10 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.startA()
         self.arm()
         self.tick(14)
-        XCTAssertEqual(self.player.liveRate, 1.02, accuracy: 1e-6)
+        XCTAssertEqual(self.player.liveRate, 522.0 / 512)
         self.player.testing_configureDeck(1, rate: 1.03, fade: 1, lowCut: false)
         self.tick(18)
-        XCTAssertEqual(self.player.liveRate, 1.03, accuracy: 1e-6)
+        XCTAssertEqual(self.player.liveRate, 527.0 / 512)
     }
 
     func testPrepareFailureLeavesOutgoingPlaying() {
@@ -344,7 +412,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.startA()
         self.player.setLiveRate(1.04)
         self.settle()
-        XCTAssertEqual(self.live(self.snapshot()).rate, 1.04, accuracy: 1e-6)
+        XCTAssertEqual(self.live(self.snapshot()).rate, 532.0 / 512)
         self.player.stop()
         self.settle()
         self.player.play()

@@ -20,6 +20,19 @@ enum TempoPlan {
     }
 }
 
+/// Keeps B on A's beats although a deck plays rates in steps: each bar's rounding is made up in the next, which
+/// holds the decks within about 2 ms. Pure.
+struct RateCarry: Equatable, Sendable {
+    private var owed = 0.0
+
+    /// The rate to play for the next bar.
+    mutating func next(_ rate: Double) -> Double {
+        let played = AudioDeck.playedRate(rate + self.owed)
+        self.owed += rate - played
+        return played
+    }
+}
+
 /// A track's return to its own tempo after a blend: equal steps, one per bar, over about 60 s (Automix sound spec
 /// § Tempo). Pure.
 struct TempoEase: Equatable, Sendable {
