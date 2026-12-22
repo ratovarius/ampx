@@ -1,6 +1,6 @@
 # Automix Sound (first part of the Automix rework)
 
-**Date:** 2026-12-22 · **Status:** Proposed · **Branch:** `feature/dj-mode-automix` (PR #17)
+**Date:** 2026-12-22 · **Status:** Approved · **Branch:** `feature/dj-mode-automix` (PR #17)
 **Changes:** [DJ mode](./2026-09-11-dj-mode-design.md) § Delivery 2. Where the two differ, this one applies.
 
 ## Intent
@@ -33,7 +33,7 @@ Changing playback when Automix is off.
 |---|---|---|
 | Tempo after a blend | **Return to the track's own tempo**; slide both tracks during the blend (harder to keep aligned); keep the matched tempo (today) | Return (user) |
 | Blend | Today's Intro / Outro crossfade of 4–8 bars; 16 bars Crossfade; **16 bars Bass Swap** | Bass Swap (user, by ear from rendered clips) |
-| Beat correction | **Fixed shift from the MP3 header**; measure each track's kick (only about one in five MP3s gave a clear reading); none | Header (proposed) |
+| Beat correction | **Fixed shift from the MP3 header**; measure each track's kick (only about one in five MP3s gave a clear reading); none | Header (user, with the design) |
 | Landing | **Sound first, rest in a second PR**; everything in PR #17; merge now and fix later | Sound first (user) |
 
 ## Design
