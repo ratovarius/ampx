@@ -28,6 +28,17 @@ class AmpXDrawingView: NSView {
         true
     }
 
+    func strokeFocusRing(_ rect: CGRect, in context: CGContext, backingScale: CGFloat) {
+        let width = max(1, (1.5 * backingScale).rounded())
+        let ring = AmpXPixelGrid.strokeRect(rect, lineWidth: width, backingScale: backingScale)
+        context.saveGState()
+        context.setStrokeColor(self.skin.faceAmber.cgColor)
+        context.setLineWidth(width / backingScale)
+        context.addPath(CGPath(roundedRect: ring, cornerWidth: 3, cornerHeight: 3, transform: nil))
+        context.strokePath()
+        context.restoreGState()
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         needsDisplay = true

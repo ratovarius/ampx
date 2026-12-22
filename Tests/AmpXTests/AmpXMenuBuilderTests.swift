@@ -103,33 +103,99 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertNil(application.hosts.moduleView(for: .enthea))
     }
 
-    func testWindowMenuIncludesAmpXReopenAndModuleCommands() throws {
+    func testWindowMenuItems() throws {
         let application = self.makeApplication()
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
         let window = try XCTUnwrap(menu.item(withTitle: "Window")?.submenu)
+        window.update()
         let titles = window.items.filter { !$0.isSeparatorItem }.map(\.title)
-        XCTAssertTrue(titles.contains("AmpX"))
-        XCTAssertFalse(titles.contains("Move Module Up"))
-        XCTAssertFalse(titles.contains("Move Module Down"))
-        XCTAssertFalse(titles.contains("Detach/Re-dock Module"))
-        XCTAssertTrue(titles.contains("Collapse/Expand Module"))
-        XCTAssertTrue(titles.contains("Close"))
-        XCTAssertFalse(titles.contains("Close Stack"))
-        XCTAssertTrue(titles.contains("Bring All to Front"))
+        XCTAssertEqual(titles, ["Minimize", "Collapse Player", "Close", "Show All Windows", "Bring All to Front"])
+        XCTAssertEqual(window.item(withTitle: "Minimize")?.keyEquivalent, "m")
     }
 
-    func testWindowMenuLibraryToggleAndShortcut() throws {
+    func testCollapseItemNamesTheFocusedWindowAndItsState() {
+        let application = self.makeApplication()
+        let item = NSMenuItem(title: "", action: #selector(AmpXApplicationController.toggleCollapseModule(_:)), keyEquivalent: "")
+        application.hosts.noteFocusedModule(.equalizer)
+        XCTAssertTrue(application.validateMenuItem(item))
+        XCTAssertEqual(item.title, "Collapse Equalizer")
+        application.toggleCollapseModule(nil)
+        XCTAssertTrue(application.validateMenuItem(item))
+        XCTAssertEqual(item.title, "Expand Equalizer")
+    }
+
+    func testPlayerMenuLeavesLibraryFoldersToTheFileMenu() {
+        let menu = AmpXMenuBuilder.makePlayerMenu(application: self.makeApplication())
+        XCTAssertNotNil(menu.item(withTitle: "Add Folder…"))
+        XCTAssertNil(menu.item(withTitle: "Add Library Folder…"))
+    }
+
+    func testPlaybackShortcutsAndToggles() throws {
+        let application = self.makeApplication()
+        let wasNormalizing = application.audioPlayer.volumeNormalizationEnabled
+        defer { application.audioPlayer.setVolumeNormalizationEnabled(wasNormalizing) }
+        application.audioPlayer.setVolumeNormalizationEnabled(false)
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        for (title, key) in [("Play/Pause", " "), ("Shuffle", "s"), ("Repeat", "r"), ("Show Remaining Time", "t")] {
+            XCTAssertEqual(playback.item(withTitle: title)?.keyEquivalent, key, title)
+        }
+        for title in ["Show Remaining Time", "Normalize Volume (ReplayGain)"] {
+            playback.update()
+            XCTAssertEqual(playback.item(withTitle: title)?.state, .off, title)
+            playback.performActionForItem(at: playback.indexOfItem(withTitle: title))
+            playback.update()
+            XCTAssertEqual(playback.item(withTitle: title)?.state, .on, title)
+        }
+        XCTAssertTrue(application.audioPlayer.volumeNormalizationEnabled)
+    }
+
+    func testVolumeItemsStepTheVolume() {
+        let application = self.makeApplication()
+        application.audioPlayer.setVolume(0.5)
+        application.volumeUp(nil)
+        XCTAssertEqual(application.audioPlayer.volume, 0.55, accuracy: 0.001)
+        application.volumeDown(nil)
+        XCTAssertEqual(application.audioPlayer.volume, 0.5, accuracy: 0.001)
+    }
+
+    func testFindInLibraryOpensItWithSearchFocused() throws {
         let application = self.makeApplication()
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
-        let window = try XCTUnwrap(menu.item(withTitle: "Window")?.submenu)
-        let library = try XCTUnwrap(window.item(withTitle: AmpXMenuCatalog.ViewPanel.library.rawValue))
+        let find = try XCTUnwrap(menu.item(withTitle: "Edit")?.submenu?.item(withTitle: "Find in Library"))
+        XCTAssertEqual(find.keyEquivalent, "f")
+        application.findInLibrary(nil)
+        XCTAssertFalse(application.hosts.state.closed.contains(.library))
+        XCTAssertTrue(application.hosts.window(for: .library)?.firstResponder is AmpXTextInput)
+
+        application.hosts.setCollapsed(.library, true)
+        application.findInLibrary(nil)
+        XCTAssertFalse(application.hosts.state.collapsed.contains(.library))
+        application.hosts.hideAllWindowsForTesting()
+    }
+
+    func testDockMenuAndHelpMenu() {
+        let application = self.makeApplication()
+        let dock = AmpXMenuBuilder.makeDockMenu(application: application)
+        XCTAssertEqual(dock.items.map(\.title), ["Play", "Previous Track", "Next Track"])
+        let main = AmpXMenuBuilder.makeMainMenu(application: application)
+        XCTAssertEqual(main.items.last?.title, "Help")
+        XCTAssertNotNil(main.items.last?.submenu?.item(withTitle: "Keyboard Shortcuts"))
+        XCTAssertGreaterThan(AmpXShortcutsWindow.makeContent().fittingSize.height, 300)
+    }
+
+    func testViewMenuLibraryToggleAndShortcut() throws {
+        let application = self.makeApplication()
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let library = try XCTUnwrap(view.item(withTitle: AmpXMenuCatalog.ViewPanel.library.rawValue))
         XCTAssertEqual(library.keyEquivalent, "l")
         XCTAssertEqual(library.keyEquivalentModifierMask, .command)
-        window.update()
+        view.update()
         XCTAssertEqual(library.state, .off)
 
         application.toggleLibrary(nil)
-        window.update()
+        view.update()
         XCTAssertEqual(library.state, .on)
         XCTAssertFalse(application.hosts.state.closed.contains(.library))
         XCTAssertNotNil(application.hosts.moduleView(for: .library))
@@ -178,5 +244,52 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let repeatItem = try XCTUnwrap(playback.item(withTitle: AmpXMenuCatalog.PlaybackItem.repeat.rawValue))
         XCTAssertEqual(shuffle.state, .on)
         XCTAssertEqual(repeatItem.state, .on)
+    }
+
+    /// Menu key equivalents run before the focused view sees a key, single keys included.
+    func testSingleKeyShortcutsDoNotStealTyping() throws {
+        let application = self.makeApplication()
+        let previousMenu = NSApp.mainMenu
+        NSApp.mainMenu = AmpXMenuBuilder.makeMainMenu(application: application)
+        defer { NSApp.mainMenu = previousMenu }
+        application.playlistManager.shuffleEnabled = false
+
+        let window = KeyWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let input = KeyRecorder(frame: .zero)
+        window.contentView?.addSubview(input)
+        window.makeFirstResponder(input)
+        for (character, keyCode) in [("x", 7), ("c", 8), (" ", 49), ("s", 1), ("r", 15), ("b", 11)] as [(String, UInt16)] {
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false,
+                keyCode: keyCode
+            ))
+            let remaining = AmpXKeyRouter.handle(
+                event, window: window, audioPlayer: application.audioPlayer, playlistManager: application.playlistManager,
+                entheaTheater: nil, moduleCommandHandler: nil
+            )
+            if let remaining {
+                NSApp.sendEvent(remaining)
+            }
+        }
+        XCTAssertEqual(input.typed, "xc srb")
+        XCTAssertFalse(application.playlistManager.shuffleEnabled)
+    }
+}
+
+private final class KeyWindow: NSWindow {
+    override var isKeyWindow: Bool {
+        true
+    }
+}
+
+private final class KeyRecorder: NSTextView {
+    private(set) var typed = ""
+
+    override func keyDown(with event: NSEvent) {
+        self.typed += event.characters ?? ""
     }
 }

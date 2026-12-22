@@ -17,6 +17,8 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
 
     private var applicationController: AmpXApplicationController?
     private var keyboardEventMonitor: Any?
+    /// Files from the Finder that arrived before launch finished.
+    private var pendingURLs: [URL] = []
 
     func applicationDidFinishLaunching(_: Notification) {
         guard !Self.isRunningUnderTest else { return }
@@ -53,7 +55,20 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.mainMenu = AmpXMenuBuilder.makeMainMenu(application: application)
         self.installKeyboardShortcuts()
-        application.start()
+        application.start(opening: self.pendingURLs)
+        self.pendingURLs = []
+    }
+
+    func application(_: NSApplication, open urls: [URL]) {
+        if let controller = self.applicationController {
+            controller.playlistManager.openFiles(urls)
+        } else {
+            self.pendingURLs += urls
+        }
+    }
+
+    func applicationDockMenu(_: NSApplication) -> NSMenu? {
+        self.applicationController.map { AmpXMenuBuilder.makeDockMenu(application: $0) }
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {

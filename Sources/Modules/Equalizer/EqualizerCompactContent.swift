@@ -15,21 +15,12 @@ final class EqualizerCompactContent: AmpXCompactModuleView {
         for slider in [self.volumeSlider, self.balanceSlider] {
             slider.confinesHitTestingToBounds = true
             slider.focusRingInset = 1
-            slider.accessibilityStep = 0.05
-            slider.setAccessibilityElement(true)
         }
         self.volumeSlider.artwork = .compact(.volume)
-        self.volumeSlider.accessibilityTitle = "Volume"
-        self.volumeSlider.accessibilityRangeOverride = 0 ... 100
-        self.volumeSlider.accessibilityValueFormatter = { "\(Int(($0 * 100).rounded()))%" }
+        self.volumeSlider.describeAsVolume()
         self.volumeSlider.onChange = { [weak audioPlayer] in audioPlayer?.setVolume(Float($0)) }
         self.balanceSlider.artwork = .compact(.balance)
-        self.balanceSlider.accessibilityTitle = "Balance"
-        self.balanceSlider.accessibilityRangeOverride = -100 ... 100
-        self.balanceSlider.accessibilityValueFormatter = {
-            let balance = Int((($0 * 2 - 1) * 100).rounded())
-            return balance == 0 ? "Center" : "\(balance < 0 ? "Left" : "Right") \(abs(balance))%"
-        }
+        self.balanceSlider.describeAsBalance()
         self.balanceSlider.onChange = { [weak audioPlayer] in audioPlayer?.setBalance(Float($0 * 2 - 1)) }
         audioPlayer.$volume.removeDuplicates().sink { [weak volumeSlider] value in
             volumeSlider?.setValue(Double(value), sendChange: false)

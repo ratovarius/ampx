@@ -81,9 +81,7 @@ class AmpXContinuousView: AmpXDrawingView {
     func drawCompactFocusRing(in context: CGContext) {
         guard self.window?.firstResponder === self else { return }
         let scale = self.window?.backingScaleFactor ?? 1
-        context.setStrokeColor(self.skin.green.cgColor)
-        context.setLineWidth(1 / scale)
-        context.stroke(AmpXPixelGrid.strokeRect(self.bounds.insetBy(dx: 1, dy: 1), lineWidth: 1, backingScale: scale))
+        self.strokeFocusRing(self.bounds.insetBy(dx: 1, dy: 1), in: context, backingScale: scale)
     }
 
     /// True while an idle gate has parked the display link although the view is still visible.

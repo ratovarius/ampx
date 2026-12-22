@@ -19,13 +19,18 @@ final class AmpXMenuCatalogTests: XCTestCase {
         XCTAssertEqual(
             AmpXMenuCatalog.PlaybackItem.allCases.map(\.rawValue),
             [
+                "Play/Pause",
                 "Play",
                 "Pause",
                 "Stop",
                 "Previous Track",
                 "Next Track",
+                "Volume Up",
+                "Volume Down",
                 "Shuffle",
                 "Repeat",
+                "Show Remaining Time",
+                "Normalize Volume (ReplayGain)",
             ]
         )
     }
@@ -33,7 +38,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
     func testViewPanelsMatchClassicChrome() {
         XCTAssertEqual(
             AmpXMenuCatalog.ViewPanel.allCases.map(\.rawValue),
-            ["Equalizer", "Playlist", "Visualizer", "Library"]
+            ["Equalizer", "Playlist", "Library", "Visualizer"]
         )
     }
 

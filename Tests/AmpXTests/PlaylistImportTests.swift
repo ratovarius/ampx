@@ -141,4 +141,21 @@ final class PlaylistImportTests: XCTestCase {
 
         XCTAssertGreaterThan(store.bookmarkCount, 0)
     }
+
+    func testOpenFilesAddsThemAndPlaysTheFirst() async throws {
+        let manager = PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            bookmarkStore: SecurityScopedBookmarkStore(userDefaults: userDefaults), alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        manager.tracks = [Track(title: "Before", artist: "Artist", url: URL(fileURLWithPath: "/tmp/before.mp3"))]
+        let folder = try LibraryTestSupport.temporaryDirectory(self)
+        let files = ["one.mp3", "two.flac", "notes.txt"].map { folder.appendingPathComponent($0) }
+        files.forEach { FileManager.default.createFile(atPath: $0.path, contents: Data([0x00])) }
+
+        manager.openFiles(files)
+        await waitForTrackCount(3, on: manager)
+
+        XCTAssertEqual(manager.tracks.dropFirst().compactMap { $0.url?.lastPathComponent }, ["one.mp3", "two.flac"])
+        XCTAssertEqual(manager.currentIndex, 1)
+    }
 }

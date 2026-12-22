@@ -160,7 +160,7 @@ final class LibraryModuleContentTests: XCTestCase {
             let all = [frames.toolbar, frames.genre, frames.artist, frames.table, frames.sidebar, frames.footer]
             let bounds = CGRect(origin: .zero, size: size)
             XCTAssertTrue(all.allSatisfy { bounds.contains($0) && $0.width > 0 && $0.height > 0 }, "\(size)")
-            XCTAssertEqual(frames.genre.width, 230)
+            XCTAssertEqual(frames.genre.width, LibraryModuleLayout.facetColumnWidth)
             XCTAssertEqual(frames.sidebar.width, LibraryMixesSidebarView.width)
             XCTAssertGreaterThanOrEqual(frames.table.width, 370, "\(size)")
             XCTAssertLessThanOrEqual(frames.genre.maxX, frames.table.minX)
@@ -169,6 +169,113 @@ final class LibraryModuleContentTests: XCTestCase {
             XCTAssertLessThanOrEqual(frames.toolbar.maxY, frames.table.minY)
             XCTAssertLessThanOrEqual(frames.table.maxY, frames.footer.minY)
         }
+    }
+
+    func testPanesKeepTheSameMarginToTheFrameAsTheOtherWindows() {
+        let size = CGSize(width: 1000, height: 471.5)
+        let frames = LibraryModuleLayout.frames(size: size)
+        let inset = AmpXMetrics.contentFrameInsets
+        let playlistWell = PlaylistModuleContent.rowsWellRect(for: AmpXMetrics.playlistRows)
+        let margin = playlistWell.minX - inset.left
+        XCTAssertEqual(frames.toolbar.minX - inset.left, margin, accuracy: 1)
+        XCTAssertEqual(size.width - inset.right - frames.toolbar.maxX, margin, accuracy: 1)
+    }
+
+    func testEmptyStateIsCentredOnTheRows() {
+        let content = self.makeContent(controller: nil)
+        let rows = content.table.convert(content.table.rowsViewport, to: content)
+        XCTAssertEqual(content.emptyButton.frame.midX, rows.midX, accuracy: 0.5)
+    }
+
+    /// Three tracks that mix with each other; SELECTED is on.
+    private func mixingContent() async -> LibraryModuleContent {
+        let rows = ["a", "b", "c"].map { title in
+            LibraryRow(
+                id: UUID(), rootID: UUID(), url: URL(fileURLWithPath: "/Music/\(title).mp3"), title: title, artist: "Artist",
+                album: "", albumArtist: "", genre: title == "c" ? "House" : "Techno", trackNumber: nil, duration: 300, fileSize: 1,
+                bpm: 128, musicalKey: "Am", camelotKey: "8A", bitrate: 0, bitrateIsDerived: false, codec: "mp3", isAvailable: true,
+                searchKey: title, tempoSpread: 0
+            )
+        }
+        let services = LibraryBrowserServices(
+            query: { query, generation in query.evaluate(rows: rows, snapshotVersion: 0, generation: generation) },
+            rows: { ids in rows.filter { ids.contains($0.id) } },
+            versions: { AsyncStream { _ in } },
+            progress: { AsyncStream { _ in } },
+            roots: { [] }
+        )
+        let content = self.makeContent(controller: nil)
+        content.attach(model: LibraryBrowserModel(services: services, playlist: self.playlist, bookmarkStore: .shared, beep: {}))
+        content.sidebar.selectedButton.action?()
+        await self.eventually { content.table.rows.count == 3 }
+        return content
+    }
+
+    func testArrowKeysMoveTheMixesWellReference() async throws {
+        let content = await self.mixingContent()
+        for title in ["a", "b"] {
+            let down = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 125
+            ))
+            XCTAssertTrue(content.handleKey(down))
+            XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – \(title)")
+        }
+    }
+
+    func testSelectAllGivesMixesWellAReference() async {
+        let content = await self.mixingContent()
+        content.selectAllRows()
+        XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – a")
+    }
+
+    func testFilteringOutTheFocusedRowKeepsAReference() async {
+        let content = await self.mixingContent()
+        content.table.handleRowClick(atY: 5, modifiers: [], clickCount: 1)
+        content.table.handleRowClick(atY: 2 * 22 + 5, modifiers: .shift, clickCount: 1)
+        XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – c")
+        content.genreList.onClick?(.text("Techno"), false)
+        await self.eventually { content.table.rows.count == 2 }
+        XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – a")
+    }
+
+    // MARK: - Menus
+
+    func testRowMenuActsOnTheSelection() async throws {
+        let content = await self.mixingContent()
+        self.playlist.addTracks([Track(title: "Before", artist: "")])
+        let table = content.table
+        let point = CGPoint(x: 40, y: table.rowsViewport.minY + 22 + 5)
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: table.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        let menu = try XCTUnwrap(table.menu(for: click))
+        XCTAssertEqual(table.selection.ids, [table.rows[1].id], "right-clicking selects the row")
+        XCTAssertEqual(
+            menu.items.map { $0.isSeparatorItem ? "-" : $0.title },
+            ["Play Now", "Add to Playlist", "-", "Get Info", "Show in Finder"]
+        )
+
+        menu.performActionForItem(at: 1)
+        await self.eventually { self.playlist.tracks.count == 2 }
+        XCTAssertEqual(self.playlist.currentIndex, -1, "adding does not play")
+        content.selectAllRows()
+        try XCTUnwrap(table.menu(for: click)).performActionForItem(at: 0)
+        await self.eventually { self.playlist.tracks.count == 5 }
+        XCTAssertEqual(self.playlist.tracks.map(\.title), ["Before", "b", "a", "b", "c"])
+        XCTAssertEqual(self.playlist.currentIndex, 2)
+
+        var revealed: [URL] = []
+        content.revealInFinder = { revealed += $0 }
+        menu.performActionForItem(at: 4)
+        XCTAssertEqual(revealed, [table.rows[1].url])
+    }
+
+    func testEditSelectAllReachesTheLibrary() async {
+        let content = await self.mixingContent()
+        content.table.tryToPerform(#selector(NSResponder.selectAll(_:)), with: nil)
+        XCTAssertEqual(content.table.selection.ids.count, 3)
     }
 
     // MARK: - Query mapping
@@ -322,7 +429,7 @@ final class LibraryModuleContentTests: XCTestCase {
         player.currentTrack = Track(title: "playing", artist: "Artist", url: playing.url)
 
         await self.eventually { content.sidebar.lines.first == "Artist – candidate" }
-        XCTAssertEqual(content.sidebar.referenceText, "Artist – playing · 128 BPM · Am")
+        XCTAssertEqual(content.sidebar.referenceLines, ["Artist – playing", "128 BPM · Am · 8A"])
         content.sidebar.selectedMatchID = candidate.id
         content.sidebar.queueButton.action?()
         await self.eventually { self.playlist.tracks.map(\.title) == ["candidate"] }

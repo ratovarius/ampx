@@ -6,8 +6,8 @@ import XCTest
 final class AmpXCompactDisplayTests: XCTestCase {
     func testCompactTimeHandlesMinutesHoursAndRemaining() {
         for (seconds, expected) in [
-            (0.0, "00:00"),
-            (111, "01:51"),
+            (0.0, "0:00"),
+            (111, "1:51"),
             (3599, "59:59"),
             (3600, "1:00:00"),
             (360_000, "100:00:00"),
@@ -26,17 +26,17 @@ final class AmpXCompactDisplayTests: XCTestCase {
                 )
             )
         }
-        XCTAssertEqual(AmpXCompactTimeLayout.text(current: 500, duration: 100, remaining: true, hasLoadedTrack: true), "-00:00")
+        XCTAssertEqual(AmpXCompactTimeLayout.text(current: 500, duration: 100, remaining: true, hasLoadedTrack: true), "-0:00")
     }
 
     func testUnknownAndMalformedTimesAreSafe() {
         for value in [Double.nan, .infinity, -.infinity, Double.greatestFiniteMagnitude] {
-            XCTAssertEqual(AmpXCompactTimeLayout.text(current: value, duration: 120, remaining: false, hasLoadedTrack: true), "00:00")
-            XCTAssertEqual(AmpXCompactTimeLayout.text(current: 5, duration: value, remaining: true, hasLoadedTrack: true), "00:00")
+            XCTAssertEqual(AmpXCompactTimeLayout.text(current: value, duration: 120, remaining: false, hasLoadedTrack: true), "0:00")
+            XCTAssertEqual(AmpXCompactTimeLayout.text(current: 5, duration: value, remaining: true, hasLoadedTrack: true), "0:00")
         }
-        XCTAssertEqual(AmpXCompactTimeLayout.text(current: -1, duration: 120, remaining: false, hasLoadedTrack: true), "00:00")
-        XCTAssertEqual(AmpXCompactTimeLayout.text(current: 5, duration: 0, remaining: true, hasLoadedTrack: true), "00:00")
-        XCTAssertEqual(AmpXCompactTimeLayout.text(current: 5, duration: 120, remaining: false, hasLoadedTrack: false), "00:00")
+        XCTAssertEqual(AmpXCompactTimeLayout.text(current: -1, duration: 120, remaining: false, hasLoadedTrack: true), "0:00")
+        XCTAssertEqual(AmpXCompactTimeLayout.text(current: 5, duration: 0, remaining: true, hasLoadedTrack: true), "0:00")
+        XCTAssertEqual(AmpXCompactTimeLayout.text(current: 5, duration: 120, remaining: false, hasLoadedTrack: false), "0:00")
     }
 
     func testNegativeLongTimerFitsInsideItsOwnRectangle() {

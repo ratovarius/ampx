@@ -1,9 +1,20 @@
 import AppKit
 
-final class AmpXModuleHeaderView: AmpXDrawingView {
+final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
     enum HeaderButton {
-        case minimize, collapse, close
+        case minimize, collapse, expand, close
+
+        var accessibilityLabel: String {
+            switch self {
+            case .minimize: "Minimize"
+            case .collapse: "Collapse"
+            case .expand: "Expand"
+            case .close: "Close"
+            }
+        }
     }
+
+    static let brandColor = NSColor(srgbRed: 1, green: 0.8, blue: 0.08, alpha: 1)
 
     let moduleID: AmpXModuleID
     var onCollapse: (() -> Void)?
@@ -24,6 +35,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
     init(moduleID: AmpXModuleID, skin: any AmpXSkin) {
         self.moduleID = moduleID
         super.init(skin: skin)
+        setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(self.accessibilityTitle(for: moduleID))
         setAccessibilityHelp("Module header")
@@ -53,6 +65,14 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
 
     // MARK: - Geometry (reference coordinates scaled with the module width)
 
+    /// Library and ENTHEA keep this header while collapsed; its collapse key then expands.
+    var isModuleCollapsed = false {
+        didSet {
+            needsDisplay = true
+            needsLayout = true
+        }
+    }
+
     /// Playlist headers stretch: reference geometry at scale 1, title centered, buttons right-anchored.
     var stretchesHorizontally = false {
         didSet { needsDisplay = true }
@@ -81,26 +101,49 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         self.scaled(CGRect(x: 4, y: 2, width: 29, height: 24.5))
     }
 
+    private var usesInsetHeader: Bool {
+        self.moduleID == .player || self.moduleID == .equalizer || self.moduleID == .playlist
+    }
+
     func headerButtonLayout() -> [(button: HeaderButton, frame: CGRect)] {
         var layout: [(button: HeaderButton, frame: CGRect)] = []
         if self.moduleID == .player {
             layout.append((.minimize, self.scaled(AmpXMetrics.headerMinimizeButton)))
         }
-        layout.append((.collapse, self.scaled(AmpXMetrics.headerCollapseButton)))
+        layout.append((self.isModuleCollapsed ? .expand : .collapse, self.scaled(AmpXMetrics.headerCollapseButton)))
         layout.append((.close, self.scaled(AmpXMetrics.headerCloseButton)))
-        let offset = self.rightAnchorOffset
+        let offset = self.rightAnchorOffset - (self.usesInsetHeader ? 2 * self.scale : 0)
         guard offset != 0 else { return layout }
         return layout.map { ($0.button, $0.frame.offsetBy(dx: offset, dy: 0)) }
     }
 
+    // MARK: - Tooltips
+
+    /// The keys are drawn rather than hosted as views, so each needs a tooltip rectangle.
+    override func layout() {
+        super.layout()
+        removeAllToolTips()
+        for item in self.headerButtonLayout() {
+            addToolTip(item.frame, owner: self, userData: nil)
+        }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
+    func view(_: NSView, stringForToolTip _: NSView.ToolTipTag, point: NSPoint, userData _: UnsafeMutableRawPointer?) -> String {
+        self.headerButton(at: point)?.accessibilityLabel ?? ""
+    }
+
     private var brandLabel: AmpXLabel {
-        let isPlayer = self.moduleID == .player
-        return AmpXLabel(
+        AmpXLabel(
             text: "AmpX",
             color: skin.text,
-            fontSize: (isPlayer ? 20 : 18) * self.scale,
+            fontSize: 18 * self.scale,
             weight: .semibold,
-            tracking: (isPlayer ? 0.8 : 0.6) * self.scale
+            tracking: 0.6 * self.scale
         )
     }
 
@@ -118,8 +161,8 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
     private var titlePlacement: TitlePlacement? {
         switch self.moduleID {
         case .player: nil
-        case .equalizer: TitlePlacement(brandInkX: 175.5, titleInkX: 243.5, baseline: 21, ruleGapBefore: 19.5, ruleGapAfter: 18)
-        case .playlist: TitlePlacement(brandInkX: 185, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
+        case .equalizer: TitlePlacement(brandInkX: 171.5, titleInkX: 239.5, baseline: 21, ruleGapBefore: 15.5, ruleGapAfter: 18)
+        case .playlist: TitlePlacement(brandInkX: 181, titleInkX: 240.5, baseline: 21, ruleGapBefore: 14.5, ruleGapAfter: 16)
         case .enthea: TitlePlacement(brandInkX: nil, titleInkX: 243.5, baseline: 21, ruleGapBefore: 19.5, ruleGapAfter: 16.5)
         case .library: TitlePlacement(brandInkX: nil, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
         }
@@ -161,12 +204,16 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
             in: self.scaled(AmpXMetrics.headerBrandGlyph),
             context: context,
             skin: skin,
-            color: NSColor(srgbRed: 1, green: 0.8, blue: 0.08, alpha: 1)
+            color: Self.brandColor
         )
         self.drawTitleAndRules(in: context, backingScale: backingScale)
         for item in self.headerButtonLayout() {
             self.drawButton(item.button, frame: item.frame, in: context, backingScale: backingScale)
         }
+    }
+
+    private var ruleY: CGFloat {
+        (AmpXMetrics.headerRuleY + (self.usesInsetHeader ? 1 : 0)) * self.scale
     }
 
     private func drawTitleAndRules(in context: CGContext, backingScale: CGFloat) {
@@ -175,7 +222,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
             return
         }
         let group = self.titleGroupFrame
-        let ruleY = AmpXMetrics.headerRuleY * self.scale
+        let ruleY = self.ruleY
         let ruleHeight = AmpXMetrics.headerRuleHeight * self.scale
         let leftMaxX = group.minX - AmpXMetrics.headerRuleGapBeforeTitle * self.scale
         let rightMinX = group.maxX + AmpXMetrics.headerRuleGapAfterTitle * self.scale
@@ -213,7 +260,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
         let titleX = titleInkX - titleInk.minX
         let baseline = placement.baseline * self.scale
 
-        let ruleY = AmpXMetrics.headerRuleY * self.scale
+        let ruleY = self.ruleY
         let ruleHeight = AmpXMetrics.headerRuleHeight * self.scale
         let leftMinX = AmpXMetrics.headerRuleMinX * self.scale
         let leftMaxX = brandInkX - placement.ruleGapBefore * self.scale
@@ -252,6 +299,9 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
             glyphRect = AmpXMetrics.headerMinimizeGlyph
         case .collapse:
             icon = .collapse
+            glyphRect = AmpXMetrics.headerCollapseGlyph
+        case .expand:
+            icon = .expand
             glyphRect = AmpXMetrics.headerCollapseGlyph
         case .close:
             icon = .close
@@ -337,15 +387,32 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
 
         let released = self.headerButton(at: convert(event.locationInWindow, from: nil))
         // A key fires only when the click that pressed it is released over it.
-        switch pressed == released ? released : nil {
+        if let released, pressed == released {
+            self.perform(released)
+        }
+    }
+
+    private func perform(_ button: HeaderButton) {
+        switch button {
         case .close:
             self.onClose?()
-        case .collapse:
+        case .collapse, .expand:
             self.onCollapse?()
         case .minimize:
             self.onMinimize?()
-        case nil:
-            break
+        }
+    }
+
+    /// The keys are drawn rather than hosted as views, so they need elements of their own.
+    override func accessibilityChildren() -> [Any]? {
+        self.headerButtonLayout().map { item in
+            let element = AmpXHeaderKeyAccessibilityElement(header: self, frame: item.frame) { [weak self] in
+                self?.perform(item.button)
+            }
+            element.setAccessibilityRole(.button)
+            element.setAccessibilityParent(self)
+            element.setAccessibilityLabel(item.button.accessibilityLabel)
+            return element
         }
     }
 
@@ -356,7 +423,8 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
             actions.append(NSAccessibilityCustomAction(name: "Minimize", target: self, selector: #selector(self.accessibilityMinimize)))
         }
 
-        actions.append(NSAccessibilityCustomAction(name: "Collapse", target: self, selector: #selector(self.accessibilityCollapse)))
+        let collapse = self.isModuleCollapsed ? "Expand" : "Collapse"
+        actions.append(NSAccessibilityCustomAction(name: collapse, target: self, selector: #selector(self.accessibilityCollapse)))
         actions.append(NSAccessibilityCustomAction(name: "Close", target: self, selector: #selector(self.accessibilityClose)))
 
         return actions
@@ -374,6 +442,28 @@ final class AmpXModuleHeaderView: AmpXDrawingView {
 
     @objc func accessibilityMinimize() -> Bool {
         self.onMinimize?()
+        return true
+    }
+}
+
+private final class AmpXHeaderKeyAccessibilityElement: NSAccessibilityElement {
+    private weak var header: NSView?
+    private let frame: CGRect
+    private let press: () -> Void
+
+    init(header: NSView, frame: CGRect, press: @escaping () -> Void) {
+        self.header = header
+        self.frame = frame
+        self.press = press
+        super.init()
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        self.header.map { NSAccessibility.screenRect(fromView: $0, rect: self.frame) } ?? .zero
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        self.press()
         return true
     }
 }

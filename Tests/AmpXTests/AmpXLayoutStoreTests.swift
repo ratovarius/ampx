@@ -18,6 +18,32 @@ final class AmpXLayoutStoreTests: XCTestCase {
         AmpXLayoutStore(defaults: defaults, screen: self.screen)
     }
 
+    func testOnlyLegacyAlignedStackClosesTwoPointGap() throws {
+        let (defaults, name) = self.isolatedDefaults()
+        defer { self.cleanup(name) }
+        let store = self.store(defaults)
+        let original = AmpXLayoutStore.defaultLayout(for: self.screen)
+        for (dx, gap, oldEQ) in [(0, 2, false), (0, 2, true), (8, 2, false), (0, 6, false)] {
+            var layout = original
+            layout.frames[.playlist] = layout.frames[.playlist]?.offsetBy(dx: CGFloat(dx), dy: -CGFloat(gap))
+            if oldEQ {
+                layout.frames[.equalizer]?.origin.y -= 2
+                layout.frames[.equalizer]?.size.height += 2
+            }
+            store.save(layout)
+            XCTAssertEqual(store.load().frames[.playlist], layout.frames[.playlist])
+            let key = AmpXLayoutStore.storageKey
+            let data = try XCTUnwrap(defaults.data(forKey: key))
+            var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            legacy.removeValue(forKey: "stackGeometryVersion")
+            defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: key)
+            let expected = dx == 0 && gap == 2 ? original : layout
+            let restored = store.load()
+            XCTAssertEqual(restored.frames[.equalizer], expected.frames[.equalizer])
+            XCTAssertEqual(restored.frames[.playlist], expected.frames[.playlist])
+        }
+    }
+
     func testRoundTripPersistsAllFrames() {
         let (defaults, name) = self.isolatedDefaults()
         defer { cleanup(name) }

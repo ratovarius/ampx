@@ -194,6 +194,11 @@ enum TrackMetadataLoader {
 
     /// Seconds (0 when unknown) and whether AVFoundation failed to load the duration.
     private static func duration(of asset: AVURLAsset) async -> (TimeInterval, Bool) {
+        // AVURLAsset can estimate variable-bitrate Opus duration incorrectly. Match playback's frame count.
+        if self.codec(for: asset.url) == "opus", let file = try? AVAudioFile(forReading: asset.url),
+           file.length > 0, file.fileFormat.sampleRate > 0 {
+            return (Double(file.length) / file.fileFormat.sampleRate, false)
+        }
         do {
             let raw = try await CMTimeGetSeconds(asset.load(.duration))
             return (raw.isFinite && raw > 0 ? raw : 0, false)

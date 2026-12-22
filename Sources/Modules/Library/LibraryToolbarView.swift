@@ -30,7 +30,9 @@ final class LibraryToolbarView: AmpXDrawingView {
         self.bpmMax.setAccessibilityLabel("Maximum BPM")
         self.clearBpmButton.label = "✕"
         self.clearBpmButton.accessibilityTitle = "Clear BPM range"
+        self.clearBpmButton.toolTip = "Clear the BPM range"
         self.clearButton.label = "CLEAR"
+        self.clearButton.toolTip = "Clear the search and every filter"
         self.clearButton.applyKeyLabelStyle()
         self.clearBpmButton.applyKeyLabelStyle()
         for view in [self.search, self.bpmMin, self.bpmMax, self.clearBpmButton, self.clearButton] as [NSView] {

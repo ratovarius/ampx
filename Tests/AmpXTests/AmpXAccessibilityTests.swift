@@ -121,4 +121,73 @@ final class AmpXAccessibilityTests: XCTestCase {
         coordinator.closeModule(.playlist)
         XCTAssertEqual(coordinator.focusedModuleID, .player)
     }
+
+    func testExpandedControlsAreReachableByAssistiveTools() throws {
+        let coordinator = self.makeCoordinator()
+        for id in [AmpXModuleID.player, .equalizer, .playlist] {
+            let content = try XCTUnwrap(coordinator.moduleView(for: id)?.content)
+            for control in Self.descendants(of: content) where control is AmpXButton || control is AmpXSlider {
+                XCTAssertTrue(control.isAccessibilityElement(), "\(id) \(control.accessibilityLabel() ?? "unnamed")")
+                XCTAssertFalse(control.accessibilityLabel()?.isEmpty ?? true, "\(id) \(type(of: control)) needs a label")
+            }
+        }
+        let playlist = try XCTUnwrap(coordinator.moduleView(for: .playlist)?.content)
+        let scrollbar = try XCTUnwrap(Self.descendants(of: playlist).first { $0 is AmpXScrollbar })
+        XCTAssertTrue(scrollbar.isAccessibilityElement())
+    }
+
+    func testContinuousSliderStepsByFivePercent() {
+        let slider = AmpXSlider(skin: ClassicModernSkin())
+        slider.setValue(0.5, sendChange: false)
+
+        XCTAssertTrue(slider.accessibilityPerformIncrement())
+        XCTAssertEqual(slider.value, 0.55, accuracy: 0.0001)
+        XCTAssertTrue(slider.accessibilityPerformDecrement())
+        XCTAssertEqual(slider.value, 0.5, accuracy: 0.0001)
+    }
+
+    func testSeekBarReadsPlaybackTimeAndSeeks() throws {
+        let bar = PositionBarView(skin: ClassicModernSkin())
+        bar.updatePlayback(current: 60, duration: 200)
+        let slider = try XCTUnwrap(bar.subviews.compactMap { $0 as? AmpXSlider }.first)
+        var sought: TimeInterval?
+        bar.onChange = { sought = $0 }
+
+        XCTAssertEqual(slider.accessibilityLabel(), "Position")
+        XCTAssertEqual(slider.accessibilityValue() as? String, "1:00")
+        XCTAssertTrue(slider.accessibilityPerformIncrement())
+        XCTAssertEqual(try XCTUnwrap(sought), 70, accuracy: 0.001)
+    }
+
+    func testHeaderKeysAreAccessibilityButtons() throws {
+        let header = AmpXModuleHeaderView(moduleID: .player, skin: ClassicModernSkin())
+        header.frame = CGRect(x: 0, y: 0, width: AmpXMetrics.compositionWidth, height: AmpXMetrics.headerHeight)
+        var pressed: [String] = []
+        header.onMinimize = { pressed.append("Minimize") }
+        header.onCollapse = { pressed.append("Collapse") }
+        header.onClose = { pressed.append("Close") }
+
+        let keys = try XCTUnwrap(header.accessibilityChildren() as? [NSAccessibilityElement])
+        XCTAssertEqual(keys.map { $0.accessibilityLabel() }, ["Minimize", "Collapse", "Close"])
+        for key in keys {
+            XCTAssertEqual(key.accessibilityRole(), .button)
+            XCTAssertTrue(key.accessibilityPerformPress())
+        }
+        XCTAssertEqual(pressed, ["Minimize", "Collapse", "Close"])
+    }
+
+    private func makeCoordinator() -> AmpXHostCoordinator {
+        let coordinator = AmpXHostCoordinator(
+            state: AmpXModuleState(),
+            skin: ClassicModernSkin(),
+            layoutStore: makeIsolatedLayoutStore()
+        )
+        coordinator.showAll()
+        self.addTeardownBlock { @MainActor in coordinator.hideAllWindowsForTesting() }
+        return coordinator
+    }
+
+    private static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + self.descendants(of: $0) }
+    }
 }

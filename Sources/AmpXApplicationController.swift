@@ -12,6 +12,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     private let playsStartupSound: Bool
     private var playbackCoordinationBound = false
+    private lazy var shortcutsWindow = AmpXShortcutsWindow()
 
     init(
         audioPlayer: AudioPlayer,
@@ -28,9 +29,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         super.init()
     }
 
-    func start() {
+    /// `opening`: files that launched AmpX from the Finder; they play instead of the startup sound.
+    func start(opening urls: [URL] = []) {
         self.bindPlaybackCoordinationIfNeeded()
-        self.loadStartupSoundIfNeeded()
+        if urls.isEmpty {
+            self.loadStartupSoundIfNeeded()
+        } else {
+            self.playlistManager.openFiles(urls)
+        }
         self.wirePlayerMenuButton()
         self.hosts.showAll()
         if let libraryController = self.libraryController {
@@ -86,7 +92,18 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
             return self.hosts.isEntheaEnabled
+        case #selector(self.toggleRemainingTime(_:)):
+            menuItem.state = self.hosts.showsRemainingTime ? .on : .off
+            return true
+        case #selector(self.toggleVolumeNormalization(_:)):
+            menuItem.state = self.audioPlayer.volumeNormalizationEnabled ? .on : .off
+            return true
+        case #selector(self.minimize(_:)):
+            return self.hosts.window(for: .player)?.isVisible == true
         case #selector(self.toggleCollapseModule(_:)):
+            let module = self.hosts.focusedModuleID
+            let verb = self.hosts.state.collapsed.contains(module) ? "Expand" : "Collapse"
+            menuItem.title = "\(verb) \(module.title)"
             return true
         default:
             return true
@@ -120,6 +137,20 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.playlistManager.saveM3UPlaylist()
     }
 
+    // MARK: - Edit
+
+    /// ⌘F from any window; with the Library focused, `AmpXKeyRouter` handles the key itself.
+    @objc func findInLibrary(_: Any?) {
+        if self.hosts.state.closed.contains(.library) {
+            self.hosts.reopenModule(.library)
+        }
+        if self.hosts.state.collapsed.contains(.library) {
+            self.hosts.setCollapsed(.library, false)
+        }
+        self.hosts.window(for: .library)?.makeKeyAndOrderFront(nil)
+        (self.hosts.moduleView(for: .library)?.content as? LibraryModuleContent)?.focusSearch()
+    }
+
     // MARK: - Playback
 
     @objc func togglePlayPause(_: Any?) {
@@ -146,6 +177,22 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.playlistManager.next()
     }
 
+    @objc func volumeUp(_: Any?) {
+        self.audioPlayer.stepVolume(up: true)
+    }
+
+    @objc func volumeDown(_: Any?) {
+        self.audioPlayer.stepVolume(up: false)
+    }
+
+    @objc func toggleRemainingTime(_: Any?) {
+        self.hosts.performPlayerCommand(.toggleTimeMode)
+    }
+
+    @objc func toggleVolumeNormalization(_: Any?) {
+        self.audioPlayer.setVolumeNormalizationEnabled(!self.audioPlayer.volumeNormalizationEnabled)
+    }
+
     @objc func toggleShuffle(_: Any?) {
         self.playlistManager.shuffleEnabled.toggle()
     }
@@ -168,13 +215,18 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.toggleModule(.enthea)
     }
 
-    // MARK: - Window
-
     @objc func toggleLibrary(_: Any?) {
         self.toggleModule(.library)
     }
 
-    @objc func showAmpX(_: Any?) {
+    // MARK: - Window
+
+    /// Same as the Player's own button: the other windows hide with it.
+    @objc func minimize(_: Any?) {
+        self.hosts.handlePlayerHeaderMinimize()
+    }
+
+    @objc func showAllWindows(_: Any?) {
         self.hosts.showAll()
     }
 
@@ -185,6 +237,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// ⌘W closes the key module window; on the Player that quits, as in Winamp.
     @objc func closeModuleWindow(_: Any?) {
         self.hosts.closeKeyModule()
+    }
+
+    @objc func showKeyboardShortcuts(_: Any?) {
+        self.shortcutsWindow.show()
     }
 
     @objc func popUpPlayerMenu(from sender: Any?) {

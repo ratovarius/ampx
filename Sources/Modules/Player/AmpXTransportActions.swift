@@ -16,4 +16,18 @@ enum AmpXTransportActions {
         default: nil
         }
     }
+
+    /// Name and global shortcut (`AmpXKeyRouter`) of a transport key.
+    static func toolTip(for icon: AmpXIcon) -> String? {
+        switch icon {
+        case .previous: "Previous (Z)"
+        case .play: "Play (X)"
+        case .pause: "Pause (C)"
+        case .stop: "Stop (V)"
+        case .next: "Next (B)"
+        case .eject: "Add files (L)"
+        case .repeat: "Repeat (R)"
+        default: nil
+        }
+    }
 }

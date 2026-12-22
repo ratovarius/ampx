@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Content-local pane frames of the Library window (Library Module spec § Layout): toolbar on top, footer at
-/// the bottom, and between them GENRE over ARTIST (230 pt), the track table, and the MIXES WELL sidebar.
+/// the bottom, and between them GENRE over ARTIST, the track table, and the MIXES WELL sidebar.
 enum LibraryModuleLayout {
     struct Frames {
         var toolbar: CGRect
@@ -12,9 +12,27 @@ enum LibraryModuleLayout {
         var footer: CGRect
     }
 
-    static let facetColumnWidth: CGFloat = 230
-    static let gutter: CGFloat = 6
-    static let insets = (top: CGFloat(8), left: CGFloat(10), bottom: CGFloat(8), right: CGFloat(10))
+    static let facetColumnWidth: CGFloat = 190
+    static let gutter: CGFloat = 8
+    static let insets = (top: CGFloat(7), left: CGFloat(17.5), bottom: CGFloat(13.5), right: CGFloat(17.5))
+
+    /// The rows area inside a list's display well; the well's lip stays visible around it.
+    static func rowsViewport(in well: CGRect) -> CGRect {
+        let lip = AmpXMetrics.playlistRowsWellOutsets
+        return CGRect(
+            x: well.minX + lip.left,
+            y: well.minY + lip.top,
+            width: max(0, well.width - lip.left - lip.right),
+            height: max(0, well.height - lip.top - lip.bottom)
+        )
+    }
+
+    /// A list's display well beside its scrollbar: the whole area below `top`, less the bar and a 1 pt gap.
+    static func listWell(in bounds: CGRect, top: CGFloat) -> CGRect {
+        CGRect(
+            x: 0, y: top, width: max(0, bounds.width - AmpXMetrics.playlistScrollbar.width - 1), height: max(0, bounds.height - top)
+        )
+    }
 
     static func frames(size: CGSize) -> Frames {
         let inner = CGRect(

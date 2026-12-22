@@ -113,6 +113,12 @@ final class LibraryBrowserModel: ObservableObject {
         }
     }
 
+    /// Adds the selection's available rows and plays the first, keeping the rest of the playlist.
+    func playNow() async {
+        guard let tracks = await self.playableTracks(self.rows.filter { self.selection.contains($0.id) }) else { return }
+        self.playlist.addAndPlay(tracks)
+    }
+
     /// Appends rows (MIXES WELL's + QUEUE) with the same availability re-check and bookmark registration as
     /// `enqueue`; beeps when none is available.
     func append(_ rows: [LibraryRow]) async {

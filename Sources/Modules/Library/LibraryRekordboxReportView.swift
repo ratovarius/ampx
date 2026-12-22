@@ -92,7 +92,7 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
     private var listViewport: CGRect {
         let top = Self.summaryTop + CGFloat(self.summaryLines.count) * Self.lineHeight + 10
         return CGRect(
-            x: 0, y: top, width: max(0, bounds.width - AmpXMetrics.playlistScrollbar.width),
+            x: 0, y: top, width: max(0, bounds.width - AmpXMetrics.playlistScrollbar.width - 3),
             height: max(0, bounds.height - top - Self.footerHeight)
         )
     }
@@ -112,7 +112,7 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         super.layout()
         let viewport = self.listViewport
         self.scrollbar.frame = CGRect(
-            x: bounds.width - AmpXMetrics.playlistScrollbar.width, y: viewport.minY,
+            x: viewport.maxX, y: viewport.minY,
             width: AmpXMetrics.playlistScrollbar.width, height: viewport.height
         )
         self.scrollbar.contentLength = CGFloat(self.entryLines.count) * Self.lineHeight
@@ -123,8 +123,7 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.setFillColor(skin.display.cgColor)
-        context.fill(bounds)
+        skin.displayWell(bounds, in: context, backingScale: window?.backingScaleFactor ?? 1)
         var baseline = Self.summaryTop + 13
         for (index, line) in self.summaryLines.enumerated() {
             let text = LibraryTrackTableView.fittedText(line, width: bounds.width - 24, skin: skin)
