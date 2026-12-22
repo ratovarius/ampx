@@ -26,6 +26,15 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             }
         }
     }
+    /// What the Automix window shows and controls; set by the application once Automix exists.
+    var automix: AutomixCoordinator? {
+        didSet {
+            (self.moduleViews[.automix]?.content as? AutomixModuleContent)?.coordinator = self.automix
+            (self.moduleViews[.automix]?.compactContent as? AutomixCompactContent)?.coordinator = self.automix
+            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.followAutomix(self.automix?.settings)
+            self.automix?.isShown = self.isOpen(.automix)
+        }
+    }
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.
@@ -431,6 +440,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 : AmpXEffectiveVisibility.windowInputs(collapsed: collapsed, closed: closed, window: self.window(for: moduleID))
             moduleView.applyPresentationVisibility(inputs.presentationVisibility(hasCompactPresentation: moduleView.compactContent != nil))
         }
+        self.automix?.isShown = self.isOpen(.automix)
         if let playerContent = self.moduleViews[.player]?.content as? PlayerModuleContent {
             playerContent.updateModuleToggleStates(
                 eqOpen: !self.state.closed.contains(.equalizer),
@@ -529,6 +539,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 } else {
                     nil
                 }
+            case .automix:
+                AutomixCompactContent(skin: self.skin, audioPlayer: self.audioPlayer)
             default:
                 nil
             }
@@ -567,6 +579,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             )
         case .library:
             self.makeLibraryContent()
+        case .automix:
+            AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
         }
     }
 

@@ -206,6 +206,11 @@ enum AmpXMenuBuilder {
             target: application
         )
         menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.mixNow.rawValue,
+            action: #selector(AmpXApplicationController.mixNow(_:)),
+            target: application
+        )
         menu.addItem(.separator())
         menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.remainingTime.rawValue,
@@ -275,7 +280,6 @@ enum AmpXMenuBuilder {
         group(.transition, TransitionStyle.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixTransition(_:)))
         menu.addItem(.separator())
         menu.addItem(titled: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
-        group(.pickFrom, PickPool.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixPickFrom(_:)))
         return menu
     }
 
@@ -298,6 +302,11 @@ enum AmpXMenuBuilder {
             target: application,
             keyEquivalent: "l",
             modifiers: .command
+        )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.automix.rawValue,
+            action: #selector(AmpXApplicationController.toggleAutomixWindow(_:)),
+            target: application
         )
         if application.hosts.isEntheaEnabled {
             menu.addItem(

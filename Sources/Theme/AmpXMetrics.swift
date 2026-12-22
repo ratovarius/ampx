@@ -8,6 +8,7 @@ enum AmpXMetrics {
     static let equalizerHeight = playerHeight
     static let playlistHeight: CGFloat = 305
     static let entheaHeight: CGFloat = 290
+    static let automixHeight: CGFloat = 255
     static let moduleGap: CGFloat = 6
 
     static let headerHeight: CGFloat = 28.5
@@ -129,6 +130,24 @@ enum AmpXMetrics {
     static let spectrumSegmentPitch: CGFloat = 6.9
 
     // MARK: - Equalizer (content coordinates, ReferenceMeasurementsV2 eq-measurements-v2)
+
+    // MARK: - Automix (content coordinates; the mockup's are the window's, a header higher)
+
+    static let automixKeyFontSize: CGFloat = 11
+    static let automixWaveforms = CGRect(x: 18, y: 67 - headerHeight, width: 454, height: 122)
+    static let automixStatus = CGRect(x: 18, y: 195 - headerHeight, width: 454, height: 46)
+    static let automixOnKey = automixKey(x: 18, width: 50)
+    static let automixBlendKeys = [76, 104, 132].map { automixKey(x: $0, width: 28) }
+    static let automixBassSwapKey = automixKey(x: 204, width: 76)
+    static let automixCrossfadeKey = automixKey(x: 280, width: 76)
+    static let automixAutoAddKey = automixKey(x: 374, width: 98)
+    static let automixMixNowKey = automixKey(x: 374, y: 195, width: 98)
+
+    private static func automixKey(x: CGFloat, y: CGFloat = 36, width: CGFloat) -> CGRect {
+        CGRect(x: x, y: y - self.headerHeight, width: width, height: 25)
+    }
+
+    // MARK: - Equalizer keys
 
     static let eqOnToggle = CGRect(x: 17, y: 9, width: 56, height: 28)
     static let eqAutoToggle = CGRect(x: 77, y: 9, width: 72, height: 28)

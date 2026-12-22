@@ -128,4 +128,37 @@ final class MixesWellTests: XCTestCase {
         XCTAssertNil(MixesWell.nextPick(reference: reference, tempo: 128, pool: [reference, only], excluded: [only.id]))
         XCTAssertNil(MixesWell.nextPick(reference: reference, tempo: 128, pool: [], excluded: []))
     }
+
+    /// Automix window spec § AUTO-ADD picks.
+    func testPickPrefersGenreThenKeyThenTempo() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let sameGenre = self.row("sameGenre", bpm: 131, camelot: "9A", genre: "techno")
+        let otherGenre = self.row("otherGenre", bpm: 128, camelot: "8A", genre: "House")
+        let closest = self.row("closest", bpm: 128, camelot: "3B")
+        let pool = [closest, otherGenre, sameGenre]
+        func pick(_ excluded: Set<UUID>) -> String? {
+            MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: excluded)?.title
+        }
+        XCTAssertEqual(pick([]), "sameGenre")
+        XCTAssertEqual(pick([sameGenre.id]), "otherGenre")
+        XCTAssertEqual(pick([sameGenre.id, otherGenre.id]), "closest")
+    }
+
+    func testPickClosestTempoInsideGroup() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let pool = [self.row("far", bpm: 126, camelot: "8A"), self.row("near", bpm: 128.5, camelot: "9A")]
+        XCTAssertEqual(MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: [])?.title, "near")
+    }
+
+    func testPickWithoutReferenceGenre() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A", genre: nil)
+        let pool = [self.row("a", bpm: 130, camelot: "8A", genre: nil), self.row("b", bpm: 128, camelot: "8A", genre: "House")]
+        XCTAssertEqual(MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: [])?.title, "b")
+    }
+
+    func testPickOutsideWindowIsLastResort() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let pool = [self.row("x", bpm: 150, camelot: "8A")]
+        XCTAssertEqual(MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: [])?.title, "x")
+    }
 }

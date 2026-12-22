@@ -45,8 +45,10 @@ final class PlayerModuleContent: AmpXModuleContent {
     private let positionBar: PositionBarView
     private let eqToggle: AmpXButton
     private let plToggle: AmpXButton
+    let automixLight: AutomixLightView
     private var transportButtons: [AmpXButton] = []
     private var cancellables = Set<AnyCancellable>()
+    private var automixSubscription: AnyCancellable?
 
     private var isPlaying = false
     private var isPaused = false
@@ -77,6 +79,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.positionBar = PositionBarView(skin: skin)
         self.eqToggle = AmpXButton(skin: skin)
         self.plToggle = AmpXButton(skin: skin)
+        self.automixLight = AutomixLightView(skin: skin)
         super.init(skin: skin)
         self.configureControls()
         self.bindModels()
@@ -93,7 +96,14 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.plToggle.isActive = plOpen
     }
 
+    /// Follows Automix's switch with the light beside the channel labels.
+    func followAutomix(_ settings: AutomixSettingsStore?) {
+        self.automixSubscription = settings?.$settings.sink { [weak automixLight] in automixLight?.isOn = $0.enabled }
+    }
+
     private func configureControls() {
+        self.automixLight.action = { [weak self] in self?.onToggleModule(.automix) }
+        self.addSubview(self.automixLight)
         self.timeDisplay.audioPlayer = self.audioPlayer
         self.positionBar.audioPlayer = self.audioPlayer
 
@@ -241,6 +251,10 @@ final class PlayerModuleContent: AmpXModuleContent {
             self?.isPaused = paused
             self?.needsDisplay = true
         }.store(in: &self.cancellables)
+        self.audioPlayer.$isBlending
+            .removeDuplicates()
+            .sink { [weak automixLight] in automixLight?.isMixing = $0 }
+            .store(in: &self.cancellables)
         self.audioPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isPlaying in
@@ -419,6 +433,8 @@ final class PlayerModuleContent: AmpXModuleContent {
             y: Self.trackTitleOrigin.y - titleFrame.minY
         )
         self.timeDisplay.frame = Self.timerViewFrame
+        // Its place doesn't depend on the readouts.
+        self.automixLight.frame = Self.metadataLayout(bitrate: "", sampleRate: "", skin: self.skin).item(.automix)?.rect ?? .zero
         self.volumeSlider.frame = AmpXMetrics.playerVolume
         self.volumeSlider.trackSize = CGSize(width: AmpXMetrics.playerVolume.width, height: AmpXMetrics.playerSliderTrackHeight)
         self.balanceSlider.frame = AmpXMetrics.playerBalance
@@ -463,11 +479,11 @@ final class PlayerModuleContent: AmpXModuleContent {
         )
         let mono = reference?.isMono ?? self.isMono
         let stereo = reference?.isStereo ?? self.isStereo
-        for item in layout.items {
+        for item in layout.items where item.role != .automix {
             let color: NSColor = switch item.role {
             case .mono: mono ? skin.green : skin.textDim
             case .stereo: stereo ? skin.green : skin.textDim
-            case .kbps, .kHz: skin.text
+            case .kbps, .kHz, .automix: skin.text
             case .bitrate, .sampleRate: skin.green
             }
             AmpXLabel(text: item.text, color: color, fontSize: item.fontSize, weight: item.weight)
@@ -541,6 +557,9 @@ extension PlayerModuleContent {
             item(.kbps, "kbps", size: 12.5, weight: .regular) { _ in AmpXMetrics.playerKbpsInk.minX - 1.07 },
             numeric(.sampleRate, sampleRate, well: AmpXMetrics.playerSampleRateWell),
             item(.kHz, "kHz", size: 12.5, weight: .regular) { _ in AmpXMetrics.playerKHzInk.minX - 1.07 },
+            item(.automix, AutomixLightView.text, size: AutomixLightView.fontSize, weight: .regular) {
+                (AmpXMetrics.playerKHzInk.maxX + AmpXMetrics.playerMonoInk.minX - $0) / 2
+            },
             item(.mono, "mono", size: 12.5, weight: .regular) { AmpXMetrics.playerMonoInk.maxX + 0.75 - $0 },
             item(.stereo, "stereo", size: 12.5, weight: .regular) { AmpXMetrics.playerStereoInk.maxX + 0.75 - $0 },
         ])
@@ -549,7 +568,10 @@ extension PlayerModuleContent {
 
 struct PlayerMetadataLayout {
     enum Role {
-        case bitrate, kbps, sampleRate, kHz, mono, stereo
+        case bitrate, kbps, sampleRate, kHz
+        /// Drawn by `AutomixLightView`.
+        case automix
+        case mono, stereo
     }
 
     struct Item {
