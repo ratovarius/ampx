@@ -281,8 +281,6 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixTransition(_:))), ["Crossfade"])
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixLastPhraseBlend(_:))), ["16 Bars"])
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixLongestBlend(_:))), ["32 Bars"])
-        XCTAssertEqual(self.checked(options, #selector(app.toggleAutomixGlideBack(_:))), [])
-        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixGlideSpeed(_:))), ["0.1 BPM per 4 Bars"])
         XCTAssertEqual(self.checked(options, #selector(app.toggleAutomixContinuation(_:))), [AmpXMenuCatalog.AutomixOption.Toggle.continuation.rawValue])
         XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixPickFrom(_:))), ["Current view"])
     }
@@ -298,13 +296,10 @@ final class AmpXMenuBuilderTests: XCTestCase {
         application.perform(longest64.action, with: longest64)
         let whole = try XCTUnwrap(options.items.first { $0.title == "Whole library" })
         application.perform(whole.action, with: whole)
-        let glide = try XCTUnwrap(options.items.first { $0.title == AmpXMenuCatalog.AutomixOption.Toggle.glideBack.rawValue })
-        application.perform(glide.action, with: glide)
         let settings = application.automixSettings.settings
         XCTAssertEqual(settings.transition, .bassSwap)
         XCTAssertEqual(settings.longestBlendBars, 64)
         XCTAssertEqual(settings.pickFrom, .wholeLibrary)
-        XCTAssertTrue(settings.glideBack)
         application.toggleAutomix(nil)
         XCTAssertTrue(application.automixSettings.settings.enabled)
     }

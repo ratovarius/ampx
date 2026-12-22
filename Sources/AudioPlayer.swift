@@ -1214,7 +1214,7 @@ extension AudioPlayer {
         return true
     }
 
-    /// Sets the live deck's tempo rate (the glide back).
+    /// Sets the live deck's tempo rate (easing back to its own tempo).
     func setLiveRate(_ rate: Double) {
         self.liveRate = rate
         self.audioQueue.async { [weak self] in
@@ -1364,9 +1364,15 @@ extension AudioPlayer {
         graph.decks[transition.incoming].setLowCut(false)
         self.stopBlendTimer()
         self.transition = nil
-        let outgoingIndex = transition.outgoing
+        let (outgoingIndex, incomingIndex) = (transition.outgoing, transition.incoming)
+        let rate = Double(graph.decks[incomingIndex].timePitch.rate)
+        let token = transition.prepared.token
         self.runOnMainActor(weak: self) { player in
             player.isBlending = false
+            // Per-bar updates may have moved the rate since the switch.
+            if player.deckPreparations[incomingIndex] == token {
+                player.liveRate = rate
+            }
             player.clearDeckSlot(outgoingIndex, ifOwnedBy: finished)
         }
     }

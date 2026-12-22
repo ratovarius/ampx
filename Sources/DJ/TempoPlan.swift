@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tempo matching and the glide back (DJ mode spec Revision 2 § Tempo). Pure.
+/// Tempo matching (DJ mode spec Revision 2 § Tempo). Pure.
 enum TempoPlan {
     /// Beyond this rate change, a transition is a plain crossfade.
     static let clamp = 0.06
@@ -18,15 +18,22 @@ enum TempoPlan {
         let rate = outgoingEffectiveBPM / normalised
         return abs(rate - 1) <= self.clamp + 1e-12 ? rate : nil
     }
+}
 
-    /// The live track's BPM after one bar of glide: a quarter of the speed toward its original tempo, only when that
-    /// also moves toward the next track's (octave-normalised) tempo, and never past the original. Both directions.
-    static func glideStep(currentBPM: Double, originalBPM: Double, nextBPM: Double?, speedPer4Bars: Double) -> Double {
-        guard let nextBPM, nextBPM > 0, currentBPM != originalBPM else { return currentBPM }
-        let direction = originalBPM > currentBPM ? 1.0 : -1.0
-        let next = nextBPM * self.octaveFactor(incoming: nextBPM, outgoing: currentBPM)
-        guard (next - currentBPM) * direction > 0 else { return currentBPM }
-        let stepped = currentBPM + direction * speedPer4Bars / 4
-        return direction > 0 ? min(stepped, originalBPM) : max(stepped, originalBPM)
+/// A track's return to its own tempo after a blend: equal steps, one per bar, over about 60 s (Automix sound spec
+/// § Tempo). Pure.
+struct TempoEase: Equatable, Sendable {
+    private static let seconds = 60.0
+
+    private let startRate: Double
+    private let bars: Int
+
+    init(startRate: Double, originalBPM: Double) {
+        self.startRate = startRate
+        self.bars = max(1, Int((Self.seconds * originalBPM / 240).rounded()))
+    }
+
+    func rate(afterBars bars: Int) -> Double {
+        bars < self.bars ? self.startRate + (1 - self.startRate) * Double(bars) / Double(self.bars) : 1
     }
 }

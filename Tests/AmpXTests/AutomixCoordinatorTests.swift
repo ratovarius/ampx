@@ -1,7 +1,7 @@
 @testable import AmpX
 import XCTest
 
-/// DJ mode spec Revision 2 § What plays next, § Tempo (glide), § Clock, completion and transport.
+/// DJ mode spec Revision 2 § What plays next, § Clock, completion and transport.
 @MainActor
 final class AutomixCoordinatorTests: XCTestCase {
     private var deck: MockAutomixDeck!
@@ -173,20 +173,98 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.deck.prepared.first?.plan.outgoingStart ?? 0, 369, accuracy: 1e-9)
     }
 
-    func testGlideOnlyOnBarBoundariesAndNotWhilePrepared() async {
-        self.settings.settings.glideBack = true
-        let slower = self.track("Slower", bpm: 126)
-        self.deck.rate = 1.03
-        await self.start([self.a, slower], at: 20)
-        XCTAssertEqual(self.deck.rates.count, 1)
-        XCTAssertEqual(self.deck.rates[0] * 128, 128 * 1.03 - 0.025, accuracy: 1e-9)
-        await self.at(20.5)
-        XCTAssertEqual(self.deck.rates.count, 1, "same bar")
+    // MARK: - Easing (Automix sound spec § Tempo)
+
+    /// The live track at a matched tempo, 128 × 1.032 BPM, 20 s in; a bar is 1.875 s and one step is 0.001.
+    private func startEasing(next: Track? = nil) async {
+        self.deck.rate = 1.032
+        await self.start([self.a, next ?? self.b, self.c], at: 20)
         await self.at(22)
-        XCTAssertEqual(self.deck.rates.count, 2, "next bar")
+    }
+
+    private func assertRates(_ expected: [Double], line: UInt = #line) {
+        XCTAssertEqual(self.deck.rates.count, expected.count, line: line)
+        for (rate, expected) in zip(self.deck.rates, expected) {
+            XCTAssertEqual(rate, expected, accuracy: 1e-9, line: line)
+        }
+    }
+
+    func testEasesOneStepPerBar() async {
+        self.deck.rate = 1.032
+        await self.start([self.a, self.b], at: 20)
+        await self.at(20.5)
+        self.assertRates([])
+        await self.at(22)
+        self.assertRates([1.031])
+    }
+
+    func testEasingStopsWhilePrepared() async {
+        await self.startEasing()
         await self.at(321)
         await self.at(324)
-        XCTAssertEqual(self.deck.rates.count, 2, "frozen once B is prepared")
+        self.assertRates([1.031])
+    }
+
+    func testSeekWhileEasingMovesOneStep() async {
+        await self.startEasing()
+        await self.at(200)
+        await self.at(50)
+        self.assertRates([1.031, 1.030, 1.029])
+    }
+
+    func testEasingIgnoresNextTracksTempo() async {
+        await self.startEasing(next: self.track("Faster", bpm: 132))
+        self.assertRates([1.031])
+    }
+
+    func testPlayAgainWhileEasingStaysAtOriginal() async {
+        await self.startEasing()
+        self.deck.rate = 1
+        await self.at(24)
+        self.assertRates([1.031])
+    }
+
+    func testEasingFinishesWithAutomixOff() async {
+        await self.startEasing()
+        self.settings.settings.enabled = false
+        await self.at(24)
+        self.assertRates([1.031, 1.030])
+        await self.at(321)
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+    }
+
+    /// Turning Automix off mid-blend lets the blend finish; the incoming track still returns to its own tempo.
+    func testEasesAfterBlendThatOutlivesAutomix() async {
+        await self.start([self.a, self.b], at: 329.2)
+        self.deck.isBlending = true
+        self.settings.settings.enabled = false
+        self.deck.currentTrack = self.b
+        self.deck.rate = 1.032
+        self.deck.onAutomixTrackChanged?(self.b)
+        self.deck.isBlending = false
+        await self.at(20)
+        await self.at(22)
+        self.assertRates([1.031])
+    }
+
+    func testBlendBeforeEasingEndsMatchesPlayingTempo() async throws {
+        self.deck.rate = 1.032
+        await self.start([self.a, self.b], at: 321)
+        guard case let .beatmatched(rate, _) = try XCTUnwrap(self.deck.prepared.first).plan.kind else {
+            return XCTFail("not beat-matched")
+        }
+        XCTAssertEqual(rate, 1.032, accuracy: 1e-9)
+    }
+
+    /// A track change the coordinator hears of only from its tick must not leave it armed for the old track.
+    func testTrackChangeWhileArmedStartsAfresh() async {
+        await self.start([self.a, self.b, self.c], at: 329.2)
+        XCTAssertEqual(self.deck.armed.count, 1)
+        self.deck.currentTrack = self.b
+        self.playlist.currentIndex = 1
+        await self.at(1)
+        await self.at(321)
+        XCTAssertEqual(self.deck.prepared.map(\.track.id), [self.b.id, self.c.id])
     }
 
     func testTrackChangeAdvancesPlaylistWithoutLoad() async {

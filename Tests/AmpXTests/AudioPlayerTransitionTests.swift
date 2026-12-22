@@ -238,6 +238,17 @@ final class AudioPlayerTransitionTests: XCTestCase {
         XCTAssertFalse(self.player.completeTransitionNow(), "nothing left to complete")
     }
 
+    /// The per-bar rate can move after the switch; easing starts from the deck's final rate.
+    func testLiveRateFollowsDeckAtBlendEnd() {
+        self.startA()
+        self.arm()
+        self.tick(14)
+        XCTAssertEqual(self.player.liveRate, 1.02, accuracy: 1e-6)
+        self.player.testing_configureDeck(1, rate: 1.03, fade: 1, lowCut: false)
+        self.tick(18)
+        XCTAssertEqual(self.player.liveRate, 1.03, accuracy: 1e-6)
+    }
+
     func testPrepareFailureLeavesOutgoingPlaying() {
         self.startA()
         let missing = Track(title: "Gone", artist: "T", url: URL(fileURLWithPath: "/tmp/missing-\(UUID().uuidString).caf"))

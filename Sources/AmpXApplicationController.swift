@@ -89,7 +89,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixMixPoints(_:)), #selector(self.chooseAutomixTransition(_:)),
              #selector(self.chooseAutomixLastPhraseBlend(_:)), #selector(self.chooseAutomixLongestBlend(_:)),
-             #selector(self.toggleAutomixGlideBack(_:)), #selector(self.chooseAutomixGlideSpeed(_:)),
              #selector(self.toggleAutomixContinuation(_:)), #selector(self.chooseAutomixPickFrom(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
@@ -240,15 +239,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.automixSettings.settings.longestBlendBars = value
     }
 
-    @objc func toggleAutomixGlideBack(_: Any?) {
-        self.automixSettings.settings.glideBack.toggle()
-    }
-
-    @objc func chooseAutomixGlideSpeed(_ sender: Any?) {
-        guard let value = Self.chosen(sender, as: Double.self) else { return }
-        self.automixSettings.settings.glideSpeed = value
-    }
-
     @objc func toggleAutomixContinuation(_: Any?) {
         self.automixSettings.settings.continueWithMixesWell.toggle()
     }
@@ -272,8 +262,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixLastPhraseBlend(_:)): return value as? Int == settings.lastPhraseBlendBars
         case #selector(self.chooseAutomixLongestBlend(_:)): return value as? Int == settings.longestBlendBars
-        case #selector(self.toggleAutomixGlideBack(_:)): return settings.glideBack
-        case #selector(self.chooseAutomixGlideSpeed(_:)): return value as? Double == settings.glideSpeed
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
         case #selector(self.chooseAutomixPickFrom(_:)): return value as? String == settings.pickFrom.rawValue
         default: return false

@@ -43,7 +43,7 @@ struct AutomixClock {
 
 /// Plays the Playlist as a continuous set (DJ mode spec Revision 2 § Delivery 2: Automix): decides what plays next,
 /// continues with MIXES WELL when the Playlist runs out, plans each transition and prepares and arms it on the
-/// decks at the right moment, glides the tempo back between transitions, and moves the Playlist at each switch.
+/// decks at the right moment, eases each track back to its own tempo after a blend, and moves the Playlist at each switch.
 @MainActor
 final class AutomixCoordinator: ObservableObject {
     /// B is loaded this long before A's mix-out.
@@ -64,6 +64,13 @@ final class AutomixCoordinator: ObservableObject {
         let track: AutomixTrack
     }
 
+    /// The live track's way back to its own tempo; `bar` is the one its last step was taken in.
+    private struct Easing {
+        let ease: TempoEase
+        var bar: Int
+        var steps = 0
+    }
+
     private enum Phase {
         case idle
         case preparing(token: UUID, trackID: UUID)
@@ -82,7 +89,7 @@ final class AutomixCoordinator: ObservableObject {
     private var next: Context?
     private var phase = Phase.idle
     private var continuationTriedFor: UUID?
-    private var lastGlideBar: Int?
+    private var easing: Easing?
     private var isTicking = false
 
     init(
@@ -121,9 +128,14 @@ final class AutomixCoordinator: ObservableObject {
         self.isTicking = true
         defer { self.isTicking = false }
 
-        guard self.settings.settings.enabled, self.deck.isPlaying, let liveTrack = self.deck.currentTrack,
-              let state = self.deck.liveEffectiveState()
-        else { return }
+        guard self.deck.isPlaying, let liveTrack = self.deck.currentTrack, let state = self.deck.liveEffectiveState() else { return }
+        guard self.settings.settings.enabled else {
+            // Turned off while easing: finish it.
+            if let live = self.live, live.trackID == liveTrack.id, !self.deck.isBlending {
+                self.easeTempo(live: live, state: state)
+            }
+            return
+        }
         if self.live?.trackID != liveTrack.id {
             await self.liveTrackStarted(liveTrack)
         }
@@ -137,15 +149,16 @@ final class AutomixCoordinator: ObservableObject {
         await self.planNext(live: live, state: state)
 
         if case .idle = self.phase {
-            self.glide(live: live, state: state)
+            self.easeTempo(live: live, state: state)
         }
     }
 
     private func liveTrackStarted(_ track: Track) async {
+        self.cancelPending()
         let context = await self.context(for: track)
         self.live = context
         self.next = nil
-        self.lastGlideBar = nil
+        self.easing = nil
         if let rowID = context.row?.id {
             self.playedRowIDs.insert(rowID)
         }
@@ -305,27 +318,29 @@ final class AutomixCoordinator: ObservableObject {
         }
         self.next = nil
         self.phase = .idle
-        self.lastGlideBar = nil
+        self.easing = nil
         self.continuationTriedFor = nil
     }
 
-    // MARK: - Glide back
+    // MARK: - Tempo
 
-    /// On each new bar of the live track, one glide step toward its original tempo (spec § Tempo).
-    private func glide(live: Context, state: (fileTime: Double, rate: Double)) {
-        guard self.settings.settings.glideBack, state.rate != 1, let grid = live.track.grid else { return }
-        let bar = Int(floor(grid.bar(at: state.fileTime)))
-        guard bar != self.lastGlideBar else { return }
-        self.lastGlideBar = bar
-        let original = grid.localBPM(at: state.fileTime)
-        let current = original * state.rate
-        let nextBPM = self.next?.track.grid.map { $0.localBPM(at: 0) } ?? self.next?.row?.bpm
-        let stepped = TempoPlan.glideStep(
-            currentBPM: current, originalBPM: original, nextBPM: nextBPM, speedPer4Bars: self.settings.settings.glideSpeed
-        )
-        if stepped != current {
-            self.deck.setLiveRate(stepped / original)
+    /// One step toward the live track's own tempo each time its bar changes, so a seek moves it one step too.
+    private func easeTempo(live: Context, state: (fileTime: Double, rate: Double)) {
+        guard state.rate != 1, let grid = live.track.grid else {
+            self.easing = nil
+            return
         }
+        let bar = Int(floor(grid.bar(at: state.fileTime)))
+        guard var easing = self.easing else {
+            let ease = TempoEase(startRate: state.rate, originalBPM: grid.localBPM(at: state.fileTime))
+            self.easing = Easing(ease: ease, bar: bar)
+            return
+        }
+        guard bar != easing.bar else { return }
+        easing.bar = bar
+        easing.steps += 1
+        self.easing = easing
+        self.deck.setLiveRate(easing.ease.rate(afterBars: easing.steps))
     }
 
     // MARK: - Settings
@@ -336,6 +351,11 @@ final class AutomixCoordinator: ObservableObject {
             self.live = nil
             return
         }
+        self.cancelPending()
+    }
+
+    /// Drops a prepared or armed transition; a running blend finishes.
+    private func cancelPending() {
         switch self.phase {
         case .prepared, .preparing, .armed:
             if !self.deck.isBlending {

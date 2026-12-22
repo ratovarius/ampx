@@ -19,7 +19,6 @@ enum PickPool: String, Codable, CaseIterable, Sendable {
 struct AutomixSettings: Codable, Equatable, Sendable {
     static let lastPhraseBlendChoices = [8, 16, 32]
     static let longestBlendChoices = [16, 32, 64]
-    static let glideSpeedChoices = [0.05, 0.1, 0.2]
 
     var enabled = false
     var mixPoints = MixPointMethod.introOutro
@@ -28,9 +27,6 @@ struct AutomixSettings: Codable, Equatable, Sendable {
     var lastPhraseBlendBars = 16
     /// Intro / Outro's longest blend, in bars.
     var longestBlendBars = 32
-    var glideBack = false
-    /// BPM per 4 bars.
-    var glideSpeed = 0.1
     var continueWithMixesWell = true
     var pickFrom = PickPool.currentView
 }

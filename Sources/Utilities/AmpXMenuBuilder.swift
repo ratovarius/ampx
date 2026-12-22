@@ -256,7 +256,7 @@ enum AmpXMenuBuilder {
         )
     }
 
-    /// Radio groups under section headers, plus the two toggles (DJ mode spec Revision 2 § User-facing settings).
+    /// Radio groups under section headers, plus the continuation toggle (DJ mode spec Revision 2 § User-facing settings).
     @MainActor
     private static func makeAutomixOptionsMenu(application: AmpXApplicationController) -> NSMenu {
         typealias Option = AmpXMenuCatalog.AutomixOption
@@ -279,9 +279,6 @@ enum AmpXMenuBuilder {
             #selector(App.chooseAutomixLastPhraseBlend(_:))
         )
         group(.longestBlend, AutomixSettings.longestBlendChoices.map { (Option.bars($0), $0) }, #selector(App.chooseAutomixLongestBlend(_:)))
-        menu.addItem(.separator())
-        menu.addItem(titled: Option.Toggle.glideBack.rawValue, action: #selector(App.toggleAutomixGlideBack(_:)), target: application)
-        group(.glideSpeed, AutomixSettings.glideSpeedChoices.map { (Option.glideSpeed($0), $0) }, #selector(App.chooseAutomixGlideSpeed(_:)))
         menu.addItem(.separator())
         menu.addItem(titled: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
         group(.pickFrom, PickPool.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixPickFrom(_:)))

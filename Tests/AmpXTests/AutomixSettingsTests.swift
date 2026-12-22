@@ -15,13 +15,10 @@ final class AutomixSettingsTests: XCTestCase {
         XCTAssertEqual(settings.transition, .crossfade)
         XCTAssertEqual(settings.lastPhraseBlendBars, 16)
         XCTAssertEqual(settings.longestBlendBars, 32)
-        XCTAssertFalse(settings.glideBack)
-        XCTAssertEqual(settings.glideSpeed, 0.1)
         XCTAssertTrue(settings.continueWithMixesWell)
         XCTAssertEqual(settings.pickFrom, .currentView)
         XCTAssertEqual(AutomixSettings.lastPhraseBlendChoices, [8, 16, 32])
         XCTAssertEqual(AutomixSettings.longestBlendChoices, [16, 32, 64])
-        XCTAssertEqual(AutomixSettings.glideSpeedChoices, [0.05, 0.1, 0.2])
     }
 
     func testSettingsRoundTripThroughDefaults() {
@@ -33,8 +30,6 @@ final class AutomixSettingsTests: XCTestCase {
         changed.transition = .bassSwap
         changed.lastPhraseBlendBars = 32
         changed.longestBlendBars = 64
-        changed.glideBack = true
-        changed.glideSpeed = 0.2
         changed.continueWithMixesWell = false
         changed.pickFrom = .wholeLibrary
         store.settings = changed

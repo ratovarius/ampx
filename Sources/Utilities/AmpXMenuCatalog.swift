@@ -37,12 +37,10 @@ enum AmpXMenuCatalog {
             case transition = "Transition"
             case lastPhraseBlend = "Blend (Last Phrase)"
             case longestBlend = "Longest Blend (Intro / Outro)"
-            case glideSpeed = "Glide Speed"
             case pickFrom = "Pick From"
         }
 
         enum Toggle: String {
-            case glideBack = "Glide Back to Original Tempo"
             case continuation = "Continue with MIXES WELL When the Playlist Ends"
         }
 
@@ -69,10 +67,6 @@ enum AmpXMenuCatalog {
 
         static func bars(_ count: Int) -> String {
             "\(count) Bars"
-        }
-
-        static func glideSpeed(_ speed: Double) -> String {
-            "\(speed) BPM per 4 Bars"
         }
     }
 
