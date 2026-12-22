@@ -191,10 +191,10 @@ final class AutomixCoordinator: ObservableObject {
         else { return }
         self.continuationTriedFor = liveTrackID
         // The pick has to fit the track's own tempo: it eases back there before its mix-out.
-        let pool = await library.pool(settings.pickFrom, filter: self.settings.pickFilter)
+        let pool = await library.pool()
         // The pool load suspends: Automix, the continuation, Repeat or the live track may have changed meanwhile.
         let now = self.settings.settings
-        guard now.enabled, now.continueWithMixesWell, now.pickFrom == settings.pickFrom, !self.playlist.repeatEnabled,
+        guard now.enabled, now.continueWithMixesWell, !self.playlist.repeatEnabled,
               self.deck.currentTrack?.id == liveTrackID
         else {
             if self.continuationTriedFor == liveTrackID {

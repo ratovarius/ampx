@@ -35,24 +35,16 @@ enum AmpXMenuCatalog {
         enum Group: String, CaseIterable {
             case blend = "Blend"
             case transition = "Transition"
-            case pickFrom = "Pick From"
         }
 
         enum Toggle: String {
-            case continuation = "Continue with MIXES WELL When the Playlist Ends"
+            case continuation = "Auto-Add Tracks When the Playlist Ends"
         }
 
         static func title(_ transition: TransitionStyle) -> String {
             switch transition {
             case .crossfade: "Crossfade"
             case .bassSwap: "Bass Swap"
-            }
-        }
-
-        static func title(_ pool: PickPool) -> String {
-            switch pool {
-            case .wholeLibrary: "Whole library"
-            case .currentView: "Current view"
             }
         }
 

@@ -275,7 +275,6 @@ enum AmpXMenuBuilder {
         group(.transition, TransitionStyle.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixTransition(_:)))
         menu.addItem(.separator())
         menu.addItem(titled: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
-        group(.pickFrom, PickPool.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixPickFrom(_:)))
         return menu
     }
 

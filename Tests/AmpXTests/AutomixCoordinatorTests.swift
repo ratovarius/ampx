@@ -120,7 +120,7 @@ final class AutomixCoordinatorTests: XCTestCase {
         await self.start([self.a], at: 1)
         XCTAssertEqual(self.playlist.tracks.map(\.url), [self.a.url, pick.url])
         XCTAssertEqual(self.playlist.autoTrackIDs.count, 1)
-        XCTAssertEqual(self.library.poolRequests.first?.0, .currentView)
+        XCTAssertEqual(self.library.poolRequests, 1)
     }
 
     func testContinuationOffOrRepeatOnNeverPicks() async {

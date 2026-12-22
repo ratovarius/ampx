@@ -444,25 +444,6 @@ final class LibraryModuleContentTests: XCTestCase {
         return (LibraryAutomixLink(settings: store, effectiveTempo: { tempo }, tempoChanges: Just(tempo).eraseToAnyPublisher()), store)
     }
 
-    func testFilterChangeWritesPickFilter() {
-        let content = self.makeContent(controller: nil)
-        let (link, store) = self.automixLink()
-        content.automix = link
-        content.toolbar.onSearch?("drumcode")
-        XCTAssertEqual(store.pickFilter?.search, "drumcode")
-    }
-
-    /// PR 17 review: the window opening unfiltered at launch keeps the saved pick filter.
-    func testAttachingKeepsPersistedPickFilter() {
-        let (link, store) = self.automixLink()
-        var saved = LibraryQuery()
-        saved.search = "drumcode"
-        store.pickFilter = saved
-        let content = self.makeContent(controller: nil)
-        content.automix = link
-        XCTAssertEqual(store.pickFilter?.search, "drumcode")
-    }
-
     func testPlayingReferenceUsesEffectiveTempoWhenAutomixOn() async {
         func row(_ title: String, bpm: Double) -> LibraryRow {
             LibraryRow(

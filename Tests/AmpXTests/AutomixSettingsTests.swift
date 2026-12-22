@@ -14,7 +14,6 @@ final class AutomixSettingsTests: XCTestCase {
         XCTAssertEqual(settings.blendBars, 16)
         XCTAssertEqual(settings.transition, .bassSwap)
         XCTAssertTrue(settings.continueWithMixesWell)
-        XCTAssertEqual(settings.pickFrom, .currentView)
         XCTAssertEqual(AutomixSettings.blendChoices, [8, 16, 32])
     }
 
@@ -26,9 +25,17 @@ final class AutomixSettingsTests: XCTestCase {
         changed.blendBars = 32
         changed.transition = .crossfade
         changed.continueWithMixesWell = false
-        changed.pickFrom = .wholeLibrary
         store.settings = changed
         XCTAssertEqual(AutomixSettingsStore(defaults: defaults).settings, changed)
+    }
+
+    func testOldSettingsStillLoad() {
+        let defaults = self.makeDefaults()
+        let stored = #"{"enabled":true,"blendBars":32,"transition":"crossfade","continueWithMixesWell":false,"pickFrom":"currentView"}"#
+        defaults.set(Data(stored.utf8), forKey: AutomixSettingsStore.settingsKey)
+        let settings = AutomixSettingsStore(defaults: defaults).settings
+        XCTAssertTrue(settings.enabled)
+        XCTAssertEqual(settings.blendBars, 32)
     }
 
     func testCorruptSettingsFallBackToDefaults() {
@@ -37,13 +44,4 @@ final class AutomixSettingsTests: XCTestCase {
         XCTAssertEqual(AutomixSettingsStore(defaults: defaults).settings, AutomixSettings())
     }
 
-    func testPickFilterRoundTrip() {
-        let defaults = self.makeDefaults()
-        var query = LibraryQuery()
-        query.search = "drumcode"
-        query.genres = [.text("Techno")]
-        query.bpmRange = 124 ... 130
-        AutomixSettingsStore(defaults: defaults).pickFilter = query
-        XCTAssertEqual(AutomixSettingsStore(defaults: defaults).pickFilter, query)
-    }
 }

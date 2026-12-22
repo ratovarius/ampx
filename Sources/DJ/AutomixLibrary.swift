@@ -4,8 +4,8 @@ import Foundation
 protocol AutomixLibrary: Sendable {
     /// `.unknown` when the file is not in the library or its row is unavailable.
     func track(url: URL, duration: Double) async -> (row: LibraryRow?, track: AutomixTrack)
-    /// Available rows only. A nil filter (never set) means the whole library.
-    func pool(_ pickFrom: PickPool, filter: LibraryQuery?) async -> [LibraryRow]
+    /// Every available row.
+    func pool() async -> [LibraryRow]
     /// Saves the bookmark of the row's library root, so the Playlist can restore a track picked from it.
     func registerRoot(of row: LibraryRow) async
 }
@@ -43,16 +43,8 @@ struct LibraryEngineAutomixLibrary: AutomixLibrary {
         return (row, AutomixTrack(duration: total, trackClass: row.trackClass, grid: grid, phrases: phrases))
     }
 
-    func pool(_ pickFrom: PickPool, filter: LibraryQuery?) async -> [LibraryRow] {
-        var rows: [LibraryRow]?
-        if pickFrom == .currentView, var filter {
-            // Missing rows are never in the pool, so the MISSING view adds nothing (spec § Continuation).
-            filter.onlyUnavailable = false
-            rows = try? await self.index.rows(matching: filter)
-        } else {
-            rows = try? await self.index.everyRow()
-        }
-        return (rows ?? []).filter(\.isAvailable)
+    func pool() async -> [LibraryRow] {
+        await ((try? self.index.everyRow()) ?? []).filter(\.isAvailable)
     }
 
     func registerRoot(of row: LibraryRow) async {

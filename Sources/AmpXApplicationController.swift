@@ -7,7 +7,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let playlistManager: PlaylistManager
     let hosts: AmpXHostCoordinator
     let libraryController: LibraryController?
-    /// Automix settings (Playback ▸ Automix and Automix Options) and the persisted pick filter.
+    /// Automix settings (Playback ▸ Automix and Automix Options).
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
@@ -89,7 +89,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.toggleAutomixContinuation(_:)), #selector(self.chooseAutomixPickFrom(_:)):
+             #selector(self.toggleAutomixContinuation(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
         case #selector(self.toggleEqualizer(_:)):
@@ -233,11 +233,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.automixSettings.settings.continueWithMixesWell.toggle()
     }
 
-    @objc func chooseAutomixPickFrom(_ sender: Any?) {
-        guard let value = Self.chosen(sender, as: String.self).flatMap(PickPool.init(rawValue:)) else { return }
-        self.automixSettings.settings.pickFrom = value
-    }
-
     private static func chosen<T>(_ sender: Any?, as _: T.Type) -> T? {
         (sender as? NSMenuItem)?.representedObject as? T
     }
@@ -251,7 +246,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
-        case #selector(self.chooseAutomixPickFrom(_:)): return value as? String == settings.pickFrom.rawValue
         default: return false
         }
     }

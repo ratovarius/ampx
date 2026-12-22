@@ -60,7 +60,7 @@ final class MockAutomixDeck: AutomixDeckControlling {
 final class MockAutomixLibrary: AutomixLibrary, @unchecked Sendable {
     var tracks: [URL: (row: LibraryRow?, track: AutomixTrack)] = [:]
     var poolRows: [LibraryRow] = []
-    private(set) var poolRequests: [(PickPool, LibraryQuery?)] = []
+    private(set) var poolRequests = 0
     private(set) var trackRequests: [(URL, Double)] = []
     private(set) var registeredRoots: [UUID] = []
     /// Runs inside `pool` before it returns: what changes while the pool loads.
@@ -71,8 +71,8 @@ final class MockAutomixLibrary: AutomixLibrary, @unchecked Sendable {
         return self.tracks[url] ?? (nil, .unknown(duration: duration))
     }
 
-    func pool(_ pickFrom: PickPool, filter: LibraryQuery?) async -> [LibraryRow] {
-        self.poolRequests.append((pickFrom, filter))
+    func pool() async -> [LibraryRow] {
+        self.poolRequests += 1
         if let whilePoolLoads = self.whilePoolLoads {
             await whilePoolLoads()
         }
