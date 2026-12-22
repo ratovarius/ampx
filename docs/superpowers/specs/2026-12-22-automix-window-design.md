@@ -1,6 +1,6 @@
 # Automix Window (second part of the Automix rework)
 
-**Date:** 2026-12-22 · **Status:** Approved by the user (2026-12-22) · **Branch:** `feature/automix-window`, on top of `feature/dj-mode-automix` (PR #17)
+**Date:** 2026-12-22 · **Status:** Implemented, pending the user's check · **Branch:** `feature/automix-window`, on top of `feature/dj-mode-automix` (PR #17)
 **Follows:** [Automix Sound](./2026-12-22-automix-sound-design.md). **Changes:** [DJ mode](./2026-09-11-dj-mode-design.md) § Continue with MIXES WELL. Where they differ, this one applies.
 
 Items marked **(my call)** were not discussed with the user.

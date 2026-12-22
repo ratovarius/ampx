@@ -14,6 +14,7 @@ A native macOS music player with the Winamp workflow (compact player, equalizer,
 - MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis playback
 - 10-band equalizer with presets and Winamp `.eqf` import
 - Playlist with M3U load/save, drag and drop, sort and multi-select
+- Automix: plays the playlist as a continuous beat-matched set, using your rekordbox beat grids, with a window that shows each mix
 - Mini visualizer with 8 modes and color palettes
 - Modules stack in one window; detach, reorder or collapse any of them
 - Media keys and macOS Now Playing

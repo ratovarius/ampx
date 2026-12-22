@@ -31,6 +31,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         didSet {
             (self.moduleViews[.automix]?.content as? AutomixModuleContent)?.coordinator = self.automix
             (self.moduleViews[.automix]?.compactContent as? AutomixCompactContent)?.coordinator = self.automix
+            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.followAutomix(self.automix?.settings)
             self.automix?.isShown = self.isOpen(.automix)
         }
     }

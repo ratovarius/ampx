@@ -240,6 +240,90 @@ final class AmpXPlayerPolishTests: XCTestCase {
         XCTAssertLessThan(try self.greenness(self.bitmap(of: content), x: x, y: glyph.minY + 3), 0.3)
     }
 
+    // MARK: - Automix light
+
+    private func makeContent(onToggleModule: @escaping (AmpXModuleID) -> Void = { _ in }) -> PlayerModuleContent {
+        let content = PlayerModuleContent(
+            skin: self.skin, audioPlayer: self.makePlayer(),
+            playlistManager: PlaylistManager(
+                audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+                alertPresenter: SilentPlaylistAlertPresenter()
+            ),
+            onToggleModule: onToggleModule
+        )
+        content.frame = CGRect(
+            x: 0, y: 0, width: AmpXMetrics.compositionWidth, height: AmpXMetrics.playerHeight - AmpXMetrics.headerHeight
+        )
+        return content
+    }
+
+    func testAutomixLightFitsBetweenKHzAndMono() throws {
+        let layout = PlayerModuleContent.metadataLayout(bitrate: "320", sampleRate: "44")
+        let light = try XCTUnwrap(layout.item(.automix)).rect
+        XCTAssertGreaterThanOrEqual(try light.minX - XCTUnwrap(layout.item(.kHz)).rect.maxX, 3)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(layout.item(.mono)).rect.minX - light.maxX, 3)
+        XCTAssertEqual(self.makeContent().automixLight.frame.minX, light.minX, accuracy: 0.01)
+    }
+
+    func testAutomixLightState() throws {
+        let light = self.makeContent().automixLight
+        light.reducesMotion = { false }
+        func shown() throws -> CGFloat {
+            let bitmap = try self.bitmap(of: light)
+            return (0 ..< bitmap.pixelsWide * bitmap.pixelsHigh).map { index in
+                let color = bitmap.colorAt(x: index % bitmap.pixelsWide, y: index / bitmap.pixelsWide)
+                return (color?.greenComponent ?? 0) * (color?.alphaComponent ?? 0) - (color?.redComponent ?? 0) * (color?.alphaComponent ?? 0)
+            }.max() ?? 0
+        }
+        XCTAssertLessThan(try shown(), 0.3, "off")
+        light.isOn = true
+        let on = try shown()
+        XCTAssertGreaterThan(on, 0.6)
+        XCTAssertFalse(light.isBlinking)
+
+        light.isMixing = true
+        XCTAssertTrue(light.isBlinking)
+        XCTAssertEqual(try shown(), on, accuracy: 0.01)
+        light.blink()
+        XCTAssertLessThan(try shown(), on - 0.2)
+        light.blink()
+        XCTAssertEqual(try shown(), on, accuracy: 0.01)
+        light.blink()
+        light.isMixing = false
+        XCTAssertFalse(light.isBlinking)
+        XCTAssertEqual(try shown(), on, accuracy: 0.01)
+
+        light.reducesMotion = { true }
+        light.isMixing = true
+        XCTAssertFalse(light.isBlinking)
+        XCTAssertEqual(try shown(), on, accuracy: 0.01)
+    }
+
+    func testAutomixLightTogglesWindow() throws {
+        var toggled: [AmpXModuleID] = []
+        let content = self.makeContent { toggled.append($0) }
+        let light = content.automixLight
+        let window = NSWindow(contentRect: content.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(content)
+        XCTAssertIdentical(content.hitTest(content.convert(CGPoint(x: light.frame.midX, y: light.frame.midY), to: content.superview)), light)
+        let point = light.convert(CGPoint(x: light.bounds.midX, y: light.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+            type == .leftMouseDown ? light.mouseDown(with: event) : light.mouseUp(with: event)
+        }
+        XCTAssertEqual(toggled, [.automix])
+        XCTAssertTrue(light.accessibilityPerformPress())
+        XCTAssertEqual(toggled, [.automix, .automix])
+        XCTAssertEqual(light.accessibilityRole(), .button)
+        XCTAssertEqual(light.accessibilityLabel(), "Automix")
+        XCTAssertEqual(light.accessibilityValue() as? String, "off")
+        XCTAssertFalse(light.toolTip?.isEmpty ?? true)
+    }
+
     func testModuleWindowsKeepTheirMenusDark() {
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 490, height: 224), styleMask: .borderless, backing: .buffered, defer: true
