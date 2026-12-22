@@ -18,6 +18,12 @@ struct AutomixReadout: Equatable, Sendable {
     private(set) var swapCell: Int?
     private(set) var lamp = Lamp.off
     private(set) var lampText = ""
+    /// The cells before the next track takes over.
+    var leadCells: Int {
+        self.isEasing ? self.cells : self.swapCell ?? self.cells / 2
+    }
+
+    private var isEasing = false
     /// Whether `detail` says why the mix isn't beat-matched.
     private(set) var isWarning = false
 
@@ -91,7 +97,15 @@ struct AutomixReadout: Equatable, Sendable {
         self.isWarning = false
         self.cells = 16
         self.filled = easing * 16
+        self.isEasing = true
         self.swapCell = nil
+    }
+
+    /// With `filled` in steps a display can show, so equal readouts look equal.
+    var rounded: AutomixReadout {
+        var copy = self
+        copy.filled = (self.filled * 24).rounded() / 24
+        return copy
     }
 
     // MARK: - Text

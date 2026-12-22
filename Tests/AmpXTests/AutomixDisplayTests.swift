@@ -1,0 +1,273 @@
+@testable import AmpX
+import AppKit
+import XCTest
+
+/// Automix window spec § Display: when the views draw, and what they look like.
+@MainActor
+final class AutomixDisplayTests: XCTestCase {
+    private var player: AudioPlayer!
+    private var settings: AutomixSettingsStore!
+    private var content: AutomixModuleContent!
+    private var compact: AutomixCompactContent!
+    private var module: AmpXModuleView!
+    private var window: NSWindow!
+    private var coordinator: AutomixCoordinator!
+    private var running: Set<ObjectIdentifier> = []
+
+    private let a = URL(fileURLWithPath: "/Music/A.mp3")
+    private let b = URL(fileURLWithPath: "/Music/B.mp3")
+
+    override func setUp() async throws {
+        try await super.setUp()
+        self.player = AudioPlayer()
+        self.settings = AutomixSettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        self.settings.settings.enabled = true
+        self.coordinator = AutomixCoordinator(
+            settings: self.settings,
+            playlist: PlaylistManager(
+                audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+                alertPresenter: SilentPlaylistAlertPresenter()
+            ),
+            deck: MockAutomixDeck(), library: { nil }, clock: .manual
+        )
+        let skin = ClassicModernSkin()
+        self.content = AutomixModuleContent(
+            skin: skin, audioPlayer: self.player, waveforms: WaveformStore { Self.peaks(isFirst: $0.lastPathComponent == "A.mp3") }
+        )
+        self.compact = AutomixCompactContent(skin: skin, audioPlayer: self.player)
+        self.content.coordinator = self.coordinator
+        self.compact.coordinator = self.coordinator
+        self.module = AmpXModuleView(moduleID: .automix, content: self.content, skin: skin, compactContent: self.compact)
+        self.window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        self.window.contentView?.addSubview(self.module)
+        self.module.applyLayout(frame: CGRect(x: 0, y: 0, width: 490, height: AmpXMetrics.automixHeight))
+        for view in [self.content.waveformView, self.content.statusView, self.compact.statusView] {
+            let id = ObjectIdentifier(view)
+            view.displayLinkFactory = { view, target, selector in view.displayLink(target: target, selector: selector) }
+            view.displayLinkStarter = { [weak self] _ in self?.running.insert(id) }
+            view.displayLinkStopper = { [weak self] _ in self?.running.remove(id) }
+        }
+    }
+
+    // MARK: - Synthetic mix
+
+    /// Kicks at 128 or 127 BPM with a breakdown, hats between them.
+    private nonisolated static func peaks(isFirst: Bool) -> WaveformPeaks {
+        let perSecond = Double(WaveformPeaks.perSecond)
+        let beat = 60 / (isFirst ? 127.0 : 128.0)
+        var (values, bass): ([Float], [Float]) = ([], [])
+        for index in 0 ..< Int(400 * perSecond) {
+            let time = Double(index) / perSecond
+            let phase = (time / beat).truncatingRemainder(dividingBy: 1)
+            let breakdown = (Int(time) / 30) % 4 == (isFirst ? 3 : 2)
+            let kick = breakdown ? 0.12 : exp(-phase * 5)
+            let hat = 0.45 * exp(-abs(phase - 0.5) * 12)
+            bass.append(Float(kick * 0.75))
+            values.append(Float(max(kick, hat)))
+        }
+        return WaveformPeaks(values: values, bass: bass, duration: 400, level: 1)
+    }
+
+    private func deck(_ title: String, url: URL, bpm: Double?, camelot: String? = "2A") -> AutomixStatus.Deck {
+        let grid = bpm.flatMap { MixGrid(segments: [RekordboxBeat(start: 0, bpm: $0, meter: "4/4", beat: 1)], duration: 400) }
+        return AutomixStatus.Deck(trackID: UUID(), url: url, title: title, bpm: bpm, camelot: camelot, grid: grid, duration: 400)
+    }
+
+    /// A at 127 BPM mixes out at bar 160 (302.4 s).
+    private func status(
+        _ phase: AutomixStatus.Phase = .planned, bars: Int = 16, transition: TransitionStyle = .bassSwap, crossfade: CrossfadeReason? = nil
+    ) -> AutomixStatus {
+        let bar = 240 / 127.0
+        let start = 160 * bar
+        var status = AutomixStatus()
+        status.phase = phase
+        status.now = self.deck("Korolova - Coming On Strong (Extended Mix)", url: self.a, bpm: 127)
+        let isKnown = crossfade == nil
+        status.next = self.deck(
+            "Der Dritte Raum - Der Illusionist (Original Mix Remastered)", url: self.b,
+            bpm: isKnown ? 128 : nil, camelot: isKnown ? "2A" : nil
+        )
+        if phase == .planned || phase == .mixing {
+            status.plan = isKnown
+                ? MixPlan(
+                    kind: .beatmatched(rate: 127.0 / 128, transition: transition), outgoingStart: start, incomingStart: 0,
+                    length: Double(bars) * bar, blendBars: bars, switchTime: start + Double(bars / 2) * bar
+                )
+                : MixPlan(
+                    kind: .crossfade, outgoingStart: start, incomingStart: 0, length: 6, blendBars: 0, switchTime: start + 3, reason: crossfade
+                )
+        }
+        return status
+    }
+
+    private func clock(_ status: AutomixStatus, secondsToMix: Double, rate: Double = 1) -> MixClock {
+        let start = status.plan?.outgoingStart ?? 302.4
+        return MixClock(status: status, liveTrackID: status.now?.trackID, fileTime: start - secondsToMix, rate: rate)
+    }
+
+    private func settle() async throws {
+        try await Task.sleep(for: .milliseconds(60))
+    }
+
+    // MARK: - When it draws
+
+    func testDisplayPausesWhenHiddenOrCollapsed() {
+        self.player.isPlaying = true
+        let expanded: Set = [ObjectIdentifier(self.content.waveformView), ObjectIdentifier(self.content.statusView)]
+        self.module.applyPresentationVisibility(.init(expanded: true, compact: false))
+        XCTAssertEqual(self.running, expanded)
+        self.module.applyPresentationVisibility(.init(expanded: false, compact: true))
+        XCTAssertEqual(self.running, [ObjectIdentifier(self.compact.statusView)])
+        self.module.applyPresentationVisibility(.init(expanded: false, compact: false))
+        XCTAssertTrue(self.running.isEmpty)
+    }
+
+    func testWaveformsAreOnlyComputedWhileVisible() async throws {
+        let view = self.content.waveformView
+        view.show(self.clock(self.status(), secondsToMix: 60), at: 0)
+        try await self.settle()
+        XCTAssertNil(view.waveforms.peaks(for: self.a))
+
+        view.setEffectivelyVisible(true)
+        try await self.waitForWaveforms()
+        view.setEffectivelyVisible(false)
+        XCTAssertNotNil(view.waveforms.peaks(for: self.a), "covering the window keeps what is ready")
+    }
+
+    func testDisplayStopsWhilePlaybackIsPaused() async throws {
+        self.module.applyPresentationVisibility(.init(expanded: true, compact: false))
+        XCTAssertTrue(self.running.isEmpty, "nothing playing")
+        self.player.isPlaying = true
+        XCTAssertEqual(self.running.count, 2)
+        self.player.isPlaying = false
+        XCTAssertTrue(self.running.isEmpty)
+
+        try await self.settle()
+        XCTAssertEqual(self.content.statusView.readout?.line, "NOTHING PLAYING", "a parked view still follows the status")
+    }
+
+    // MARK: - Motion
+
+    func testViewGlidesOutAfterAMix() throws {
+        let view = self.content.waveformView
+        view.reducesMotion = { false }
+        self.player.isPlaying = true
+        let mixing = self.status(.mixing)
+        let mixLength = 16 * 240 / 127.0
+        view.show(self.clock(mixing, secondsToMix: -mixLength + 0.01), at: 10)
+        XCTAssertEqual(view.ahead, 9)
+        XCTAssertEqual(view.laneShift, 0)
+
+        var after = AutomixStatus()
+        after.phase = .planned
+        after.now = mixing.next
+        after.next = self.deck("C", url: self.a, bpm: 128)
+        after.plan = self.status().plan
+        let clock = MixClock(status: after, liveTrackID: after.now?.trackID, fileTime: mixLength, rate: 1)
+        let target = AutomixPicture.ahead(clock)
+        view.show(clock, at: 10.02)
+        XCTAssertEqual(view.ahead, 9, accuracy: 0.1)
+        XCTAssertEqual(view.laneShift, 1, accuracy: 0.05, "the next track starts from its own lane")
+        view.show(clock, at: 11)
+        XCTAssertEqual(view.laneShift, 0)
+        XCTAssertGreaterThan(view.ahead, 9)
+        XCTAssertLessThan(view.ahead, target)
+        view.show(clock, at: 12.5)
+        XCTAssertEqual(view.ahead, target)
+    }
+
+    func testReduceMotionStepsZoom() {
+        let view = self.content.waveformView
+        view.reducesMotion = { true }
+        self.player.isPlaying = true
+        for (secondsToMix, ahead) in [(-3.0, 9.0), (5, 18), (20, 36), (50, 72), (100, 144), (200, 288), (300, 576)] {
+            view.show(self.clock(self.status(secondsToMix < 0 ? .mixing : .planned), secondsToMix: secondsToMix), at: 0)
+            XCTAssertEqual(view.ahead, ahead, "\(secondsToMix) s before the mix")
+        }
+    }
+
+    // MARK: - Reading it
+
+    func testStatusIsReadByVoiceOver() {
+        for view in [self.content.statusView, self.compact.statusView] {
+            view.show(self.clock(self.status(), secondsToMix: 62), at: 0)
+            XCTAssertTrue(view.isAccessibilityElement())
+            XCTAssertEqual(
+                view.accessibilityValue() as? String, "MIX IN, 1:02, 16 BARS · BASS SWAP, SAME KEY · NEXT TEMPO \u{2212}0.8%"
+            )
+        }
+    }
+
+    // MARK: - Pictures
+
+    private func waitForWaveforms() async throws {
+        let store = self.content.waveformView.waveforms
+        for _ in 0 ..< 200 where store.peaks(for: self.a) == nil || store.peaks(for: self.b) == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNotNil(store.peaks(for: self.a))
+        XCTAssertNotNil(store.peaks(for: self.b))
+    }
+
+    /// Writes each state to `$TMPDIR/automix-render/`, to compare with the design's pictures.
+    func testRendersEveryState() async throws {
+        var off = self.status(.off)
+        off.plan = nil
+        var easing = self.status()
+        easing.easing = 0.07
+        let states: [(name: String, clock: MixClock)] = [
+            ("1-before", self.clock(self.status(), secondsToMix: 62)),
+            ("2-swap", self.clock(self.status(.mixing), secondsToMix: -8 * 240 / 127.0 + 4)),
+            ("3-easing", self.clock(easing, secondsToMix: 240, rate: 0.9928)),
+            ("4-crossfade", self.clock(self.status(crossfade: .notInLibrary(.next)), secondsToMix: 9)),
+            ("5-off", MixClock(status: off, liveTrackID: off.now?.trackID, fileTime: 290, rate: 1)),
+            ("6-long", self.clock(self.status(bars: 32, transition: .crossfade), secondsToMix: 32)),
+        ]
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("automix-render")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let waveform = self.content.waveformView
+        waveform.reducesMotion = { false }
+        waveform.setEffectivelyVisible(true)
+        waveform.show(states[0].clock, at: 0)
+        try await self.waitForWaveforms()
+
+        var images: [Data] = []
+        for collapsed in [false, true] {
+            self.module.setContentCollapsed(collapsed)
+            let height = collapsed ? AmpXCompactMetrics.equalizerHeight.rounded() : AmpXMetrics.automixHeight
+            self.module.applyLayout(frame: CGRect(x: 0, y: 0, width: 490, height: height))
+            for state in states where !collapsed || !["3-easing", "6-long"].contains(state.name) {
+                self.settings.settings.enabled = state.name != "5-off"
+                self.settings.settings.blendBars = state.name == "6-long" ? 32 : 16
+                self.settings.settings.transition = state.name == "6-long" ? .crossfade : .bassSwap
+                self.content.mixNowKey.isEnabled = state.clock.status.phase == .planned
+                waveform.show(state.clock, at: 0)
+                self.content.statusView.show(state.clock, at: 0)
+                self.compact.statusView.show(state.clock, at: 0)
+                let png = try AmpXCompactCaptureSupport.capture(self.module, scale: 2)
+                try png.write(to: folder.appendingPathComponent("\(collapsed ? "collapsed-" : "")\(state.name).png"))
+                images.append(png)
+            }
+        }
+        XCTAssertEqual(Set(images).count, 10, "every state looks different")
+
+        // Half a second after a mix: the next track on its way up.
+        self.module.setContentCollapsed(false)
+        self.module.applyLayout(frame: CGRect(x: 0, y: 0, width: 490, height: AmpXMetrics.automixHeight))
+        self.player.isPlaying = true
+        let mixing = self.status(.mixing)
+        let mixLength = 16 * 240 / 127.0
+        waveform.show(self.clock(mixing, secondsToMix: 0.01 - mixLength), at: 10)
+        var after = self.status()
+        after.now = mixing.next
+        after.next = self.deck("Korolova, JOA - My Mind (Extended Mix)", url: self.a, bpm: 129)
+        let clock = MixClock(status: after, liveTrackID: after.now?.trackID, fileTime: mixLength * 127 / 128, rate: 127.0 / 128)
+        waveform.show(clock, at: 10.02)
+        waveform.show(clock, at: 10.42)
+        self.content.statusView.show(clock, at: 0)
+        try AmpXCompactCaptureSupport.capture(self.module, scale: 2).write(to: folder.appendingPathComponent("7-moving.png"))
+        waveform.show(clock, at: 13)
+        try AmpXCompactCaptureSupport.capture(self.module, scale: 2).write(to: folder.appendingPathComponent("8-moved.png"))
+        XCTAssertTrue(images.allSatisfy { $0.count > 2000 }, "\(images.map(\.count))")
+    }
+}

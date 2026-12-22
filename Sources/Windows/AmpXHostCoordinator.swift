@@ -30,6 +30,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     var automix: AutomixCoordinator? {
         didSet {
             (self.moduleViews[.automix]?.content as? AutomixModuleContent)?.coordinator = self.automix
+            (self.moduleViews[.automix]?.compactContent as? AutomixCompactContent)?.coordinator = self.automix
             self.automix?.isShown = self.isOpen(.automix)
         }
     }
@@ -537,6 +538,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 } else {
                     nil
                 }
+            case .automix:
+                AutomixCompactContent(skin: self.skin, audioPlayer: self.audioPlayer)
             default:
                 nil
             }
@@ -576,7 +579,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         case .library:
             self.makeLibraryContent()
         case .automix:
-            AutomixModuleContent(skin: self.skin)
+            AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
         }
     }
 

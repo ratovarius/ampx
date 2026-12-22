@@ -22,7 +22,7 @@ final class AutomixModuleContentTests: XCTestCase {
         self.coordinator = AutomixCoordinator(
             settings: self.settings, playlist: self.playlist, deck: self.deck, library: { nil }, clock: .manual
         )
-        self.content = AutomixModuleContent(skin: ClassicModernSkin())
+        self.content = AutomixModuleContent(skin: ClassicModernSkin(), audioPlayer: AudioPlayer())
         self.content.coordinator = self.coordinator
     }
 

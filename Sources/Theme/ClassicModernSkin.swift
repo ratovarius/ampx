@@ -531,7 +531,7 @@ private func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
     NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
 }
 
-private extension NSColor {
+extension NSColor {
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
         let red = CGFloat((hex >> 16) & 0xFF) / 255
         let green = CGFloat((hex >> 8) & 0xFF) / 255

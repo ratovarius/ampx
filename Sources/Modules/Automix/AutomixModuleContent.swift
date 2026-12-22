@@ -5,8 +5,15 @@ import Combine
 final class AutomixModuleContent: AmpXModuleContent {
     /// Set once, before the window shows.
     var coordinator: AutomixCoordinator? {
-        didSet { self.bind() }
+        didSet {
+            self.bind()
+            self.waveformView.follow(self.coordinator)
+            self.statusView.follow(self.coordinator)
+        }
     }
+
+    let waveformView: AutomixWaveformView
+    let statusView: AutomixStatusView
 
     let onKey: AmpXButton
     /// 8, 16 and 32 bars.
@@ -17,7 +24,9 @@ final class AutomixModuleContent: AmpXModuleContent {
     let mixNowKey: AmpXButton
     private var cancellables = Set<AnyCancellable>()
 
-    override init(skin: any AmpXSkin) {
+    init(skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore = WaveformStore()) {
+        self.waveformView = AutomixWaveformView(skin: skin, audioPlayer: audioPlayer, waveforms: waveforms)
+        self.statusView = AutomixStatusView(skin: skin, audioPlayer: audioPlayer, style: .full)
         self.onKey = AmpXButton(skin: skin)
         self.blendKeys = AutomixSettings.blendChoices.map { _ in AmpXButton(skin: skin) }
         self.bassSwapKey = AmpXButton(skin: skin)
@@ -25,6 +34,10 @@ final class AutomixModuleContent: AmpXModuleContent {
         self.autoAddKey = AmpXButton(skin: skin)
         self.mixNowKey = AmpXButton(skin: skin)
         super.init(skin: skin)
+        self.waveformView.frame = AmpXMetrics.automixWaveforms
+        self.statusView.frame = AmpXMetrics.automixStatus
+        self.addSubview(self.waveformView)
+        self.addSubview(self.statusView)
         self.configureKeys()
     }
 
@@ -73,20 +86,11 @@ final class AutomixModuleContent: AmpXModuleContent {
         _ key: AmpXButton, _ label: String, at frame: CGRect, title: String, tip: String, lampX: CGFloat? = nil,
         change: ((inout AutomixSettings) -> Void)? = nil
     ) {
-        key.label = label
-        key.labelFontSize = AmpXMetrics.automixKeyFontSize
-        key.isToggle = true
+        key.frame = frame
+        key.configureAutomixKey(label, lampX: lampX)
+        key.centerAutomixLabel()
         key.accessibilityTitle = title
         key.toolTip = tip
-        key.frame = frame
-        if let lampX {
-            let size = AmpXMetrics.keyLampSize
-            key.showsActiveIndicator = true
-            key.indicatorRect = CGRect(x: lampX, y: (frame.height - size.height) / 2, width: size.width, height: size.height)
-            key.labelBaselineOrigin = CGPoint(x: lampX + size.width + 8, y: AmpXMetrics.automixKeyBaseline)
-        } else {
-            key.showsActiveFace = true
-        }
         if let change {
             key.action = { [weak self] in
                 guard let settings = self?.coordinator?.settings else { return }
@@ -128,5 +132,27 @@ final class AutomixModuleContent: AmpXModuleContent {
         self.drawChassis(in: context)
         AmpXLabel(text: "BARS", color: skin.textDim, fontSize: 10, weight: .regular)
             .draw(x: 165, baseline: 52.5 - AmpXMetrics.headerHeight, context: context, skin: skin)
+    }
+}
+
+extension AmpXButton {
+    /// With `lampX` a switch with a lamp there; without it a choice that stays pressed.
+    func configureAutomixKey(_ label: String, lampX: CGFloat?) {
+        self.label = label
+        self.labelFontSize = AmpXMetrics.automixKeyFontSize
+        self.isToggle = true
+        if let lampX {
+            self.showsActiveIndicator = true
+            self.indicatorRect = CGRect(origin: CGPoint(x: lampX, y: 0), size: AmpXMetrics.keyLampSize)
+        } else {
+            self.showsActiveFace = true
+        }
+    }
+
+    /// Centers a switch's lamp and label in the key's height, once it has its frame.
+    func centerAutomixLabel() {
+        guard let lamp = self.indicatorRect else { return }
+        self.indicatorRect = CGRect(x: lamp.minX, y: (self.bounds.height - lamp.height) / 2, width: lamp.width, height: lamp.height)
+        self.labelBaselineOrigin = CGPoint(x: lamp.maxX + 7.5, y: (self.bounds.height + self.labelFont.capHeight) / 2)
     }
 }

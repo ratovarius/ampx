@@ -134,7 +134,8 @@ enum AmpXMetrics {
     // MARK: - Automix (content coordinates; the mockup's are the window's, a header higher)
 
     static let automixKeyFontSize: CGFloat = 11
-    static let automixKeyBaseline: CGFloat = 16.5
+    static let automixWaveforms = CGRect(x: 18, y: 67 - headerHeight, width: 454, height: 122)
+    static let automixStatus = CGRect(x: 18, y: 195 - headerHeight, width: 454, height: 46)
     static let automixOnKey = automixKey(x: 18, width: 50)
     static let automixBlendKeys = [76, 104, 132].map { automixKey(x: $0, width: 28) }
     static let automixBassSwapKey = automixKey(x: 204, width: 76)

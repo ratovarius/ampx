@@ -157,7 +157,8 @@ final class AmpXButton: AmpXControlView {
         }
 
         context.saveGState()
-        if faceStyle.isPressed {
+        // A chosen key keeps its label level with its neighbours.
+        if self.isPressed {
             context.translateBy(x: 0, y: Self.pressedInkOffset)
         }
         if self.label != nil {
