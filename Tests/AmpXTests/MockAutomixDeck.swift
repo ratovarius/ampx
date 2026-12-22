@@ -1,4 +1,5 @@
 @testable import AmpX
+import Combine
 import Foundation
 
 /// The Automix surface of `AudioPlayer`, recorded.
@@ -7,7 +8,13 @@ final class MockAutomixDeck: AutomixDeckControlling {
     var currentTrack: Track?
     var duration: TimeInterval = 375
     var isPlaying = true
+    var isPaused = false
     var isBlending = false
+    let stateChanges = PassthroughSubject<Void, Never>()
+    var automixStateChanges: AnyPublisher<Void, Never> {
+        self.stateChanges.eraseToAnyPublisher()
+    }
+
     var onAutomixTrackChanged: (@MainActor @Sendable (Track) -> Void)?
     var onTransitionCancelled: (@MainActor @Sendable () -> Void)?
 

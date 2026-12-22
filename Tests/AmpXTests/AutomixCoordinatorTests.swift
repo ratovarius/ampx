@@ -497,4 +497,130 @@ final class AutomixCoordinatorTests: XCTestCase {
         await self.coordinator.mixNow()
         XCTAssertEqual(self.deck.prepared.count, 1)
     }
+
+    // MARK: - Status (Automix window spec § How it fits the code)
+
+    private var status: AutomixStatus {
+        self.coordinator.status
+    }
+
+    func testStatusPlanned() async {
+        await self.start([self.a, self.b], at: 100)
+        XCTAssertEqual(self.status.phase, .planned)
+        XCTAssertEqual(self.status.now?.title, "Artist - A")
+        XCTAssertEqual(self.status.next?.title, "Artist - B")
+        XCTAssertEqual(self.status.next?.camelot, "8A")
+        XCTAssertEqual(self.status.plan?.outgoingStart ?? 0, 330, accuracy: 1e-9)
+        XCTAssertNil(self.status.easing)
+        XCTAssertTrue(self.status.canMixNow)
+    }
+
+    func testStatusKeepsOutgoingOnTopUntilBlendEnds() async {
+        await self.start([self.a, self.b, self.c], at: 329.2)
+        XCTAssertEqual(self.status.phase, .planned)
+        XCTAssertFalse(self.status.canMixNow)
+        self.deck.isBlending = true
+        await self.at(331)
+        XCTAssertEqual(self.status.phase, .mixing)
+        self.deck.currentTrack = self.b
+        self.deck.onAutomixTrackChanged?(self.b)
+        XCTAssertEqual(self.status.phase, .mixing)
+        XCTAssertEqual(self.status.now?.trackID, self.a.id)
+        await self.at(16)
+        XCTAssertEqual(self.status.now?.trackID, self.a.id)
+        XCTAssertEqual(self.status.next?.trackID, self.b.id)
+        XCTAssertEqual(self.status.plan?.outgoingStart ?? 0, 330, accuracy: 1e-9)
+        self.deck.isBlending = false
+        await self.at(31)
+        XCTAssertEqual(self.status.phase, .planned)
+        XCTAssertEqual(self.status.now?.trackID, self.b.id)
+        XCTAssertEqual(self.status.next?.trackID, self.c.id)
+    }
+
+    func testStatusFollowsSettingsWhilePaused() async {
+        await self.start([self.a, self.b], at: 100)
+        self.deck.isPlaying = false
+        self.deck.isPaused = true
+        await self.at(100)
+        self.settings.settings.blendBars = 32
+        XCTAssertEqual(self.status.plan?.blendBars, 32)
+        XCTAssertEqual(self.status.phase, .planned)
+        XCTAssertFalse(self.status.canMixNow)
+    }
+
+    func testStatusFollowsPlaylistWhilePaused() async {
+        await self.start([self.a, self.b, self.c], at: 100)
+        self.deck.isPlaying = false
+        self.deck.isPaused = true
+        self.playlist.moveTrack(from: 2, to: 1)
+        await self.at(100)
+        XCTAssertEqual(self.status.next?.trackID, self.c.id)
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+    }
+
+    func testFrozenMixIgnoresSettings() async {
+        await self.start([self.a, self.b], at: 321)
+        await self.at(326)
+        self.settings.settings.blendBars = 32
+        XCTAssertEqual(self.status.plan?.blendBars, 16)
+        await self.at(326.2)
+        XCTAssertEqual(self.status.plan?.blendBars, 16)
+    }
+
+    /// Inside the last 5 s the mix still goes to the track it was prepared with.
+    func testFrozenMixShowsThePreparedTrack() async {
+        await self.start([self.a, self.b, self.c], at: 321)
+        self.playlist.moveTrack(from: 2, to: 1)
+        await self.at(326)
+        XCTAssertEqual(self.status.next?.trackID, self.b.id)
+    }
+
+    func testStatusOffWithWindow() async {
+        self.settings.settings.enabled = false
+        await self.start([self.a, self.b], at: 100)
+        XCTAssertEqual(self.status.phase, .off)
+        XCTAssertTrue(self.library.trackRequests.isEmpty)
+        self.coordinator.isShown = true
+        await self.at(100)
+        XCTAssertEqual(self.status.phase, .off)
+        XCTAssertEqual(self.status.now?.trackID, self.a.id)
+        XCTAssertEqual(self.status.next?.trackID, self.b.id)
+        XCTAssertNil(self.status.plan)
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+        XCTAssertTrue(self.coordinator.playedRowIDs.isEmpty)
+    }
+
+    func testStatusStopped() async {
+        await self.coordinator.tick()
+        XCTAssertEqual(self.status, AutomixStatus())
+        await self.start([self.a, self.b], at: 100)
+        self.deck.isPlaying = false
+        self.deck.stateChanges.send()
+        XCTAssertEqual(self.status.phase, .stopped)
+        XCTAssertNil(self.status.now)
+    }
+
+    func testStatusLastTrack() async {
+        await self.start([self.a], at: 100)
+        XCTAssertEqual(self.status.phase, .lastTrack(autoAdd: false))
+        XCTAssertNil(self.status.next)
+        XCTAssertNil(self.status.plan)
+        self.settings.settings.continueWithMixesWell = true
+        await self.at(101)
+        XCTAssertEqual(self.status.phase, .lastTrack(autoAdd: true))
+    }
+
+    func testStatusEasing() async {
+        await self.startEasing()
+        XCTAssertEqual(self.status.easing ?? 0, 1.0 / 32, accuracy: 1e-9)
+        await self.at(321)
+        XCTAssertNil(self.status.easing, "a prepared mix keeps the tempo")
+    }
+
+    func testStatusGivesReason() async {
+        let outsider = Track(title: "Outsider", artist: "", duration: 200, url: URL(fileURLWithPath: "/Downloads/outsider.mp3"))
+        await self.start([self.a, outsider], at: 100)
+        XCTAssertEqual(self.status.plan?.reason, .notInLibrary(.next))
+        XCTAssertEqual(self.status.next?.title, "Outsider")
+    }
 }

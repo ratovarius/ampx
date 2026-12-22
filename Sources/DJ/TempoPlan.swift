@@ -39,7 +39,7 @@ struct TempoEase: Equatable, Sendable {
     private static let seconds = 60.0
 
     private let startRate: Double
-    private let bars: Int
+    let bars: Int
 
     init(startRate: Double, originalBPM: Double) {
         self.startRate = startRate

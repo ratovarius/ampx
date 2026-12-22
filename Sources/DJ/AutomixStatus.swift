@@ -1,0 +1,62 @@
+import Foundation
+
+/// What Automix is doing, published by the coordinator for the Automix window (its spec § How it fits the code).
+struct AutomixStatus: Equatable, Sendable {
+    enum Phase: Equatable, Sendable {
+        case stopped, off
+        case lastTrack(autoAdd: Bool)
+        case planned, mixing
+    }
+
+    struct Deck: Equatable, Sendable {
+        let trackID: UUID
+        let url: URL?
+        /// `Artist - Title`.
+        let title: String
+        let bpm: Double?
+        let camelot: String?
+        let grid: MixGrid?
+        let duration: Double
+    }
+
+    var phase = Phase.stopped
+    /// The track on top: A until the blend ends, also after the bass swap made B the live track.
+    var now: Deck?
+    var next: Deck?
+    /// Nil when nothing follows, or when less than a second is left to mix in.
+    var plan: MixPlan?
+    /// The rate A plays at into the mix.
+    var outgoingRate = 1.0
+    /// 0…1 through the return to the track's own tempo; nil when not easing.
+    var easing: Double?
+    var canMixNow = false
+}
+
+/// A status at one moment of playback. The live track is `now`, or `next` once a running mix has switched to it.
+struct MixClock: Equatable, Sendable {
+    let status: AutomixStatus
+    let liveTrackID: UUID?
+    /// The live track's position and rate.
+    let fileTime: Double
+    let rate: Double
+
+    private var isPastSwitch: Bool {
+        self.liveTrackID != self.status.now?.trackID && self.liveTrackID == self.status.next?.trackID
+    }
+
+    /// Seconds of playback since the mix started, negative before it. Without a plan, counted from the track's end.
+    var mixTime: Double {
+        let rate = max(self.rate, 0.000_1)
+        guard let plan = self.status.plan else { return (self.fileTime - (self.status.now?.duration ?? 0)) / rate }
+        return (self.fileTime - (self.isPastSwitch ? plan.incomingStart : plan.outgoingStart)) / rate
+    }
+
+    /// The mix's length and its bass change, in seconds of playback from its start.
+    var mixLength: Double {
+        (self.status.plan?.length ?? 0) / self.status.outgoingRate
+    }
+
+    var switchTime: Double {
+        self.status.plan.map { ($0.switchTime - $0.outgoingStart) / self.status.outgoingRate } ?? 0
+    }
+}
