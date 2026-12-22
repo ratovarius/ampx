@@ -25,7 +25,7 @@ final class SpectrumWellView: AmpXContinuousView {
     /// Display-only levels for deterministic reference presentation; `nil` draws live analysis.
     var reference: Reference? {
         didSet {
-            self.metalSurface?.isHidden = self.reference != nil
+            self.metalSurface?.isHidden = self.reference != nil || self.showsIdleGrid
             needsDisplay = true
         }
     }
@@ -230,6 +230,10 @@ final class SpectrumWellView: AmpXContinuousView {
         }
     }
 
+    var showsIdleGrid: Bool {
+        self.geometry == .expanded && self.reference == nil && !self.preparedFrame.isActive
+    }
+
     private func redrawPreparedFrame() {
         self.needsDisplay = true
         guard self.reference == nil, self.effectivelyVisible, self.window != nil else { return }
@@ -240,6 +244,7 @@ final class SpectrumWellView: AmpXContinuousView {
                 let surface = AmpXMiniMetalSurface(frame: self.spectrumRect, device: renderer.device)
                 surface.colorPixelFormat = .bgra8Unorm
                 surface.framebufferOnly = true
+                surface.layer?.isOpaque = false
                 surface.isPaused = true
                 surface.enableSetNeedsDisplay = false
                 surface.autoResizeDrawable = false
@@ -261,7 +266,8 @@ final class SpectrumWellView: AmpXContinuousView {
             }
         }
         if self.renderer != nil, let surface = self.metalSurface {
-            surface.isHidden = false
+            surface.isHidden = self.showsIdleGrid
+            guard !surface.isHidden else { return }
             // MTKView refreshes its currentDrawable at the end of this draw cycle.
             // Calling the renderer directly would present the same drawable repeatedly.
             surface.draw()
@@ -380,8 +386,8 @@ final class SpectrumWellView: AmpXContinuousView {
         // must not depend on whichever mode the user last left persisted.
         if let reference {
             self.drawColumns(levels: reference.levels, alpha: 1, in: context)
-        } else if self.metalSurface?.isHidden == false {
-            // The Metal child draws only the spectrum rectangle; labels remain AppKit.
+        } else if self.showsIdleGrid || self.metalSurface?.isHidden == false {
+            // Leave the underlying grid clear when idle, or let Metal draw the live spectrum.
         } else if Self.drawsScopeLine(in: self.mode) {
             self.drawScopeLine(in: context)
         } else if Self.drawsAnalyzerBars(in: self.mode) {
@@ -397,7 +403,8 @@ final class SpectrumWellView: AmpXContinuousView {
             self.drawCompactFocusRing(in: context)
             return
         }
-        let labelColor = NSColor(srgbRed: 133 / 255, green: 148 / 255, blue: 179 / 255, alpha: 1)
+        guard self.settings.style == .stereoBars else { return }
+        let labelColor = NSColor(srgbRed: 133 / 255, green: 148 / 255, blue: 179 / 255, alpha: self.showsIdleGrid ? 0.67 : 1)
         let origin = AmpXMetrics.playerDisplayWell.origin
         for (text, ink) in [("L", AmpXMetrics.playerChannelLabelL), ("R", AmpXMetrics.playerChannelLabelR)] {
             let label = AmpXLabel(text: text, color: labelColor, fontSize: 19, weight: .semibold)

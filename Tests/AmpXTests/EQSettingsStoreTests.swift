@@ -53,4 +53,27 @@ final class EQSettingsStoreTests: XCTestCase {
         try store.applyPreset(XCTUnwrap(EQPreset.builtIn.first { $0.id == "rock" }), to: &settings)
         XCTAssertEqual(settings.bandGainsDB, EQPreset.builtIn.first { $0.id == "rock" }?.bandGainsDB)
     }
+
+    @MainActor
+    func testSavedPresetKeepsTheSlidersAndReplacesItsName() throws {
+        let player = AudioPlayer(installRemoteCommands: false, eqSettingsStore: EQSettingsStore(userDefaults: self.userDefaults))
+        player.setEQBand(0, gain: 6)
+        player.saveEQPreset(named: "Club night")
+        XCTAssertEqual(player.eqPresets().count, EQPreset.builtIn.count + 1)
+        XCTAssertEqual(try XCTUnwrap(player.eqPresets().last).bandGainsDB[0], 6, accuracy: 0.01)
+
+        player.setEQBand(0, gain: 3)
+        player.saveEQPreset(named: "club NIGHT")
+        XCTAssertEqual(player.eqPresets().count, EQPreset.builtIn.count + 1)
+        XCTAssertEqual(try XCTUnwrap(player.eqPresets().last).bandGainsDB[0], 3, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testVolumeNormalizationIsRemembered() {
+        let store = EQSettingsStore(userDefaults: self.userDefaults)
+        let player = AudioPlayer(installRemoteCommands: false, eqSettingsStore: store)
+        XCTAssertFalse(player.volumeNormalizationEnabled)
+        player.setVolumeNormalizationEnabled(true)
+        XCTAssertTrue(AudioPlayer(installRemoteCommands: false, eqSettingsStore: store).volumeNormalizationEnabled)
+    }
 }

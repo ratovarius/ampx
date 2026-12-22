@@ -47,6 +47,7 @@ final class AmpXCompactPlaylistTests: XCTestCase {
             let rect = CGRect(x: 90, y: 5, width: width - 200, height: 18)
             let durationWidth = AmpXLabel(text: summary.duration, color: .green, fontSize: 12).measuredSize(skin: ClassicModernSkin()).width
             let columns = AmpXCompactPlaylistSummary.textRects(in: rect, durationWidth: durationWidth)
+            XCTAssertEqual(columns.title.minX, rect.minX + 5)
             XCTAssertLessThan(columns.title.maxX, columns.duration.minX)
             XCTAssertEqual(columns.duration.width, durationWidth)
             XCTAssertEqual(columns.duration.maxX, rect.maxX)
@@ -63,8 +64,8 @@ final class AmpXCompactPlaylistTests: XCTestCase {
         adapter.onSelectionChanged = { selectionChanges += 1 }
         let owner = PlaylistListOptionsMenu(manager: manager, keyboardAdapter: adapter)
         let menu = owner.makeMenu()
-        XCTAssertEqual(menu.items.map(\.title), ["New List", "Save List…", "Load List…"])
-        XCTAssertTrue(try XCTUnwrap(menu.item(withTitle: "Save List…")).isEnabled)
+        XCTAssertEqual(menu.items.map(\.title), ["New Playlist", "Save Playlist…", "Load Playlist…"])
+        XCTAssertTrue(try XCTUnwrap(menu.item(withTitle: "Save Playlist…")).isEnabled)
         guard menu.items.count == 3 else { return }
         for item in menu.items {
             XCTAssertIdentical(item.target as AnyObject?, owner)
@@ -80,8 +81,10 @@ final class AmpXCompactPlaylistTests: XCTestCase {
     func testSaveListDisabledWhenPlaylistEmpty() {
         let manager = self.makeManager()
         let adapter = PlaylistKeyboardAdapter(manager: manager)
-        let menu = PlaylistListOptionsMenu(manager: manager, keyboardAdapter: adapter).makeMenu()
-        XCTAssertFalse(try XCTUnwrap(menu.item(withTitle: "Save List…")).isEnabled)
+        let owner = PlaylistListOptionsMenu(manager: manager, keyboardAdapter: adapter)
+        let menu = owner.makeMenu()
+        menu.update() // what AppKit does as the menu opens
+        XCTAssertFalse(try XCTUnwrap(menu.item(withTitle: "Save Playlist…")).isEnabled)
     }
 
     func testObservedSummaryFollowsLoadedTrackAndDoesNotReuseOldDecodedDuration() async {

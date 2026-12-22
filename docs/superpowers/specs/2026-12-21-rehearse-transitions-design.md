@@ -24,10 +24,10 @@ Before a gig in about two weeks, the user wants to know both playlists, their or
 ## Design
 
 - **Playback ▸ Rehearse Transitions** (toggle). Turning it on turns Automix on for the session and starts at the pair (current track → next). Turning it off leaves Automix and playback as they are.
-- **Lead-in:** the live track seeks to `mixOut − 30 s` (or its start if shorter). Automix's planned transition then runs unchanged.
+- **Lead-in:** the live track seeks to `mixOut − 30 s` (or its start if shorter). The track plays at its own tempo from there, because in a full set Automix has eased it back by then. Automix's planned transition then runs unchanged.
 - **After the blend:** 15 s after the blend ends, the new live track seeks to its own next `mixOut − 30 s`. The last track in the Playlist plays 15 s and stops.
 - **Plain crossfades** (no grid, sets, out of tempo range) are rehearsed the same way around their 6 s crossfade.
-- **Overlay** in the Player module's title strip while rehearsing: `3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Intro/Outro 32 bars`. The mix-out bar is counted from A's first downbeat, as Automix does, so the user can find it on the Practice Decks' beat lines.
+- **Overlay** in the Player module's title strip while rehearsing: `3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Bass Swap 16 bars`. The mix-out bar is counted from A's first downbeat, as Automix does, so the user can find it on the Practice Decks' beat lines.
 - **Marks:** `G` marks the pair good, `R` marks it "practise". The mark is shown on B's Playlist row (a small `✓` or `•`) and saved with the Playlist state. **Playlist ▸ Rehearse Marked Only** rehearses only the pairs marked `•`.
 - **Next / Previous** during a rehearsal jump to the next / previous pair's lead-in.
 

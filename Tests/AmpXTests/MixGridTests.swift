@@ -32,6 +32,13 @@ final class MixGridTests: XCTestCase {
         XCTAssertEqual(grid.beat(at: 10.48), 21, accuracy: 1e-9)
     }
 
+    func testShiftMovesEveryBeatEarlier() throws {
+        let grid = try XCTUnwrap(MixGrid(segments: [self.beat(0, 120), self.beat(10, 125)], duration: 120, shift: 0.05))
+        XCTAssertEqual(grid.time(ofBeat: 0), -0.05, accuracy: 1e-9)
+        XCTAssertEqual(grid.time(ofBeat: 20), 9.95, accuracy: 1e-9)
+        XCTAssertEqual(grid.time(ofBeat: 21), 10.43, accuracy: 1e-9)
+    }
+
     func testPhraseBeatIsOneBased() throws {
         let grid = try XCTUnwrap(MixGrid(segments: [self.beat(0.2, 128)], duration: 200))
         XCTAssertEqual(grid.phraseBeatTime(1), grid.time(ofBeat: 0))

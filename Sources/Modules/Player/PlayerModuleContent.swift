@@ -45,10 +45,13 @@ final class PlayerModuleContent: AmpXModuleContent {
     private let positionBar: PositionBarView
     private let eqToggle: AmpXButton
     private let plToggle: AmpXButton
+    let automixLight: AutomixLightView
     private var transportButtons: [AmpXButton] = []
     private var cancellables = Set<AnyCancellable>()
+    private var automixSubscription: AnyCancellable?
 
     private var isPlaying = false
+    private var isPaused = false
     private var trackTitle = ""
     /// Rehearse Transitions' caption; replaces the title while set.
     var rehearsalCaption: String? {
@@ -84,6 +87,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.positionBar = PositionBarView(skin: skin)
         self.eqToggle = AmpXButton(skin: skin)
         self.plToggle = AmpXButton(skin: skin)
+        self.automixLight = AutomixLightView(skin: skin)
         super.init(skin: skin)
         self.configureControls()
         self.bindModels()
@@ -100,7 +104,14 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.plToggle.isActive = plOpen
     }
 
+    /// Follows Automix's switch with the light beside the channel labels.
+    func followAutomix(_ settings: AutomixSettingsStore?) {
+        self.automixSubscription = settings?.$settings.sink { [weak automixLight] in automixLight?.isOn = $0.enabled }
+    }
+
     private func configureControls() {
+        self.automixLight.action = { [weak self] in self?.onToggleModule(.automix) }
+        self.addSubview(self.automixLight)
         self.timeDisplay.audioPlayer = self.audioPlayer
         self.positionBar.audioPlayer = self.audioPlayer
 
@@ -121,13 +132,13 @@ final class PlayerModuleContent: AmpXModuleContent {
             slider.thumbCrossOffset = AmpXMetrics.playerSliderThumbOffset
         }
         self.volumeSlider.artwork = .pill(.volume)
-        self.volumeSlider.accessibilityTitle = "Volume"
+        self.volumeSlider.describeAsVolume()
         self.volumeSlider.onChange = { [weak audioPlayer] value in
             audioPlayer?.setVolume(Float(value))
         }
 
         self.balanceSlider.artwork = .pill(.balance)
-        self.balanceSlider.accessibilityTitle = "Balance"
+        self.balanceSlider.describeAsBalance()
         self.balanceSlider.onChange = { [weak audioPlayer] value in
             audioPlayer?.setBalance(Float(value * 2 - 1))
         }
@@ -191,15 +202,17 @@ final class PlayerModuleContent: AmpXModuleContent {
                 button.showsActiveIndicator = true
                 button.indicatorRect = AmpXMetrics.playerShuffleIndicator
                 button.accessibilityTitle = "Shuffle"
+                button.toolTip = "Shuffle (S)"
+                button.isToggle = true
                 button.action = { [weak self] in
                     guard let self else { return }
                     self.playlistManager.shuffleEnabled.toggle()
                 }
             } else if index == 8 {
-                button.style = .menu
                 button.icon = .menu
-                button.iconColor = skin.text
+                button.iconColor = skin.faceAmber
                 button.accessibilityTitle = "Menu"
+                button.toolTip = "Menu"
                 button.action = { [weak self] in
                     guard let self, let button = self.transportButtons[safe: 8] else { return }
                     self.menuAction?(button)
@@ -207,6 +220,8 @@ final class PlayerModuleContent: AmpXModuleContent {
             } else if let icon = transportIcons[index] {
                 button.icon = icon
                 button.accessibilityTitle = self.transportLabel(for: icon)
+                button.toolTip = AmpXTransportActions.toolTip(for: icon)
+                button.isToggle = icon == .repeat
                 button.action = self.transportAction(for: icon)
             }
             self.transportButtons.append(button)
@@ -227,6 +242,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         button.showsActiveIndicator = true
         button.indicatorRect = indicator
         button.accessibilityTitle = title
+        button.toolTip = "Show or hide the \(title)"
+        button.isToggle = true
     }
 
     /// Label origin that puts the key label's ink left edge at `ink.x`, on the `ink.y` baseline.
@@ -237,6 +254,15 @@ final class PlayerModuleContent: AmpXModuleContent {
     }
 
     private func bindModels() {
+        self.audioPlayer.$isPaused.removeDuplicates().sink { [weak self] paused in
+            self?.transportButtons[safe: 2]?.isActive = paused
+            self?.isPaused = paused
+            self?.needsDisplay = true
+        }.store(in: &self.cancellables)
+        self.audioPlayer.$isBlending
+            .removeDuplicates()
+            .sink { [weak automixLight] in automixLight?.isMixing = $0 }
+            .store(in: &self.cancellables)
         self.audioPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isPlaying in
@@ -336,6 +362,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.eqToggle.displayActiveOverride = reference?.equalizerOpen
         self.plToggle.displayActiveOverride = reference?.playlistOpen
         self.transportButtons[safe: 1]?.displayActiveOverride = reference?.isPlaying
+        self.transportButtons[safe: 2]?.displayActiveOverride = reference == nil ? nil : false
         self.transportButtons[safe: 6]?.displayActiveOverride = reference?.shuffleEnabled
         self.transportButtons[safe: 7]?.displayActiveOverride = reference?.repeatEnabled
         needsDisplay = true
@@ -414,6 +441,8 @@ final class PlayerModuleContent: AmpXModuleContent {
             y: Self.trackTitleOrigin.y - titleFrame.minY
         )
         self.timeDisplay.frame = Self.timerViewFrame
+        // Its place doesn't depend on the readouts.
+        self.automixLight.frame = Self.metadataLayout(bitrate: "", sampleRate: "", skin: self.skin).item(.automix)?.rect ?? .zero
         self.volumeSlider.frame = AmpXMetrics.playerVolume
         self.volumeSlider.trackSize = CGSize(width: AmpXMetrics.playerVolume.width, height: AmpXMetrics.playerSliderTrackHeight)
         self.balanceSlider.frame = AmpXMetrics.playerBalance
@@ -432,6 +461,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
 
+        self.drawChassis(in: context)
+        self.drawSliderGuides(in: context)
         skin.displayWell(AmpXMetrics.playerDisplayWell, in: context, backingScale: backingScale)
         skin.dotGrid(AmpXMetrics.playerDisplayInterior, in: context)
         skin.displayWell(AmpXMetrics.playerTrackWell, in: context, backingScale: backingScale)
@@ -440,6 +471,8 @@ final class PlayerModuleContent: AmpXModuleContent {
 
         if self.referencePresentation?.isPlaying ?? self.isPlaying {
             AmpXIcon.play.draw(in: Self.playGlyphFrame, context: context, skin: skin, color: skin.green)
+        } else if self.referencePresentation == nil, self.isPaused {
+            AmpXIcon.pause.draw(in: Self.playGlyphFrame, context: context, skin: skin, color: skin.green)
         }
 
         // The track title is drawn by `trackTitleView`.
@@ -454,11 +487,11 @@ final class PlayerModuleContent: AmpXModuleContent {
         )
         let mono = reference?.isMono ?? self.isMono
         let stereo = reference?.isStereo ?? self.isStereo
-        for item in layout.items {
+        for item in layout.items where item.role != .automix {
             let color: NSColor = switch item.role {
             case .mono: mono ? skin.green : skin.textDim
             case .stereo: stereo ? skin.green : skin.textDim
-            case .kbps, .kHz: skin.text
+            case .kbps, .kHz, .automix: skin.text
             case .bitrate, .sampleRate: skin.green
             }
             AmpXLabel(text: item.text, color: color, fontSize: item.fontSize, weight: item.weight)
@@ -501,7 +534,7 @@ extension PlayerModuleContent {
     /// Single-line metadata layout. Numeric readouts center in their wells and shrink only when a
     /// value is wider than the well; channel labels are right-aligned to the reference ink.
     static func metadataLayout(bitrate: String, sampleRate: String, skin: any AmpXSkin = ClassicModernSkin()) -> PlayerMetadataLayout {
-        let baseline: CGFloat = 64.5
+        let baseline = AmpXMetrics.playerBitrateWell.minY + 17.25
 
         func item(
             _ role: PlayerMetadataLayout.Role,
@@ -532,6 +565,9 @@ extension PlayerModuleContent {
             item(.kbps, "kbps", size: 12.5, weight: .regular) { _ in AmpXMetrics.playerKbpsInk.minX - 1.07 },
             numeric(.sampleRate, sampleRate, well: AmpXMetrics.playerSampleRateWell),
             item(.kHz, "kHz", size: 12.5, weight: .regular) { _ in AmpXMetrics.playerKHzInk.minX - 1.07 },
+            item(.automix, AutomixLightView.text, size: AutomixLightView.fontSize, weight: .regular) {
+                (AmpXMetrics.playerKHzInk.maxX + AmpXMetrics.playerMonoInk.minX - $0) / 2
+            },
             item(.mono, "mono", size: 12.5, weight: .regular) { AmpXMetrics.playerMonoInk.maxX + 0.75 - $0 },
             item(.stereo, "stereo", size: 12.5, weight: .regular) { AmpXMetrics.playerStereoInk.maxX + 0.75 - $0 },
         ])
@@ -540,7 +576,10 @@ extension PlayerModuleContent {
 
 struct PlayerMetadataLayout {
     enum Role {
-        case bitrate, kbps, sampleRate, kHz, mono, stereo
+        case bitrate, kbps, sampleRate, kHz
+        /// Drawn by `AutomixLightView`.
+        case automix
+        case mono, stereo
     }
 
     struct Item {

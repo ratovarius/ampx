@@ -48,7 +48,7 @@ enum AmpXEQBands {
     }
 
     /// One curve knot per band, at the band's slider value. Preamp is not folded in: the
-    /// graph draws it as its own line, so each knot mirrors exactly one slider.
+    /// graph marks it at the edge, so each knot mirrors exactly one slider.
     static func responseCurvePoints(bandValues: [Float], width: CGFloat, height: CGFloat) -> [CGPoint] {
         (0 ..< min(bandValues.count, self.bandCount)).map { index in
             CGPoint(

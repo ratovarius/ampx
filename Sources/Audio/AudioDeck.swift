@@ -31,9 +31,22 @@ final class AudioDeck: @unchecked Sendable {
         engine.connect(self.lowCut, to: self.fade, format: nil)
     }
 
+    /// The nearest rate the time-pitch unit really plays: it rounds to 1/512 (measured), so a rate set without
+    /// rounding drifts by up to 1 ms per second.
+    static func playedRate(_ rate: Double) -> Double {
+        (rate * 512).rounded() / 512
+    }
+
+    /// Seconds a player's clock runs ahead of what its deck plays: the time-pitch unit pulls 4,096 samples early, also
+    /// at rate 1 and while bypassed (measured; it reports no latency).
+    static func readAhead(sampleRate: Double) -> Double {
+        4096 / sampleRate
+    }
+
     func setRate(_ rate: Float) {
-        self.timePitch.rate = rate
-        self.timePitch.bypass = rate == 1
+        let played = Float(Self.playedRate(Double(rate)))
+        self.timePitch.rate = played
+        self.timePitch.bypass = played == 1
     }
 
     func setLowCut(_ on: Bool) {

@@ -29,6 +29,21 @@ final class LibraryFacetListViewTests: XCTestCase {
         XCTAssertEqual(clicks.map(\.1), [false, true])
     }
 
+    func testRowsStartInsideTheWell() throws {
+        let list = LibraryFacetListView(skin: ClassicModernSkin(), title: "GENRE")
+        list.frame = CGRect(x: 0, y: 0, width: 190, height: LibraryFacetListView.titleHeight + 22 * 5)
+        list.counts = [.text("Acid"): 1, .text("House"): 2]
+        var clicked: LibraryFacetValue?
+        list.onClick = { value, _ in clicked = value }
+        XCTAssertGreaterThan(list.listViewport.minY, LibraryFacetListView.titleHeight)
+        // The last point of the first row, which would be the second row without the lip.
+        try list.mouseDown(with: XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: list.convert(CGPoint(x: 40, y: list.listViewport.minY + 21.5), to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )))
+        XCTAssertEqual(clicked, .text("Acid"))
+    }
+
     func testAbsentLabel() {
         XCTAssertEqual(self.makeList(title: "GENRE").label(for: .absent), "(No Genre)")
         XCTAssertEqual(self.makeList(title: "ARTIST").label(for: .absent), "(No Artist)")

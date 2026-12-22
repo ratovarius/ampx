@@ -127,4 +127,28 @@ final class AmpXApplicationControllerTests: XCTestCase {
         application.terminate()
         XCTAssertFalse(hosts.isInTheater)
     }
+
+    func testFilesFromTheFinderReachThePlaylist() {
+        XCTAssertTrue(AmpXAppDelegate.instancesRespond(to: #selector(NSApplicationDelegate.application(_:open:))))
+        XCTAssertTrue(AmpXAppDelegate.instancesRespond(to: #selector(NSApplicationDelegate.applicationDockMenu(_:))))
+    }
+
+    func testOpenWithCoversEveryPlayableFormat() throws {
+        let types = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
+        let extensions = types.flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] }
+        XCTAssertEqual(Set(extensions), M3UParser.supportedExtensions)
+    }
+
+    func testStartOpensLaunchFiles() async throws {
+        let harness = self.makeController()
+        let file = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("launch.mp3")
+        FileManager.default.createFile(atPath: file.path, contents: Data([0x00]))
+        harness.application.start(opening: [file])
+        for _ in 0 ..< 300 where harness.manager.tracks.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(harness.manager.tracks.map(\.url), [file])
+        XCTAssertEqual(harness.manager.currentIndex, 0)
+        harness.hosts.hideAllWindowsForTesting()
+    }
 }

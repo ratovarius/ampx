@@ -140,6 +140,8 @@ final class AudioPlayerTests: XCTestCase {
         self.player.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 0.15)
 
         self.player.togglePlayPause()
+        waitForMainQueue(until: { self.player.isPaused }, timeout: 2)
+        XCTAssertTrue(self.player.isPaused)
         XCTAssertEqual(self.player.testing_lastTransportAction, .pause)
 
         self.player.testing_setPlaybackUIStateForTests(isPlaying: false, currentTime: 0.15)
@@ -298,6 +300,7 @@ final class AudioPlayerTests: XCTestCase {
         self.player.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 0.2)
         self.player.stop()
         waitForMainQueue(after: 0.2)
+        XCTAssertFalse(self.player.isPaused)
         XCTAssertFalse(self.player.isPlaying)
         XCTAssertEqual(self.player.currentTime, 0)
     }

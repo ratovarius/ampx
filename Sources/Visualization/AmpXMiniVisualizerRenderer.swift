@@ -143,7 +143,7 @@ final class AmpXMiniVisualizerRenderer {
                 let attachment = descriptor.colorAttachments[0]
                 attachment?.pixelFormat = .bgra8Unorm
                 if pass == .particles {
-                    // Premultiplied source-over. The field pass always writes an opaque background.
+                    // Premultiplied source-over. The field pass overwrites the whole target.
                     attachment?.isBlendingEnabled = true
                     attachment?.sourceRGBBlendFactor = .one
                     attachment?.destinationRGBBlendFactor = .oneMinusSourceAlpha

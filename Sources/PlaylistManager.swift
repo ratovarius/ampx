@@ -123,6 +123,14 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// Keeps the list and plays the first of the added tracks.
+    func addAndPlay(_ newTracks: [Track]) {
+        guard !newTracks.isEmpty else { return }
+        let first = self.tracks.count
+        self.addTracks(newTracks)
+        self.playTrack(at: first)
+    }
+
     func removeTrack(at index: Int) {
         guard index >= 0, index < self.tracks.count else { return }
         self.recordRemovedAuto([self.tracks[index]])
@@ -148,54 +156,63 @@ class PlaylistManager: ObservableObject {
 
     func presentTrackInfo(at index: Int) {
         guard index >= 0, index < self.tracks.count else { return }
-        let track = self.tracks[index]
+        self.presentTrackInfo(for: self.tracks[index])
+    }
+
+    func presentTrackInfo(for track: Track) {
         guard let url = track.url else { return }
-
         _ = self.bookmarkStore.ensureAccess(for: url)
-
-        let alert = NSAlert()
-        alert.messageText = "\(track.artist) — \(track.title)"
-        alert.informativeText = TrackInfoFormatter.summary(for: track)
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        self.alertPresenter.presentInfo(
+            title: "\(track.artist) — \(track.title)", message: TrackInfoFormatter.summary(for: track)
+        )
     }
 
+    /// Moves the tracks' files to the Trash after one confirmation and removes the trashed ones from the list.
     @discardableResult
-    func removeTrackFromDisk(at index: Int, confirm: ((URL) -> Bool)? = nil) -> Bool {
-        guard index >= 0, index < self.tracks.count else { return false }
-        let track = self.tracks[index]
-        guard let url = track.url else { return false }
+    func removeTracksFromDisk(at indices: IndexSet, confirm: (([URL]) -> Bool)? = nil) -> Bool {
+        var files: [URL] = []
+        for index in indices where index < self.tracks.count {
+            if let url = self.tracks[index].url, !files.contains(url) {
+                files.append(url)
+            }
+        }
+        guard !files.isEmpty else { return false }
 
-        guard self.bookmarkStore.ensureAccess(for: url) else {
+        if let locked = files.first(where: { !self.bookmarkStore.ensureAccess(for: $0) }) {
             self.showFileActionError(
-                title: "Cannot Remove File",
-                message: "AmpX does not have permission to modify this file. Re-add it from its folder to grant access."
+                title: "Cannot Move to Trash",
+                message: "AmpX does not have permission to modify “\(locked.lastPathComponent)”. "
+                    + "Re-add it from its folder to grant access."
             )
             return false
         }
+        guard confirm?(files) ?? Self.confirmTrash(for: files) else { return false }
 
-        let shouldTrash = confirm?(url) ?? Self.confirmTrash(for: url)
-        guard shouldTrash else { return false }
-
+        var trashed = Set<URL>()
         do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            self.removeTrack(at: index)
-            return true
+            for url in files {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                trashed.insert(url)
+            }
         } catch {
-            playlistLogger.error("Failed to trash \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            self.showFileActionError(
-                title: "Could Not Move to Trash",
-                message: error.localizedDescription
-            )
-            return false
+            playlistLogger.error("Failed to trash a file: \(error.localizedDescription, privacy: .public)")
+            self.showFileActionError(title: "Could Not Move to Trash", message: error.localizedDescription)
         }
+        self.removeTracks(at: indices.filteredIndexSet { index in
+            index < self.tracks.count && self.tracks[index].url.map(trashed.contains) == true
+        })
+        return !trashed.isEmpty
     }
 
-    private static func confirmTrash(for url: URL) -> Bool {
+    private static func confirmTrash(for files: [URL]) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Move to Trash?"
-        alert.informativeText = "“\(url.lastPathComponent)” will be moved to the Trash and removed from the playlist."
+        if files.count == 1, let file = files.first {
+            alert.messageText = "Move to Trash?"
+            alert.informativeText = "“\(file.lastPathComponent)” will be moved to the Trash and removed from the playlist."
+        } else {
+            alert.messageText = "Move \(files.count) Files to Trash?"
+            alert.informativeText = "They will be moved to the Trash and removed from the playlist."
+        }
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Move to Trash")
         alert.addButton(withTitle: "Cancel")
@@ -789,11 +806,19 @@ class PlaylistManager: ObservableObject {
 
         panel.begin { [weak self] response in
             guard let self, response == .OK else { return }
-            self.importPickedURLs(panel.urls)
+            self.importPickedURLs(panel.urls) { self.addTracks($0) }
         }
     }
 
-    private func importPickedURLs(_ urls: [URL]) {
+    /// Finder's Open With: adds the files and plays the first of them.
+    func openFiles(_ urls: [URL]) {
+        let supported = urls.filter {
+            M3UParser.isM3UExtension($0.pathExtension) || M3UParser.isSupportedAudioExtension($0.pathExtension)
+        }
+        self.importPickedURLs(supported) { [weak self] in self?.addAndPlay($0) }
+    }
+
+    private func importPickedURLs(_ urls: [URL], completion: @escaping @MainActor @Sendable ([Track]) -> Void) {
         for url in urls {
             if M3UParser.isM3UExtension(url.pathExtension) {
                 self.fileService.bookmarkM3UResources(for: url)
@@ -803,7 +828,7 @@ class PlaylistManager: ObservableObject {
         }
 
         let fileService = self.fileService
-        Task.detached(priority: .userInitiated) { [weak self] in
+        Task.detached(priority: .userInitiated) {
             var newTracks: [Track] = []
             for url in urls {
                 if M3UParser.isM3UExtension(url.pathExtension) {
@@ -814,9 +839,7 @@ class PlaylistManager: ObservableObject {
                     await newTracks.append(Track.load(from: url))
                 }
             }
-            await MainActor.run {
-                self?.addTracks(newTracks)
-            }
+            await completion(newTracks)
         }
     }
 

@@ -28,10 +28,11 @@ final class AutomixLibraryTests: XCTestCase {
         genre: String = "Techno",
         grid: Bool = true,
         phrases: Bool = true,
-        missing: Bool = false
+        missing: Bool = false,
+        rootID: UUID? = nil
     ) throws -> UUID {
         let id = UUID()
-        try T.seedTrack(self.container, id: id, rootID: self.rootID, path: path)
+        try T.seedTrack(self.container, id: id, rootID: rootID ?? self.rootID, path: path)
         let context = ModelContext(self.container)
         let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
         track.genre = genre
@@ -64,6 +65,23 @@ final class AutomixLibraryTests: XCTestCase {
         XCTAssertEqual(track.phrases?.endBeat, 600)
     }
 
+    /// Automix sound spec § Beat correction.
+    func testMP3GridIsShifted() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let rootID = UUID()
+        try T.seedRoot(self.container, id: rootID, path: directory.path)
+        try self.seed("a.mp3", rootID: rootID)
+        var frame = Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413)
+        frame.replaceSubrange(36 ..< 40, with: Data("Info".utf8))
+        frame.replaceSubrange(44 ..< 48, with: Data("LAME".utf8))
+        let url = directory.appendingPathComponent("a.mp3")
+        try frame.write(to: url)
+        let (_, track) = await self.library.track(url: url, duration: 300)
+        XCTAssertEqual(try XCTUnwrap(track.grid).time(ofBeat: 0), 0.1 - 2257.0 / 44100, accuracy: 1e-9)
+    }
+
     func testTrackForUnknownURLIsUnknown() async throws {
         try self.seed("a.mp3")
         let (row, track) = await self.library.track(url: URL(fileURLWithPath: "/Downloads/x.mp3"), duration: 200)
@@ -71,47 +89,20 @@ final class AutomixLibraryTests: XCTestCase {
         XCTAssertEqual(track, .unknown(duration: 200))
     }
 
-    func testUnavailableRowIsUnknown() async throws {
+    func testUnavailableRowIsMissing() async throws {
         try self.seed("a.mp3", missing: true)
         let (_, track) = await self.library.track(url: self.url("a.mp3"), duration: 300)
-        XCTAssertEqual(track, .unknown(duration: 300))
-    }
-
-    func testPoolCurrentViewAppliesFilter() async throws {
-        let techno = try self.seed("a.mp3")
-        try self.seed("b.mp3", genre: "House")
-        var filter = LibraryQuery()
-        filter.genres = [.text("Techno")]
-        let pool = await self.library.pool(.currentView, filter: filter)
-        XCTAssertEqual(pool.map(\.id), [techno])
-    }
-
-    func testPoolWholeLibraryIgnoresFilter() async throws {
-        try self.seed("a.mp3")
-        try self.seed("b.mp3", genre: "House")
-        var filter = LibraryQuery()
-        filter.genres = [.text("Techno")]
-        let pool = await self.library.pool(.wholeLibrary, filter: filter)
-        XCTAssertEqual(pool.count, 2)
+        XCTAssertEqual(track, .unknown(duration: 300, source: .missing))
+        let (_, outside) = await self.library.track(url: self.url("b.mp3"), duration: 300)
+        XCTAssertEqual(outside.source, .outside)
     }
 
     func testPoolExcludesUnavailable() async throws {
-        let present = try self.seed("a.mp3")
-        try self.seed("b.mp3", missing: true)
-        let pool = await self.library.pool(.wholeLibrary, filter: nil)
-        XCTAssertEqual(pool.map(\.id), [present])
-    }
-
-    /// PR 17 review: the MISSING view keeps only unavailable rows, which the pool never holds.
-    func testPoolCurrentViewIgnoresMissingView() async throws {
         let techno = try self.seed("a.mp3")
-        try self.seed("b.mp3", genre: "House")
+        let house = try self.seed("b.mp3", genre: "House")
         try self.seed("c.mp3", missing: true)
-        var filter = LibraryQuery()
-        filter.genres = [.text("Techno")]
-        filter.onlyUnavailable = true
-        let pool = await self.library.pool(.currentView, filter: filter)
-        XCTAssertEqual(pool.map(\.id), [techno])
+        let pool = await self.library.pool()
+        XCTAssertEqual(Set(pool.map(\.id)), [techno, house])
     }
 
     /// PR 17 review: an AUTO pick's root is bookmarked, so the restored Playlist can still open it.
@@ -133,12 +124,5 @@ final class AutomixLibraryTests: XCTestCase {
         let row = try XCTUnwrap(found)
         await library.registerRoot(of: row)
         XCTAssertEqual((defaults.array(forKey: "AmpXSecurityScopedBookmarks") as? [Data])?.count, 1)
-    }
-
-    func testPoolWithoutPersistedFilterIsWholeLibrary() async throws {
-        try self.seed("a.mp3")
-        try self.seed("b.mp3", genre: "House")
-        let pool = await self.library.pool(.currentView, filter: nil)
-        XCTAssertEqual(pool.count, 2)
     }
 }

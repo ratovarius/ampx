@@ -463,15 +463,7 @@ final class AmpXTextInput: AmpXControlView, @preconcurrency NSTextInputClient {
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         self.updateScroll()
-        let well = bounds.insetBy(dx: 0.5, dy: 0.5)
-        let path = CGPath(roundedRect: well, cornerWidth: 2, cornerHeight: 2, transform: nil)
-        context.addPath(path)
-        context.setFillColor(skin.display.cgColor)
-        context.fillPath()
-        context.addPath(path)
-        context.setStrokeColor(skin.borderDark.cgColor)
-        context.setLineWidth(1)
-        context.strokePath()
+        skin.displayWell(bounds, in: context, backingScale: window?.backingScaleFactor ?? 1)
 
         context.saveGState()
         context.clip(to: bounds.insetBy(dx: 2, dy: 2))

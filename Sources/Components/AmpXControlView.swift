@@ -24,6 +24,17 @@ class AmpXControlView: AmpXDrawingView {
         }
     }
 
+    /// Keys fire on mouse-up and can move focus (collapsing a module does), so a click must not outline
+    /// the control that receives it.
+    private static var isHandlingClick: Bool {
+        switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+            true
+        default:
+            false
+        }
+    }
+
     override var acceptsFirstResponder: Bool {
         Self.acceptsFocus(isEnabled: self.isEnabled, currentEventType: NSApp.currentEvent?.type)
     }
@@ -59,7 +70,7 @@ class AmpXControlView: AmpXDrawingView {
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         if became {
-            self.showsFocusRing = true
+            self.showsFocusRing = !Self.isHandlingClick
             self.noteFocusedModuleIfNeeded()
         }
         return became
@@ -94,9 +105,6 @@ class AmpXControlView: AmpXDrawingView {
     func drawFocusRing(in context: CGContext, backingScale: CGFloat) {
         guard self.showsFocusRing else { return }
         let ring = bounds.insetBy(dx: self.focusRingInset, dy: self.focusRingInset)
-        let aligned = AmpXPixelGrid.strokeRect(ring, lineWidth: 1, backingScale: backingScale)
-        context.setStrokeColor(skin.green.cgColor)
-        context.setLineWidth(1 / backingScale)
-        context.stroke(aligned)
+        self.strokeFocusRing(ring, in: context, backingScale: backingScale)
     }
 }

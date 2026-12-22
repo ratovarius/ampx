@@ -12,18 +12,16 @@ final class PlaylistListOptionsMenu: NSObject {
 
     func makeMenu() -> NSMenu {
         let menu = NSMenu()
-        for (title, action) in [
-            ("New List", #selector(self.newList)),
-            ("Save List…", #selector(self.saveList)),
-            ("Load List…", #selector(self.loadList)),
+        menu.autoenablesItems = false
+        let save = AmpXMenuCatalog.FileItem.savePlaylist.rawValue
+        for (title, action, key) in [
+            ("New Playlist", #selector(self.newList), ""),
+            (save, #selector(self.saveList), "s"),
+            (AmpXMenuCatalog.FileItem.loadPlaylist.rawValue, #selector(self.loadList), "o"),
         ] {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            if title == "Save List…" {
-                item.isEnabled = !self.manager.tracks.isEmpty
-            }
-            menu.addItem(item)
+            menu.addItem(titled: title, action: action, target: self, keyEquivalent: key, modifiers: .command)
         }
+        menu.item(withTitle: save)?.isEnabled = !self.manager.tracks.isEmpty
         return menu
     }
 
