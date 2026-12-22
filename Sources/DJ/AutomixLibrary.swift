@@ -28,8 +28,11 @@ struct LibraryEngineAutomixLibrary: AutomixLibrary {
 
     func track(url: URL, duration: Double) async -> (row: LibraryRow?, track: AutomixTrack) {
         let length = duration > 0 ? duration : 0
-        guard let row = try? await self.index.row(url: url), row.isAvailable else {
+        guard let row = try? await self.index.row(url: url) else {
             return (nil, .unknown(duration: length))
+        }
+        guard row.isAvailable else {
+            return (nil, .unknown(duration: length, source: .missing))
         }
         let total = length > 0 ? length : row.duration
         let data = try? await self.store.mixData(rowID: row.id)

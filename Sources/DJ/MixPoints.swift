@@ -2,15 +2,35 @@ import Foundation
 
 /// What Automix knows about one track: its length, class, grid and rekordbox phrases.
 struct AutomixTrack: Equatable, Sendable {
+    enum Source: Equatable, Sendable {
+        case library
+        /// In the library, but its file or folder can't be reached.
+        case missing
+        case outside
+    }
+
     let duration: Double
     let trackClass: TrackClass
     let grid: MixGrid?
     let phrases: RekordboxPhraseAnalysis?
+    var source = Source.library
 
     /// A track outside the library, or without data: always a plain crossfade.
-    static func unknown(duration: Double) -> AutomixTrack {
-        AutomixTrack(duration: duration, trackClass: .noGrid, grid: nil, phrases: nil)
+    static func unknown(duration: Double, source: Source = .outside) -> AutomixTrack {
+        AutomixTrack(duration: duration, trackClass: .noGrid, grid: nil, phrases: nil, source: source)
     }
+}
+
+/// Why a mix is a plain crossfade (Automix window spec § Display).
+enum CrossfadeReason: Error, Equatable, Sendable {
+    enum Side: Equatable, Sendable {
+        case playing, next
+    }
+
+    case notInLibrary(Side), missing(Side), djSet(Side), noGrid(Side), changesTempo(Side), tooShort(Side)
+    /// The next track's tempo against the playing one's, in percent.
+    case tempoTooFar(percent: Double)
+    case tooLate(bars: Int)
 }
 
 /// One transition from the live track A to the next track B. Times are file seconds of the track they belong to.
@@ -32,6 +52,8 @@ struct MixPlan: Equatable, Sendable {
     let blendBars: Int
     /// When the bass changes over and the player and Playlist switch to B.
     let switchTime: Double
+    /// Set exactly for a plain crossfade.
+    var reason: CrossfadeReason?
 }
 
 /// Chooses a transition's mix points (Automix sound spec § Blend, and the DJ mode spec's edge-case table). Pure.
@@ -57,18 +79,46 @@ enum MixPoints {
         outgoingPosition: Double,
         settings: AutomixSettings
     ) -> MixPlan? {
-        let planned = self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings) ?? self.crossfade(a, from: nil)
+        let planned: MixPlan?
+        let reason: CrossfadeReason
+        do {
+            let plan = try self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings)
+            planned = plan
+            reason = .tooLate(bars: plan.blendBars)
+        } catch {
+            planned = self.crossfade(a, from: nil, reason: error)
+            reason = error
+        }
         guard let planned, outgoingPosition > planned.outgoingStart else { return planned }
-        return self.crossfade(a, from: outgoingPosition)
+        return self.crossfade(a, from: outgoingPosition, reason: reason)
     }
 
     // MARK: - Beatmatched
 
-    private static func beatmatched(_ a: AutomixTrack, _ b: AutomixTrack, outgoingRate: Double, settings: AutomixSettings) -> MixPlan? {
-        let mixable: Set<TrackClass> = [.steady, .drifting]
-        guard mixable.contains(a.trackClass), mixable.contains(b.trackClass), let gridA = a.grid, let gridB = b.grid else { return nil }
+    /// The track's grid, or why it can't be beat-matched.
+    private static func grid(_ track: AutomixTrack, _ side: CrossfadeReason.Side) throws(CrossfadeReason) -> MixGrid {
+        switch track.source {
+        case .outside: throw .notInLibrary(side)
+        case .missing: throw .missing(side)
+        case .library: break
+        }
+        switch track.trackClass {
+        case .set: throw .djSet(side)
+        case .changing: throw .changesTempo(side)
+        case .noGrid: throw .noGrid(side)
+        case .steady, .drifting: break
+        }
+        guard let grid = track.grid else { throw .noGrid(side) }
+        return grid
+    }
+
+    private static func beatmatched(
+        _ a: AutomixTrack, _ b: AutomixTrack, outgoingRate: Double, settings: AutomixSettings
+    ) throws(CrossfadeReason) -> MixPlan {
+        let gridA = try self.grid(a, .playing)
+        let gridB = try self.grid(b, .next)
         let endBar = Int(floor(gridA.bar(at: self.contentEnd(a)) + 1e-9))
-        guard var outBar = self.mixOutBar(endBar: endBar, blend: settings.blendBars) else { return nil }
+        guard var outBar = self.mixOutBar(endBar: endBar, blend: settings.blendBars) else { throw .tooShort(.playing) }
         var blend = settings.blendBars
 
         // B shorter than the blend: a third of B's playing time, in A's bars.
@@ -76,7 +126,7 @@ enum MixPoints {
         let incomingRemaining = b.duration - max(0, gridB.time(ofBar: 0))
         if Double(blend) * aBarSeconds > incomingRemaining {
             blend = self.roundedDown(Int(incomingRemaining / aBarSeconds) / 3)
-            guard blend >= 4, let shortened = self.mixOutBar(endBar: endBar, blend: blend) else { return nil }
+            guard blend >= 4, let shortened = self.mixOutBar(endBar: endBar, blend: blend) else { throw .tooShort(.next) }
             outBar = shortened
         }
 
@@ -92,10 +142,12 @@ enum MixPoints {
 
         let outgoingStart = gridA.time(ofBar: outBar)
         let incomingStart = gridB.time(ofBar: 0)
-        guard let rate = TempoPlan.matchRate(
-            outgoingEffectiveBPM: gridA.localBPM(at: outgoingStart) * outgoingRate,
-            incomingLocalBPM: gridB.localBPM(at: incomingStart)
-        ) else { return nil }
+        let outgoingBPM = gridA.localBPM(at: outgoingStart) * outgoingRate
+        let incomingBPM = gridB.localBPM(at: incomingStart)
+        guard let rate = TempoPlan.matchRate(outgoingEffectiveBPM: outgoingBPM, incomingLocalBPM: incomingBPM) else {
+            let normalised = incomingBPM * TempoPlan.octaveFactor(incoming: incomingBPM, outgoing: outgoingBPM)
+            throw .tempoTooFar(percent: (normalised / outgoingBPM - 1) * 100)
+        }
         return MixPlan(
             kind: .beatmatched(rate: rate, transition: settings.transition),
             outgoingStart: outgoingStart,
@@ -127,7 +179,7 @@ enum MixPoints {
     // MARK: - Crossfade
 
     /// A plain crossfade ending at A's content end: 6 s, or from `position` when that is later. Nil under 1 s.
-    private static func crossfade(_ a: AutomixTrack, from position: Double?) -> MixPlan? {
+    private static func crossfade(_ a: AutomixTrack, from position: Double?, reason: CrossfadeReason) -> MixPlan? {
         let end = self.contentEnd(a)
         let start = max(end - self.crossfadeLength, position ?? 0, 0)
         let length = end - start
@@ -138,7 +190,8 @@ enum MixPoints {
             incomingStart: 0,
             length: length,
             blendBars: 0,
-            switchTime: start + length / 2
+            switchTime: start + length / 2,
+            reason: reason
         )
     }
 }

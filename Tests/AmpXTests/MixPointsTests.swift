@@ -197,4 +197,53 @@ final class MixPointsTests: XCTestCase {
     func testUnderOneSecondLeftGivesNil() {
         XCTAssertNil(self.plan(self.track(), self.track(), position: 374.5))
     }
+
+    // MARK: - Reasons (Automix window spec § Display)
+
+    private func reason(_ a: AutomixTrack, _ b: AutomixTrack, position: Double = 0) -> CrossfadeReason? {
+        self.plan(a, b, position: position)?.reason
+    }
+
+    func testReasonNotInLibrary() {
+        XCTAssertEqual(self.reason(self.track(), .unknown(duration: 300)), .notInLibrary(.next))
+    }
+
+    func testReasonMissing() {
+        XCTAssertEqual(self.reason(.unknown(duration: 300, source: .missing), self.track()), .missing(.playing))
+    }
+
+    func testReasonClasses() {
+        for (trackClass, expected) in [
+            (TrackClass.set, CrossfadeReason.djSet(.next)), (.changing, .changesTempo(.next)), (.noGrid, .noGrid(.next)),
+        ] {
+            XCTAssertEqual(self.reason(self.track(), self.track(trackClass: trackClass)), expected)
+        }
+        let withoutGrid = AutomixTrack(duration: 300, trackClass: .steady, grid: nil, phrases: nil)
+        XCTAssertEqual(self.reason(self.track(), withoutGrid), .noGrid(.next))
+    }
+
+    func testReasonTempoTooFar() throws {
+        guard case let .tempoTooFar(percent) = try XCTUnwrap(self.reason(self.track(128), self.track(140))) else {
+            return XCTFail("expected tempoTooFar")
+        }
+        XCTAssertEqual(percent, 9.375, accuracy: 0.01)
+    }
+
+    func testReasonTooShort() {
+        XCTAssertEqual(self.reason(self.track(duration: 20), self.track()), .tooShort(.playing))
+        XCTAssertEqual(self.reason(self.track(), self.track(duration: 15)), .tooShort(.next))
+    }
+
+    func testReasonTooLate() {
+        XCTAssertEqual(self.reason(self.track(), self.track(), position: 176 * self.bar + 1), .tooLate(bars: 16))
+        XCTAssertEqual(self.reason(self.track(), .unknown(duration: 300), position: 371), .notInLibrary(.next))
+    }
+
+    func testPlayingTrackComesFirst() {
+        XCTAssertEqual(self.reason(self.track(trackClass: .set), .unknown(duration: 300)), .djSet(.playing))
+    }
+
+    func testBeatmatchedHasNoReason() throws {
+        XCTAssertNil(try XCTUnwrap(self.plan(self.track(), self.track())).reason)
+    }
 }

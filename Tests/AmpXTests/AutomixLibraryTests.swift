@@ -89,10 +89,12 @@ final class AutomixLibraryTests: XCTestCase {
         XCTAssertEqual(track, .unknown(duration: 200))
     }
 
-    func testUnavailableRowIsUnknown() async throws {
+    func testUnavailableRowIsMissing() async throws {
         try self.seed("a.mp3", missing: true)
         let (_, track) = await self.library.track(url: self.url("a.mp3"), duration: 300)
-        XCTAssertEqual(track, .unknown(duration: 300))
+        XCTAssertEqual(track, .unknown(duration: 300, source: .missing))
+        let (_, outside) = await self.library.track(url: self.url("b.mp3"), duration: 300)
+        XCTAssertEqual(outside.source, .outside)
     }
 
     func testPoolCurrentViewAppliesFilter() async throws {
