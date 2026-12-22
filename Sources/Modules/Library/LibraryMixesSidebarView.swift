@@ -1,10 +1,10 @@
 import AppKit
 
 /// MIXES WELL sidebar (Library Module spec § MIXES WELL in L2; DJ mode spec Revision 2 § MIXES WELL): the
-/// PLAYING | SELECTED switch persists, the reference card follows it, and the list shows the tracks that mix well,
+/// PLAYING | SELECTED switch persists, the reference display follows it, and the list shows the tracks that mix well,
 /// then a CHANGE CHAPTER group for half- and double-tempo matches. + QUEUE appends the selected match.
 final class LibraryMixesSidebarView: AmpXDrawingView {
-    static let width: CGFloat = 260
+    static let width: CGFloat = 230
     static let chapterHeading = "CHANGE CHAPTER"
 
     let playingButton: AmpXButton
@@ -13,11 +13,11 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     var onModeChange: ((Bool) -> Void)?
     var onQueue: ((LibraryRow) -> Void)?
 
-    private(set) var referenceText = "No track"
     var followsSelection = false {
         didSet {
             self.playingButton.isActive = !self.followsSelection
             self.selectedButton.isActive = self.followsSelection
+            needsDisplay = true
         }
     }
 
@@ -34,16 +34,20 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     }
 
     private var reference: LibraryRow?
+    private var referenceTempo: Double?
     private var result: MixesWellResult?
     private var entries: [Entry] = []
     private let scrollbar: AmpXScrollbar
     private var scrollOffset: CGFloat = 0
 
-    private static let titleHeight: CGFloat = 26
-    private static let cardHeight: CGFloat = 46
+    private static let titleHeight: CGFloat = 22
+    private static let modeHeight: CGFloat = 28
+    private static let referenceHeight: CGFloat = 40
+    private static let gap: CGFloat = 6
+    private static let textInset: CGFloat = 8
     private static let rowHeight: CGFloat = 34
     private static let headingHeight: CGFloat = 22
-    private static let queueAreaHeight: CGFloat = 40
+    private static let queueAreaHeight: CGFloat = 36
 
     override init(skin: any AmpXSkin) {
         self.playingButton = AmpXButton(skin: skin)
@@ -55,9 +59,17 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         self.selectedButton.label = "SELECTED"
         self.queueButton.label = "+ QUEUE"
         self.queueButton.isEnabled = false
+        self.playingButton.toolTip = "Match the track that is playing"
+        self.selectedButton.toolTip = "Match the track selected in the list"
+        self.queueButton.toolTip = "Add the chosen match to the Playlist"
         for button in [self.playingButton, self.selectedButton, self.queueButton] {
             button.applyKeyLabelStyle()
             addSubview(button)
+        }
+        for button in [self.playingButton, self.selectedButton] {
+            button.showsActiveIndicator = true
+            button.isToggle = true
+            button.labelBaselineOrigin = CGPoint(x: 28, y: 19)
         }
         self.scrollbar.fixedThumbLength = AmpXMetrics.playlistScrollbarThumbLength
         self.scrollbar.onScroll = { [weak self] offset in self?.scroll(to: offset) }
@@ -77,10 +89,19 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
 
     /// What the list area says instead of matches; nil while matches are shown.
     var placeholderText: String? {
-        guard let reference = self.reference else { return "No track" }
+        guard let reference = self.reference else { return "Matches appear here" }
         guard reference.bpm != nil, reference.camelotKey != nil else { return "This track has no BPM or key." }
         guard let result = self.result, !result.matches.isEmpty || !result.chapter.isEmpty else { return "No matches." }
         return nil
+    }
+
+    /// The reference display: artist and title, then tempo and key; one line when there is no reference.
+    var referenceLines: [String] {
+        guard let row = self.reference else { return [self.followsSelection ? "Nothing selected" : "Nothing playing"] }
+        let camelot = row.camelotKey == row.musicalKey ? nil : row.camelotKey
+        let tempo = self.referenceTempo.map { String(format: "@ %.1f BPM", $0) } ?? row.bpm.map { "\(Int($0.rounded())) BPM" }
+        let facts = [tempo, row.musicalKey, camelot].compactMap(\.self)
+        return [Self.title(row), facts.joined(separator: " · ")]
     }
 
     /// The drawn list as text, in order: per match its title line then its tags line, and the chapter heading.
@@ -110,21 +131,10 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     /// `tempo`: the tempo the matches use when it is not the file's (Automix's live tempo), shown as `@ 126.4 BPM`.
     func updateReference(_ row: LibraryRow?, tempo: Double? = nil) {
         self.reference = row
-        guard let row else {
-            self.referenceText = "No track"
+        self.referenceTempo = tempo
+        if row == nil {
             self.updateMatches(nil)
-            return
         }
-        var parts = [Self.title(row)]
-        if let tempo {
-            parts.append(String(format: "@ %.1f BPM", tempo))
-        } else if let bpm = row.bpm {
-            parts.append("\(Int(bpm.rounded())) BPM")
-        }
-        if let key = row.musicalKey {
-            parts.append(key)
-        }
-        self.referenceText = parts.joined(separator: " · ")
         needsDisplay = true
     }
 
@@ -156,12 +166,21 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
 
     // MARK: - List geometry
 
+    private var referenceWell: CGRect {
+        CGRect(x: 0, y: Self.titleHeight + Self.modeHeight + Self.gap, width: bounds.width, height: Self.referenceHeight)
+    }
+
+    /// Full width until the matches need a scrollbar.
+    private var listWell: CGRect {
+        let area = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - Self.queueAreaHeight))
+        let top = self.referenceWell.maxY + Self.gap
+        let full = CGRect(x: 0, y: top, width: area.width, height: max(0, area.height - top))
+        let fits = self.contentHeight <= LibraryModuleLayout.rowsViewport(in: full).height
+        return fits ? full : LibraryModuleLayout.listWell(in: area, top: top)
+    }
+
     private var listViewport: CGRect {
-        let top = Self.titleHeight + 6 + Self.cardHeight + 6
-        return CGRect(
-            x: 0, y: top, width: max(0, bounds.width - AmpXMetrics.playlistScrollbar.width),
-            height: max(0, bounds.height - top - Self.queueAreaHeight)
-        )
+        LibraryModuleLayout.rowsViewport(in: self.listWell)
     }
 
     private func height(of entry: Entry) -> CGFloat {
@@ -191,7 +210,7 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         guard viewport.contains(point) else { return nil }
         var y = viewport.minY - self.scrollOffset
         for entry in self.entries {
-            let frame = CGRect(x: 0, y: y, width: viewport.width, height: self.height(of: entry))
+            let frame = CGRect(x: viewport.minX, y: y, width: viewport.width, height: self.height(of: entry))
             if frame.contains(point) {
                 return (entry, frame)
             }
@@ -214,14 +233,15 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
 
     override func layout() {
         super.layout()
-        let buttonHeight: CGFloat = 22
-        self.selectedButton.frame = CGRect(x: bounds.width - 86, y: 2, width: 84, height: buttonHeight)
-        self.playingButton.frame = CGRect(x: bounds.width - 86 - 78, y: 2, width: 76, height: buttonHeight)
-        self.queueButton.frame = CGRect(x: 6, y: bounds.height - 34, width: bounds.width - 12, height: 28)
+        let half = (bounds.width - Self.gap) / 2
+        self.playingButton.frame = CGRect(x: 0, y: Self.titleHeight, width: half, height: Self.modeHeight)
+        self.selectedButton.frame = CGRect(x: half + Self.gap, y: Self.titleHeight, width: half, height: Self.modeHeight)
+        self.queueButton.frame = CGRect(x: 0, y: bounds.height - 28, width: bounds.width, height: 28)
         let viewport = self.listViewport
+        let well = self.listWell
         self.scrollbar.frame = CGRect(
-            x: bounds.width - AmpXMetrics.playlistScrollbar.width, y: viewport.minY,
-            width: AmpXMetrics.playlistScrollbar.width, height: viewport.height
+            x: bounds.width - AmpXMetrics.playlistScrollbar.width, y: well.minY,
+            width: AmpXMetrics.playlistScrollbar.width, height: well.height
         )
         self.scrollbar.contentLength = self.contentHeight
         self.scrollbar.viewportLength = viewport.height
@@ -231,26 +251,32 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.setFillColor(skin.display.cgColor)
-        context.fill(bounds)
-        context.setFillColor(skin.panel.cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: bounds.width, height: Self.titleHeight))
+        let backingScale = window?.backingScaleFactor ?? 1
         AmpXLabel(text: "MIXES WELL", color: skin.text, fontSize: 12, weight: .medium)
-            .draw(x: 6, baseline: Self.titleHeight / 2 + 4, context: context, skin: skin)
-
-        let card = CGRect(x: 6, y: Self.titleHeight + 6, width: bounds.width - 12, height: Self.cardHeight)
-        context.setStrokeColor(skin.borderDark.cgColor)
-        context.stroke(card.insetBy(dx: 0.5, dy: 0.5))
-        let reference = LibraryTrackTableView.fittedText(self.referenceText, width: card.width - 12, skin: skin)
-        AmpXLabel(text: reference, color: skin.green, fontSize: 12)
-            .draw(x: card.minX + 6, baseline: card.midY + 4, context: context, skin: skin)
+            .draw(x: 1, baseline: Self.titleHeight / 2 + 3, context: context, skin: skin)
+        skin.displayWell(self.referenceWell, in: context, backingScale: backingScale)
+        self.drawReference(context)
+        skin.displayWell(self.listWell, in: context, backingScale: backingScale)
 
         if let placeholder = self.placeholderText {
-            let message = CGRect(x: 12, y: card.maxY + 16, width: bounds.width - 24, height: 60)
-            AmpXLabel(text: placeholder, color: skin.textDim, fontSize: 11).draw(in: message, context: context, skin: skin)
+            AmpXLabel(text: placeholder, color: skin.textDim, fontSize: 11)
+                .draw(x: Self.textInset, baseline: self.listWell.minY + 20, context: context, skin: skin)
             return
         }
         self.drawList(context)
+    }
+
+    private func drawReference(_ context: CGContext) {
+        let well = self.referenceWell
+        let lines = self.referenceLines
+        let first = LibraryTrackTableView.fittedText(lines[0], width: well.width - Self.textInset * 2, skin: skin)
+        AmpXLabel(text: first, color: self.reference == nil ? skin.textDim : skin.green, fontSize: 12)
+            .draw(x: Self.textInset, baseline: lines.count == 1 ? well.midY + 4 : well.minY + 17, context: context, skin: skin)
+        if lines.count > 1 {
+            let color = skin.green.withAlphaComponent(LibraryTrackTableView.secondaryTextAlpha)
+            AmpXLabel(text: lines[1], color: color, fontSize: 11)
+                .draw(x: Self.textInset, baseline: well.minY + 31, context: context, skin: skin)
+        }
     }
 
     private func drawList(_ context: CGContext) {
@@ -265,16 +291,17 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
             switch entry {
             case .heading:
                 AmpXLabel(text: Self.chapterHeading, color: skin.text, fontSize: 11, weight: .medium)
-                    .draw(x: 8, baseline: y + 15, context: context, skin: skin)
+                    .draw(x: Self.textInset, baseline: y + 15, context: context, skin: skin)
             case let .match(match):
                 if match.row.id == self.selectedMatchID {
                     context.setFillColor(skin.selection.cgColor)
-                    context.fill(CGRect(x: 0, y: y, width: viewport.width, height: height))
+                    context.fill(CGRect(x: viewport.minX, y: y, width: viewport.width, height: height))
                 }
                 let title = LibraryTrackTableView.fittedText(Self.title(match.row), width: viewport.width - 16, skin: skin)
-                AmpXLabel(text: title, color: skin.green, fontSize: 12).draw(x: 8, baseline: y + 14, context: context, skin: skin)
+                AmpXLabel(text: title, color: skin.green, fontSize: 12)
+                    .draw(x: Self.textInset, baseline: y + 14, context: context, skin: skin)
                 AmpXLabel(text: match.tags.joined(separator: "  "), color: skin.textDim, fontSize: 10)
-                    .draw(x: 8, baseline: y + 28, context: context, skin: skin)
+                    .draw(x: Self.textInset, baseline: y + 28, context: context, skin: skin)
             }
         }
         context.restoreGState()
@@ -290,7 +317,7 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         for entry in self.entries {
             let height = self.height(of: entry)
             defer { y += height }
-            let frame = CGRect(x: 0, y: y, width: viewport.width, height: height).intersection(viewport)
+            let frame = CGRect(x: viewport.minX, y: y, width: viewport.width, height: height).intersection(viewport)
             guard !frame.isEmpty else { continue }
             let text: String = switch entry {
             case .heading: Self.chapterHeading

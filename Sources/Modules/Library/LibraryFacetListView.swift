@@ -74,12 +74,12 @@ final class LibraryFacetListView: AmpXControlView {
 
     // MARK: - Geometry and scrolling
 
-    private var listViewport: CGRect {
-        CGRect(
-            x: 0, y: Self.titleHeight,
-            width: max(0, bounds.width - AmpXMetrics.playlistScrollbar.width),
-            height: max(0, bounds.height - Self.titleHeight)
-        )
+    private var listWell: CGRect {
+        LibraryModuleLayout.listWell(in: bounds, top: Self.titleHeight)
+    }
+
+    var listViewport: CGRect {
+        LibraryModuleLayout.rowsViewport(in: self.listWell)
     }
 
     var visibleRange: Range<Int> {
@@ -116,31 +116,26 @@ final class LibraryFacetListView: AmpXControlView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.setFillColor(skin.display.cgColor)
-        context.fill(bounds)
-        let titleBar = CGRect(x: 0, y: 0, width: bounds.width, height: Self.titleHeight)
-        context.setFillColor(skin.panel.cgColor)
-        context.fill(titleBar)
-        context.setFillColor(skin.borderDark.cgColor)
-        context.fill(CGRect(x: 0, y: titleBar.maxY - 1, width: titleBar.width, height: 1))
-        let titleBaseline = titleBar.midY + 4
-        AmpXLabel(text: self.title, color: skin.text, fontSize: Self.fontSize)
-            .draw(x: Self.inset, baseline: titleBaseline, context: context, skin: skin)
+        let backingScale = window?.backingScaleFactor ?? 1
+        skin.displayWell(self.listWell, in: context, backingScale: backingScale)
+        let viewport = self.listViewport
+        let titleBaseline = Self.titleHeight / 2 + 3
+        AmpXLabel(text: self.title, color: skin.text, fontSize: Self.fontSize, weight: .medium)
+            .draw(x: 1, baseline: titleBaseline, context: context, skin: skin)
         self.drawRight(
             String(self.values.count),
-            maxX: bounds.width - Self.inset,
+            maxX: viewport.maxX - Self.inset,
             baseline: titleBaseline,
-            color: skin.text,
+            color: skin.textDim,
             context: context
         )
 
-        let viewport = self.listViewport
         context.saveGState()
         context.clip(to: viewport)
         for index in self.visibleRange {
             let (value, count) = self.values[index]
             let rect = CGRect(
-                x: 0, y: viewport.minY + CGFloat(index) * Self.rowHeight - self.scrollOffset,
+                x: viewport.minX, y: viewport.minY + CGFloat(index) * Self.rowHeight - self.scrollOffset,
                 width: viewport.width, height: Self.rowHeight
             )
             if self.selected.contains(value) {
@@ -148,7 +143,6 @@ final class LibraryFacetListView: AmpXControlView {
                 context.fill(rect)
             }
             if index == self.focusedIndex, window?.firstResponder === self {
-                let backingScale = window?.backingScaleFactor ?? 1
                 context.setStrokeColor(skin.green.withAlphaComponent(0.6).cgColor)
                 context.setLineWidth(1 / backingScale)
                 context.stroke(AmpXPixelGrid.strokeRect(rect.insetBy(dx: 0.5, dy: 0.5), lineWidth: 1, backingScale: backingScale))
@@ -157,16 +151,17 @@ final class LibraryFacetListView: AmpXControlView {
             let countText = String(count)
             let countWidth = LibraryTrackTableView.textWidth(countText, skin: skin)
             let color = value == .absent ? skin.textDim : skin.green
+            let countColor = value == .absent ? color : color.withAlphaComponent(LibraryTrackTableView.secondaryTextAlpha)
             let name = LibraryTrackTableView.fittedText(
                 self.label(for: value), width: rect.width - Self.inset * 3 - countWidth, skin: skin
             )
             AmpXLabel(text: name, color: color, fontSize: Self.fontSize).draw(
-                x: Self.inset,
+                x: rect.minX + Self.inset,
                 baseline: baseline,
                 context: context,
                 skin: skin
             )
-            self.drawRight(countText, maxX: rect.maxX - Self.inset, baseline: baseline, color: color, context: context)
+            self.drawRight(countText, maxX: rect.maxX - Self.inset, baseline: baseline, color: countColor, context: context)
         }
         context.restoreGState()
     }
@@ -180,8 +175,9 @@ final class LibraryFacetListView: AmpXControlView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard point.y >= Self.titleHeight else { return }
-        self.handleClick(atRowY: point.y - Self.titleHeight, command: event.modifierFlags.contains(.command))
+        let top = self.listViewport.minY
+        guard point.y >= top else { return }
+        self.handleClick(atRowY: point.y - top, command: event.modifierFlags.contains(.command))
     }
 
     /// `y` is measured from the top of the list area.

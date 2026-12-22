@@ -8,6 +8,16 @@ final class PlaylistNowPlayingTests: XCTestCase {
     private let skin = ClassicModernSkin()
     private let rowHeight = PlaylistRowLayout.rowHeight
 
+    func testPlaylistTotalAndPlaybackTimesAreIndependent() {
+        let tracks = [Track(title: "First", artist: "A", duration: 381), Track(title: "Second", artist: "B", duration: 611)]
+        XCTAssertEqual(PlaylistFooterView.summary(for: tracks), "2 tracks · 16:32")
+        XCTAssertEqual(PlaylistFooterView.summary(for: [tracks[1]]), "1 track · 10:11")
+        let times = PlaylistFooterView.trackTimes(elapsed: 83.9, duration: 611)
+        XCTAssertEqual(times.progress, "1:23 / 10:11")
+        XCTAssertEqual(times.remaining, "−8:48 left")
+        XCTAssertEqual(PlaylistFooterView.trackTimes(elapsed: 99, duration: 0).remaining, "--:-- left")
+    }
+
     func testPlayingRowTextIsWhiteWhetherOrNotSelected() {
         XCTAssertEqual(PlaylistRowLayout.textColor(isSelected: false, isCurrent: true, skin: self.skin), self.skin.text)
         XCTAssertEqual(PlaylistRowLayout.textColor(isSelected: true, isCurrent: true, skin: self.skin), self.skin.text)

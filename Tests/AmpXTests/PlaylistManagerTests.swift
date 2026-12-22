@@ -48,7 +48,7 @@ final class PlaylistManagerTests: XCTestCase {
         }
 
         self.manager.tracks = [Track(title: "Trash Me", artist: "Artist", url: fileURL)]
-        XCTAssertTrue(self.manager.removeTrackFromDisk(at: 0, confirm: { _ in true }))
+        XCTAssertTrue(self.manager.removeTracksFromDisk(at: [0], confirm: { _ in true }))
 
         XCTAssertTrue(self.manager.tracks.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
@@ -612,5 +612,15 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.manager.tracks[0].url?.lastPathComponent, "loaded-track.wav")
         XCTAssertFalse(self.manager.tracks.contains { $0.title.hasPrefix("Track ") })
         XCTAssertEqual(self.manager.currentIndex, -1)
+    }
+
+    func testAddAndPlayKeepsTheListAndStartsTheFirstNewTrack() {
+        self.manager.tracks = self.makeTracks(2)
+        let added = self.makeTracks(2)
+        self.manager.addAndPlay(added)
+        XCTAssertEqual(self.manager.tracks.count, 4)
+        XCTAssertEqual(self.manager.currentIndex, 2)
+        self.manager.addAndPlay([])
+        XCTAssertEqual(self.manager.currentIndex, 2)
     }
 }

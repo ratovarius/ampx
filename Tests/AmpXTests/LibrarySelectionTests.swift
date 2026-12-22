@@ -69,8 +69,10 @@ final class LibrarySelectionTests: XCTestCase {
         selection.shiftClick(self.order[3], order: self.order)
         selection.retain(present: [self.order[0], self.order[2]])
         XCTAssertEqual(selection.ids, [self.order[2]])
-        XCTAssertNil(selection.focused, "the focused row vanished")
+        XCTAssertEqual(selection.focused, self.order[2], "focus moves to a row that is still selected")
         XCTAssertNil(selection.anchor)
+        selection.retain(present: [self.order[0]])
+        XCTAssertNil(selection.focused, "nothing is selected any more")
     }
 
     func testEmptyOrderIsNoOp() {

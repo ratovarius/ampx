@@ -4,6 +4,36 @@ import XCTest
 
 @MainActor
 final class AmpXCompactPlayerTests: XCTestCase {
+    func testTransportLightsFollowPlayPauseAndStop() throws {
+        let audio = AudioPlayer(installRemoteCommands: false)
+        let playlist = CompactPlaylistSpy(
+            audioPlayer: MockAudioPlayer(),
+            restoreBookmarks: false,
+            restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        let player = self.makePlayer(audio: audio, playlist: playlist)
+        let play = player.transportButtons[1]
+        let pause = player.transportButtons[2]
+        XCTAssertNil(play.iconColor)
+        XCTAssertFalse(play.isActive || pause.isActive)
+        audio.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 1)
+        XCTAssertTrue(play.isActive)
+        audio.duration = 60
+        audio.pause()
+        self.waitForMainQueue(until: { audio.isPaused }, timeout: 2)
+        XCTAssertFalse(play.isActive)
+        XCTAssertTrue(pause.isActive)
+        let clock = player.timeDisplay
+        let digits = try AmpXCompactCaptureSupport.capture(clock, scale: 2)
+        clock.tick(at: 0.6)
+        XCTAssertEqual(try AmpXCompactCaptureSupport.capture(clock, scale: 2), digits)
+        audio.stop()
+        self.waitForMainQueue(until: { !audio.isPaused }, timeout: 2)
+        XCTAssertFalse(play.isActive || pause.isActive)
+        withExtendedLifetime(player) {}
+    }
+
     func testFiveTransportButtonsCallOnlyTheirCorrespondingModelAction() {
         for index in 0 ..< 5 {
             let audio = CompactAudioSpy(installRemoteCommands: false)

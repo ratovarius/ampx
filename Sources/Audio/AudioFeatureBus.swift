@@ -5,6 +5,7 @@ import QuartzCore
 struct AudioFeatures {
     static let spectrumBandCount = 32
     static let fftSize = 1024
+    static let bassFFTSize = 4096
     static let fftHopSize = 256
     /// Linear FFT bin count for the raw-bin channel (`fftSize / 2`, the real part of
     /// a real-signal FFT). Distinct from `spectrumBandCount`'s 32 log-spaced bands.

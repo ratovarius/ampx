@@ -6,19 +6,20 @@ enum AmpXMenuBuilder {
         let mainMenu = NSMenu()
         mainMenu.addItem(self.makeAppMenu(application: application))
         mainMenu.addItem(self.makeFileMenu(application: application))
-        mainMenu.addItem(self.makeEditMenu())
+        mainMenu.addItem(self.makeEditMenu(application: application))
         mainMenu.addItem(self.makePlaybackMenu(application: application))
         mainMenu.addItem(self.makeViewMenu(application: application))
         mainMenu.addItem(self.makeWindowMenu(application: application))
+        mainMenu.addItem(self.makeHelpMenu(application: application))
         return mainMenu
     }
 
     @MainActor
     static func makePlayerMenu(application: AmpXApplicationController) -> NSMenu {
         let menu = NSMenu()
-        self.appendFileItems(to: menu, application: application)
+        self.appendFileItems(to: menu, application: application, includesLibrary: false)
         menu.addItem(.separator())
-        self.appendPlaybackItems(to: menu, application: application, includeToggles: false)
+        self.appendTransportItems(to: menu, application: application)
         menu.addItem(.separator())
         menu.addItem(
             titled: "Quit AmpX",
@@ -27,6 +28,20 @@ enum AmpXMenuBuilder {
             keyEquivalent: "q",
             modifiers: .command
         )
+        return menu
+    }
+
+    @MainActor
+    static func makeDockMenu(application: AmpXApplicationController) -> NSMenu {
+        let menu = NSMenu()
+        let playPause = application.audioPlayer.isPlaying ? AmpXMenuCatalog.PlaybackItem.pause : .play
+        for (title, action) in [
+            (playPause, #selector(AmpXApplicationController.togglePlayPause(_:))),
+            (.previous, #selector(AmpXApplicationController.previousTrack(_:))),
+            (.next, #selector(AmpXApplicationController.nextTrack(_:))),
+        ] {
+            menu.addItem(titled: title.rawValue, action: action, target: application)
+        }
         return menu
     }
 
@@ -75,12 +90,12 @@ enum AmpXMenuBuilder {
     @MainActor
     private static func makeFileMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "File")
-        self.appendFileItems(to: menu, application: application)
+        self.appendFileItems(to: menu, application: application, includesLibrary: true)
         return self.titled("File", submenu: menu)
     }
 
     @MainActor
-    private static func appendFileItems(to menu: NSMenu, application: AmpXApplicationController) {
+    private static func appendFileItems(to menu: NSMenu, application: AmpXApplicationController, includesLibrary: Bool) {
         menu.addItem(
             titled: AmpXMenuCatalog.FileItem.addFiles.rawValue,
             action: #selector(AmpXApplicationController.addFiles(_:)),
@@ -101,11 +116,13 @@ enum AmpXMenuBuilder {
                 shift: AmpXMenuCatalog.FileShortcut.addFolderUsesShift
             )
         )
-        menu.addItem(
-            titled: AmpXMenuCatalog.FileItem.addLibraryFolder.rawValue,
-            action: #selector(AmpXApplicationController.addLibraryFolder(_:)),
-            target: application
-        )
+        if includesLibrary {
+            menu.addItem(
+                titled: AmpXMenuCatalog.FileItem.addLibraryFolder.rawValue,
+                action: #selector(AmpXApplicationController.addLibraryFolder(_:)),
+                target: application
+            )
+        }
         menu.addItem(.separator())
         menu.addItem(
             titled: AmpXMenuCatalog.FileItem.loadPlaylist.rawValue,
@@ -124,9 +141,9 @@ enum AmpXMenuBuilder {
     }
 
     @MainActor
-    private static func makeEditMenu() -> NSMenuItem {
+    private static func makeEditMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "Edit")
-        // Nil targets: the first responder (the Library search box) handles them.
+        // Nil targets: the focused text box or, for Select All, the focused list handles them.
         for (title, action, key) in [
             ("Cut", #selector(NSText.cut(_:)), "x"),
             ("Copy", #selector(NSText.copy(_:)), "c"),
@@ -135,22 +152,78 @@ enum AmpXMenuBuilder {
         ] {
             menu.addItem(NSMenuItem(title: title, action: action, keyEquivalent: key))
         }
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: "Find in Library",
+            action: #selector(AmpXApplicationController.findInLibrary(_:)),
+            target: application,
+            keyEquivalent: "f",
+            modifiers: .command
+        )
         return self.titled("Edit", submenu: menu)
     }
 
     @MainActor
     private static func makePlaybackMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "Playback")
-        self.appendPlaybackItems(to: menu, application: application, includeToggles: true)
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.playPause.rawValue,
+            action: #selector(AmpXApplicationController.togglePlayPause(_:)),
+            target: application,
+            keyEquivalent: " "
+        )
+        self.appendTransportItems(to: menu, application: application)
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.volumeUp.rawValue,
+            action: #selector(AmpXApplicationController.volumeUp(_:)),
+            target: application,
+            keyEquivalent: AmpXMenuCatalog.Key.up
+        )
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.volumeDown.rawValue,
+            action: #selector(AmpXApplicationController.volumeDown(_:)),
+            target: application,
+            keyEquivalent: AmpXMenuCatalog.Key.down
+        )
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.shuffle.rawValue,
+            action: #selector(AmpXApplicationController.toggleShuffle(_:)),
+            target: application,
+            keyEquivalent: "s"
+        )
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.repeat.rawValue,
+            action: #selector(AmpXApplicationController.toggleRepeat(_:)),
+            target: application,
+            keyEquivalent: "r"
+        )
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.automix.rawValue,
+            action: #selector(AmpXApplicationController.toggleAutomix(_:)),
+            target: application
+        )
+        menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.remainingTime.rawValue,
+            action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
+            target: application,
+            keyEquivalent: "t",
+            modifiers: .command
+        )
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.normalizeVolume.rawValue,
+            action: #selector(AmpXApplicationController.toggleVolumeNormalization(_:)),
+            target: application
+        )
         return self.titled("Playback", submenu: menu)
     }
 
     @MainActor
-    private static func appendPlaybackItems(
-        to menu: NSMenu,
-        application: AmpXApplicationController,
-        includeToggles: Bool
-    ) {
+    private static func appendTransportItems(to menu: NSMenu, application: AmpXApplicationController) {
         menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.play.rawValue,
             action: #selector(AmpXApplicationController.play(_:)),
@@ -181,25 +254,6 @@ enum AmpXMenuBuilder {
             target: application,
             keyEquivalent: "b"
         )
-        guard includeToggles else { return }
-        menu.addItem(.separator())
-        menu.addItem(
-            toggle: AmpXMenuCatalog.PlaybackItem.shuffle.rawValue,
-            action: #selector(AmpXApplicationController.toggleShuffle(_:)),
-            target: application
-        )
-        menu.addItem(
-            toggle: AmpXMenuCatalog.PlaybackItem.repeat.rawValue,
-            action: #selector(AmpXApplicationController.toggleRepeat(_:)),
-            target: application
-        )
-        menu.addItem(.separator())
-        menu.addItem(
-            toggle: AmpXMenuCatalog.PlaybackItem.automix.rawValue,
-            action: #selector(AmpXApplicationController.toggleAutomix(_:)),
-            target: application
-        )
-        menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
     }
 
     /// Radio groups under section headers, plus the two toggles (DJ mode spec Revision 2 § User-facing settings).
@@ -226,10 +280,10 @@ enum AmpXMenuBuilder {
         )
         group(.longestBlend, AutomixSettings.longestBlendChoices.map { (Option.bars($0), $0) }, #selector(App.chooseAutomixLongestBlend(_:)))
         menu.addItem(.separator())
-        menu.addItem(toggle: Option.Toggle.glideBack.rawValue, action: #selector(App.toggleAutomixGlideBack(_:)), target: application)
+        menu.addItem(titled: Option.Toggle.glideBack.rawValue, action: #selector(App.toggleAutomixGlideBack(_:)), target: application)
         group(.glideSpeed, AutomixSettings.glideSpeedChoices.map { (Option.glideSpeed($0), $0) }, #selector(App.chooseAutomixGlideSpeed(_:)))
         menu.addItem(.separator())
-        menu.addItem(toggle: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
+        menu.addItem(titled: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
         group(.pickFrom, PickPool.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixPickFrom(_:)))
         return menu
     }
@@ -238,18 +292,25 @@ enum AmpXMenuBuilder {
     private static func makeViewMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "View")
         menu.addItem(
-            toggle: AmpXMenuCatalog.ViewPanel.equalizer.rawValue,
+            titled: AmpXMenuCatalog.ViewPanel.equalizer.rawValue,
             action: #selector(AmpXApplicationController.toggleEqualizer(_:)),
             target: application
         )
         menu.addItem(
-            toggle: AmpXMenuCatalog.ViewPanel.playlist.rawValue,
+            titled: AmpXMenuCatalog.ViewPanel.playlist.rawValue,
             action: #selector(AmpXApplicationController.togglePlaylist(_:)),
             target: application
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.library.rawValue,
+            action: #selector(AmpXApplicationController.toggleLibrary(_:)),
+            target: application,
+            keyEquivalent: "l",
+            modifiers: .command
+        )
         if application.hosts.isEntheaEnabled {
             menu.addItem(
-                toggle: AmpXMenuCatalog.ViewPanel.visualizer.rawValue,
+                titled: AmpXMenuCatalog.ViewPanel.visualizer.rawValue,
                 action: #selector(AmpXApplicationController.toggleVisualizer(_:)),
                 target: application
             )
@@ -261,26 +322,19 @@ enum AmpXMenuBuilder {
     private static func makeWindowMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "Window")
         menu.addItem(
-            titled: "AmpX",
-            action: #selector(AmpXApplicationController.showAmpX(_:)),
-            target: application
-        )
-        menu.addItem(
-            titled: AmpXMenuCatalog.ViewPanel.library.rawValue,
-            action: #selector(AmpXApplicationController.toggleLibrary(_:)),
+            titled: "Minimize",
+            action: #selector(AmpXApplicationController.minimize(_:)),
             target: application,
-            keyEquivalent: "l",
+            keyEquivalent: "m",
             modifiers: .command
         )
-        menu.addItem(.separator())
         menu.addItem(
-            titled: "Collapse/Expand Module",
+            titled: "Collapse",
             action: #selector(AmpXApplicationController.toggleCollapseModule(_:)),
             target: application,
             keyEquivalent: "c",
             modifiers: [.command, .option]
         )
-        menu.addItem(.separator())
         menu.addItem(
             titled: "Close",
             action: #selector(AmpXApplicationController.closeModuleWindow(_:)),
@@ -290,12 +344,29 @@ enum AmpXMenuBuilder {
         )
         menu.addItem(.separator())
         menu.addItem(
+            titled: "Show All Windows",
+            action: #selector(AmpXApplicationController.showAllWindows(_:)),
+            target: application
+        )
+        menu.addItem(
             titled: "Bring All to Front",
             action: #selector(NSApplication.arrangeInFront(_:)),
             target: NSApp
         )
         NSApp.windowsMenu = menu
         return self.titled("Window", submenu: menu)
+    }
+
+    @MainActor
+    private static func makeHelpMenu(application: AmpXApplicationController) -> NSMenuItem {
+        let menu = NSMenu(title: "Help")
+        menu.addItem(
+            titled: "Keyboard Shortcuts",
+            action: #selector(AmpXApplicationController.showKeyboardShortcuts(_:)),
+            target: application
+        )
+        NSApp.helpMenu = menu
+        return self.titled("Help", submenu: menu)
     }
 
     private static func fileModifiers(command: Bool, shift: Bool) -> NSEvent.ModifierFlags {
@@ -316,8 +387,8 @@ enum AmpXMenuBuilder {
     }
 }
 
-private extension NSMenu {
-    @MainActor
+@MainActor
+extension NSMenu {
     func addItem(
         titled title: String,
         action: Selector?,
@@ -328,17 +399,6 @@ private extension NSMenu {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
         item.target = target
         item.keyEquivalentModifierMask = modifiers
-        self.addItem(item)
-    }
-
-    @MainActor
-    func addItem(
-        toggle title: String,
-        action: Selector?,
-        target: AnyObject?
-    ) {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = target
         self.addItem(item)
     }
 }

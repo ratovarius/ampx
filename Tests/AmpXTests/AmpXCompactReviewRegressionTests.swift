@@ -12,11 +12,11 @@ final class AmpXCompactReviewRegressionTests: XCTestCase {
         timer.showRemainingTime = true
         audio.currentTrack = Track(title: "Old", artist: "", duration: 100)
         audio.duration = 110
-        XCTAssertEqual(timer.compactText, "-01:50")
+        XCTAssertEqual(timer.compactText, "-1:50")
         audio.currentTrack = Track(title: "Loading", artist: "", duration: 200)
-        XCTAssertEqual(timer.compactText, "00:00")
+        XCTAssertEqual(timer.compactText, "0:00")
         audio.duration = 110
-        XCTAssertEqual(timer.compactText, "-01:50")
+        XCTAssertEqual(timer.compactText, "-1:50")
     }
 
     func testEarlierPressResetCannotCancelSecondMousePress() async {

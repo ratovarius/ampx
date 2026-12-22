@@ -28,7 +28,6 @@ final class AmpXMiniVisualizerMetalTests: XCTestCase {
                         width: 110 * scale,
                         height: 18 * scale
                     )
-                    XCTAssertTrue(active.bytes.enumerated().allSatisfy { $0.offset % 4 != 3 || $0.element == 255 })
                     XCTAssertGreaterThan(active.meanBrightness(), silent.meanBrightness(), "\(style), \(palette), \(scale)×")
                     XCTAssertNotEqual(active.bytes, silent.bytes)
                 }
@@ -73,7 +72,7 @@ final class AmpXMiniVisualizerMetalTests: XCTestCase {
 
     /// Catches missing effects, palette branches, shader failures, and transparent/empty captures.
     /// These are also the deterministic 1×/2× artifacts for visual inspection.
-    func testAllStylesAndPalettesRenderDistinctOpaqueCapturesAtBothScales() throws {
+    func testAllStylesAndPalettesRenderDistinctCapturesAtBothScales() throws {
         let renderer = try self.makeRenderer()
         print("Mini visualizer captures: \(self.captureDirectory.path)")
         for (width, height, scale) in [(138, 41, 1), (275, 82, 2)] {
@@ -88,7 +87,10 @@ final class AmpXMiniVisualizerMetalTests: XCTestCase {
                         width: width,
                         height: height
                     )
-                    XCTAssertTrue(pixels.bytes.enumerated().allSatisfy { $0.offset % 4 != 3 || $0.element == 255 })
+                    let alphas = stride(from: 3, to: pixels.bytes.count, by: 4).map { pixels.bytes[$0] }
+                    // A waterfall with sound in every band lights the whole area.
+                    XCTAssertEqual(alphas.contains(0), style != .waterfall, "The display grid shows through where nothing is lit")
+                    XCTAssertTrue(alphas.contains(255), "Lit pixels cover the grid")
                     XCTAssertGreaterThan(pixels.brightCount(), width / 2, "\(style), \(palette), \(scale)×")
                     let totals = pixels.channelTotals()
                     let context = "\(style), \(palette), \(scale)×"

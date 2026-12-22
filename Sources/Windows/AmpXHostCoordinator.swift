@@ -104,6 +104,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
 
     /// Shows every open module window at its saved frame (launch and Dock reopen).
     func showAll() {
+        if let player = self.window(for: .player), player.isMiniaturized {
+            player.deminiaturize(nil)
+        }
         for id in AmpXModuleID.allCases where self.isOpen(id) {
             self.showWindow(for: id)
         }
@@ -212,6 +215,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         case .toggleCollapse:
             self.setCollapsed(self.focusedModuleID, !self.state.collapsed.contains(self.focusedModuleID))
         }
+    }
+
+    var showsRemainingTime: Bool {
+        self.playerPresentationState.showRemainingTime
     }
 
     func performPlayerCommand(_ command: AmpXPlayerCommand) {

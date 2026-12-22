@@ -14,12 +14,14 @@ final class AmpXSpectrumWellIdleTests: XCTestCase {
         self.tick(well, seconds: 2)
 
         XCTAssertTrue(well.isContinuousRenderingPaused)
+        XCTAssertTrue(well.showsIdleGrid)
     }
 
     func testWokenWellKeepsRenderingWhileAudioPlays() {
         let well = self.makeSilentWell()
         self.tick(well, seconds: 2)
         XCTAssertTrue(well.isContinuousRenderingPaused)
+        XCTAssertTrue(well.showsIdleGrid)
 
         well.audioSource = { _ in
             AmpXMiniAudioSnapshot(spectrum: Array(repeating: 0.8, count: 32), isPlaying: true)
@@ -28,6 +30,7 @@ final class AmpXSpectrumWellIdleTests: XCTestCase {
         self.tick(well, seconds: 0.5)
 
         XCTAssertFalse(well.isContinuousRenderingPaused)
+        XCTAssertFalse(well.showsIdleGrid)
     }
 
     private func makeSilentWell() -> SpectrumWellView {

@@ -31,16 +31,16 @@ enum LibraryColumn: String, CaseIterable, Codable, Sendable {
     var minimumWidth: CGFloat {
         switch self {
         case .number: 36
-        case .artist: 90
-        case .title: 120
-        case .genre: 80
-        case .time: 46
-        case .bpm: 42
-        case .key: 38
-        case .camelot: 58
-        case .kbps: 48
-        case .format: 58
-        case .label, .remixer, .composer, .grouping, .mix: 70
+        case .artist: 100
+        case .title: 138
+        case .genre: 84
+        case .time: 52
+        case .bpm: 48
+        case .key: 46
+        case .camelot: 74
+        case .kbps: 54
+        case .format: 62
+        case .label, .remixer, .composer, .grouping, .mix: 82
         }
     }
 
@@ -54,6 +54,11 @@ enum LibraryColumn: String, CaseIterable, Codable, Sendable {
         default: 0
         }
     }
+
+    /// Columns that make way in a narrow table, the first to go first. ARTIST and TITLE always stay.
+    static let narrowingOrder: [LibraryColumn] = [
+        .format, .kbps, .key, .genre, .time, .mix, .grouping, .composer, .remixer, .label, .number, .camelot, .bpm,
+    ]
 
     var isRightAligned: Bool {
         switch self {
@@ -109,10 +114,19 @@ struct LibraryColumnSet: Codable, Equatable, Sendable {
         self.visible = LibraryColumn.allCases.filter(set.contains)
     }
 
-    /// Column x-extents (height 0) filling `width`: minimums first, spare width by weight. Below the sum of
-    /// minimums every column shrinks in proportion and its text truncates.
+    /// The visible columns that fit `width` at their minimums.
+    private func fitting(_ width: CGFloat) -> [LibraryColumn] {
+        var columns = self.visible
+        for column in LibraryColumn.narrowingOrder where columns.reduce(0, { $0 + $1.minimumWidth }) > width {
+            columns.removeAll { $0 == column }
+        }
+        return columns
+    }
+
+    /// Column x-extents (height 0) filling `width`: minimums first, spare width by weight. A narrow table hides
+    /// its least important columns; ARTIST and TITLE shrink in proportion when even they do not fit.
     func frames(width: CGFloat) -> [(LibraryColumn, CGRect)] {
-        let columns = self.visible
+        let columns = self.fitting(width)
         let minimums = columns.reduce(0) { $0 + $1.minimumWidth }
         let widths: [CGFloat]
         if width <= minimums {

@@ -109,6 +109,10 @@ final class AmpXEQBindingTests: XCTestCase {
         }
         return found
     }
+
+    func testPresetsMenuEndsWithSaveLoadAndReset() {
+        XCTAssertEqual(self.content.makePresetsMenu().items.suffix(3).map(\.title), ["Save Preset…", "Load EQF…", "Reset"])
+    }
 }
 
 @MainActor

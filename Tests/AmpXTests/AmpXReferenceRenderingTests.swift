@@ -38,6 +38,20 @@ final class AmpXReferenceRenderingTests: XCTestCase {
 
     // MARK: - Geometry regressions (production geometry, no copied rectangles)
 
+    func testPlayerControlsShareOuterEdges() throws {
+        let first = try XCTUnwrap(AmpXMetrics.playerTransport.first)
+        let last = try XCTUnwrap(AmpXMetrics.playerTransport.last)
+        XCTAssertEqual(first.minX, 17)
+        XCTAssertEqual(last.maxX, AmpXMetrics.compositionWidth - first.minX)
+        XCTAssertEqual(AmpXMetrics.playerDisplayWell.minX, first.minX)
+        XCTAssertEqual(AmpXMetrics.playerTrackWell.maxX, last.maxX)
+        XCTAssertEqual(AmpXMetrics.playerPLToggle.maxX, last.maxX)
+        XCTAssertEqual(AmpXMetrics.playerPosition.minX, first.minX)
+        XCTAssertEqual(AmpXMetrics.playerPositionTrackSize.width, last.maxX - first.minX)
+        XCTAssertEqual(AmpXMetrics.playerBalance.minX - AmpXMetrics.playerVolume.maxX, 6)
+        XCTAssertEqual(AmpXMetrics.playerEQToggle.minX - AmpXMetrics.playerBalance.maxX, 6)
+    }
+
     func testAdjacentTransportFacesDoNotIntersect() {
         for pair in zip(AmpXMetrics.playerTransport, AmpXMetrics.playerTransport.dropFirst()) {
             XCTAssertFalse(pair.0.intersects(pair.1), "Adjacent transport controls overlap")
@@ -206,20 +220,6 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         }
     }
 
-    func testPlaylistRowTextColumnsStaySeparate() {
-        let row = PlaylistRowLayout.rowRect(index: 0, width: AmpXMetrics.playlistRows.width)
-        let column = PlaylistRowLayout.durationRect(in: row)
-        XCTAssertEqual(column.width, 42)
-        let longTitle = String(repeating: "Very Long Artist Name - ", count: 4)
-        for number in [1, 10, 100, 1000] {
-            let text = PlaylistRowLayout.textLayout(number: number, title: longTitle, duration: "59:59", in: row)
-            XCTAssertGreaterThanOrEqual(text.numberRect.minX, row.minX, "Number \(number) clipped")
-            XCTAssertLessThanOrEqual(text.numberRect.maxX, text.titleRect.minX, "Number \(number) overlaps title")
-            XCTAssertLessThanOrEqual(text.titleRect.maxX, text.durationRect.minX, "Title overlaps duration for \(number)")
-            XCTAssertTrue(column.insetBy(dx: -0.01, dy: -0.01).contains(text.durationRect), "Duration leaves its column")
-        }
-    }
-
     // MARK: - Deterministic reference capture
 
     /// Display-only values matching `screenshots/AmpX.png`. Spectrum levels/peaks are in segments (of 6).
@@ -317,10 +317,11 @@ final class AmpXReferenceRenderingTests: XCTestCase {
             .init(title: "Sunnexo - Please Wait", duration: "4:15"),
             .init(title: "Omaru Polka - Persona", duration: "4:56"),
         ],
-        selectedIndex: 3,
+        selectedIndex: 2,
         currentIndex: 3,
-        elapsedTotalText: "0:00/27:45",
-        remainingText: "-02:12"
+        summaryText: "7 tracks · 27:45",
+        elapsedTotalText: "1:38 / 3:50",
+        remainingText: "−2:12 left"
     )
 
     func testPlaylistAndFullStackReferenceCapturesAreDeterministic() throws {
@@ -357,7 +358,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         }
         stackPlaylist.setRowViewportHeight(AmpXMetrics.defaultPlaylistViewportHeight)
         // Player, Equalizer and Playlist windows stacked flush, each rounded to whole points.
-        XCTAssertEqual(layout.size.height, 755, accuracy: 0.01)
+        XCTAssertEqual(layout.size.height, 224 + 224 + 305, accuracy: 0.01)
         try self.export(self.deterministicPNG(of: stack), named: "stack-static.png", backingScale: window.backingScaleFactor)
         withExtendedLifetime([singleWindow, window]) {}
     }
@@ -469,5 +470,34 @@ final class AmpXReferenceRenderingTests: XCTestCase {
 
     func allSubviews(of root: NSView) -> [NSView] {
         root.subviews.flatMap { [$0] + self.allSubviews(of: $0) }
+    }
+}
+
+extension AmpXReferenceRenderingTests {
+    func testPlaylistRowTextColumnsStaySeparate() {
+        let row = PlaylistRowLayout.rowRect(index: 0, width: AmpXMetrics.playlistRows.width)
+        let column = PlaylistRowLayout.durationRect(in: row)
+        XCTAssertEqual(column.width, 42)
+        let longTitle = String(repeating: "Very Long Artist Name - ", count: 4)
+        for number in [1, 10, 100, 1000] {
+            let text = PlaylistRowLayout.textLayout(number: number, title: longTitle, duration: "59:59", in: row)
+            XCTAssertGreaterThanOrEqual(text.numberRect.minX, row.minX, "Number \(number) clipped")
+            XCTAssertLessThanOrEqual(text.numberRect.maxX, text.titleRect.minX, "Number \(number) overlaps title")
+            XCTAssertLessThanOrEqual(text.titleRect.maxX, text.durationRect.minX, "Title overlaps duration for \(number)")
+            XCTAssertTrue(column.insetBy(dx: -0.01, dy: -0.01).contains(text.durationRect), "Duration leaves its column")
+        }
+    }
+
+    func testEqualizerMatchesPlayerAndCentersItsControls() {
+        let frames = EqualizerModuleContent.topRowFrames
+        XCTAssertEqual(AmpXMetrics.equalizerHeight, AmpXMetrics.playerHeight)
+        XCTAssertEqual(frames.on.minX, AmpXMetrics.playerDisplayWell.minX)
+        XCTAssertEqual(frames.presets.maxX, AmpXMetrics.playerTrackWell.maxX)
+        XCTAssertEqual(frames.curve.minX - frames.auto.maxX, frames.presets.minX - frames.curve.maxX)
+        let centers = [AmpXMetrics.eqPreampCenterX] + AmpXMetrics.eqBandCenterX
+        for (item, center) in zip(EqualizerModuleContent.sliderLabelLayout(), centers) {
+            let label = AmpXLabel(text: item.text, color: skin.text, fontSize: 12.5, weight: .regular)
+            XCTAssertEqual(item.rect.minX + label.inkBounds(skin: skin).midX, center, accuracy: 0.25)
+        }
     }
 }

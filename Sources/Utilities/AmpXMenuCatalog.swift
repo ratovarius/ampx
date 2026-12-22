@@ -13,15 +13,20 @@ enum AmpXMenuCatalog {
     }
 
     enum PlaybackItem: String, CaseIterable {
+        case playPause = "Play/Pause"
         case play = "Play"
         case pause = "Pause"
         case stop = "Stop"
         case previous = "Previous Track"
         case next = "Next Track"
+        case volumeUp = "Volume Up"
+        case volumeDown = "Volume Down"
         case shuffle = "Shuffle"
         case `repeat` = "Repeat"
         case automix = "Automix"
         case automixOptions = "Automix Options"
+        case remainingTime = "Show Remaining Time"
+        case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
 
     /// Playback ▸ Automix Options (DJ mode spec Revision 2 § User-facing settings); values as the spec names them.
@@ -74,9 +79,16 @@ enum AmpXMenuCatalog {
     enum ViewPanel: String, CaseIterable {
         case equalizer = "Equalizer"
         case playlist = "Playlist"
-        case visualizer = "Visualizer"
-        /// Its own window, listed under Window (⌘L) rather than View.
         case library = "Library"
+        case visualizer = "Visualizer"
+    }
+
+    /// Key equivalents that have no printable character.
+    enum Key {
+        static let up = "\u{F700}"
+        static let down = "\u{F701}"
+        static let delete = "\u{8}"
+        static let enter = "\r"
     }
 
     /// File hotkeys: bare `L` / `⇧L` (no Command), matching `AmpXKeyRouter`.

@@ -22,7 +22,10 @@ final class PlaybackClock: ObservableObject {
 class AudioPlayer: NSObject, ObservableObject {
     static let shared = AudioPlayer()
 
-    @Published var isPlaying = false
+    @Published private(set) var isPaused = false
+    @Published var isPlaying = false {
+        didSet { if self.isPlaying { self.isPaused = false } }
+    }
     /// Playback position lives on a dedicated observable so its ~10 Hz updates re-render
     /// only the time readouts that observe `playbackClock`, not every view that observes
     /// the player. `currentTime` forwards to it so existing call sites are unchanged.
@@ -277,6 +280,7 @@ class AudioPlayer: NSObject, ObservableObject {
         self.eqPreampValue = self.manualPreampValue
         self.eqEnabled = settings.eqEnabled
         self.eqAutoEnabled = settings.autoEnabled
+        self.volumeNormalizationEnabled = self.eqSettingsStore.normalizesVolume
         self.audioQueue.async { [weak self] in
             self?.applyEQSettings(settings)
         }
@@ -427,6 +431,7 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private func resetMainActorStateForNewTrack(_ track: Track) {
         self.stopTimer()
+        self.isPaused = false
         self.isPlaying = false
         self.currentTime = 0
         self.currentTrack = track
@@ -562,6 +567,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.isPausedInternal = true
 
             self.runOnMainActor(weak: self) { player in
+                player.isPaused = true
                 player.isPlaying = false
                 player.stopTimer()
                 player.updateNowPlayingInfo()
@@ -616,6 +622,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.isPausedInternal = false
 
             self.runOnMainActor(weak: self) { player in
+                player.isPaused = false
                 player.isPlaying = false
                 player.currentTime = 0
                 player.stopTimer()
@@ -724,6 +731,10 @@ class AudioPlayer: NSObject, ObservableObject {
         self.applyPlayerVolume()
     }
 
+    func stepVolume(up: Bool) {
+        self.setVolume(self.volume + (up ? 0.05 : -0.05))
+    }
+
     /// Applies each deck's ReplayGain on its own player node (two gain stages: the Automix
     /// fade envelope lives on the deck's mixer) and the tapered fader on the main mixer,
     /// so the analysis tap (post-EQ) does not see the listening volume.
@@ -760,6 +771,7 @@ class AudioPlayer: NSObject, ObservableObject {
     /// Enables/disables ReplayGain volume normalization. Off by default.
     func setVolumeNormalizationEnabled(_ enabled: Bool) {
         self.volumeNormalizationEnabled = enabled
+        self.eqSettingsStore.normalizesVolume = enabled
         self.applyPlayerVolume()
     }
 
@@ -872,6 +884,22 @@ class AudioPlayer: NSObject, ObservableObject {
 
     func eqPresets() -> [EQPreset] {
         self.eqSettingsStore.loadPresets()
+    }
+
+    /// Saves the current curve; a preset with the same name is replaced.
+    func saveEQPreset(named name: String) {
+        let settings = self.currentEQSettings()
+        let preset = EQPreset(
+            id: UUID().uuidString, name: name, bandGainsDB: settings.bandGainsDB, preampGainDB: settings.preampGainDB
+        )
+        var presets = self.eqPresets()
+        if let index = presets.firstIndex(where: { $0.name.lowercased() == name.lowercased() }) {
+            presets[index] = preset
+        } else {
+            presets.append(preset)
+        }
+        self.eqSettingsStore.savePresets(presets)
+        self.eqPresetsRevision += 1
     }
 
     /// Present an open panel for `.eqf`/`.q1` files, import their presets, persist
@@ -1014,6 +1042,7 @@ class AudioPlayer: NSObject, ObservableObject {
                 if let generation, generation != player.playbackGeneration {
                     return
                 }
+                player.isPaused = false
                 player.isPlaying = false
                 player.currentTime = 0
                 player.stopTimer()

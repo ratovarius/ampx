@@ -208,7 +208,9 @@ fragment float4 miniVisualizerFragment(
         case 8: color = miniMeters(p, u); break;
         default: break; // Particle background is followed by a bounded instanced quad draw.
     }
-    return float4(color, 1);
+    // Premultiplied: unlit pixels stay clear so the display's dot grid shows through.
+    float3 lit = color - u.background.rgb;
+    return float4(color, saturate(6.0f * max(lit.r, max(lit.g, lit.b))));
 }
 
 struct MiniParticleVertex {

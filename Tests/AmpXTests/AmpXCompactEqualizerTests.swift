@@ -81,50 +81,26 @@ final class AmpXCompactEqualizerTests: XCTestCase {
         XCTAssertEqual(compact.balanceSlider.accessibilityMaxValue() as? Double, 100)
     }
 
-    func testTrackPixelsFillToThumbAndRetainDarkRemainder() throws {
+    func testCompactTracksLightLikeTheExpandedPlayer() throws {
         for fill in [AmpXTrackFill.volume, .balance] {
-            let slider = AmpXSlider(skin: ClassicModernSkin())
-            slider.frame = CGRect(x: 0, y: 0, width: 160, height: 22)
-            slider.trackSize = CGSize(width: 150, height: 8)
-            slider.thumbSize = CGSize(width: 16, height: 16)
-            slider.artwork = .compact(fill)
             for value in [0.0, 0.5, 1.0] {
-                slider.value = value
-                let png = try AmpXCompactCaptureSupport.capture(slider, scale: 2)
-                let bitmap = try XCTUnwrap(NSBitmapImageRep(data: png))
-                var litLeft = 0
-                var litRight = 0
-                for x in 50 ..< 260 {
-                    let c = try XCTUnwrap(bitmap.colorAt(x: x, y: 22)?.usingColorSpace(.sRGB))
-                    let lit: Bool = switch fill {
-                    case .volume: c.redComponent > 0.8 && c.greenComponent > 0.25 && c.blueComponent < 0.15
-                    case .balance: c.greenComponent > 0.7 && c.blueComponent < 0.15
-                    }
-                    if lit {
-                        if x < 130 {
-                            litLeft += 1
-                        }
-                        if x > 190 {
-                            litRight += 1
-                        }
-                    }
+                let compact = try self.capture(artwork: .compact(fill), value: value)
+                let expanded = try self.capture(artwork: .pill(fill), value: value)
+                for x in [16, 304] {
+                    XCTAssertEqual(compact.colorAt(x: x, y: 22), expanded.colorAt(x: x, y: 22), "\(fill) at \(value), x \(x)")
                 }
-                if value == 0 {
-                    XCTAssertEqual(litLeft + litRight, 0)
-                }
-                if value > 0 {
-                    XCTAssertGreaterThan(litLeft, 20)
-                }
-                if value < 1 {
-                    XCTAssertEqual(litRight, 0)
-                }
-                if value == 1 {
-                    XCTAssertGreaterThan(litRight, 20)
-                }
-                let thumb = try XCTUnwrap(bitmap.colorAt(x: Int((slider.thumbRect.minX + 3) * 2), y: 20)?.usingColorSpace(.sRGB))
-                XCTAssertGreaterThan(thumb.blueComponent, 0.25, "Thumb must have a visible steel face")
             }
         }
+    }
+
+    private func capture(artwork: AmpXSlider.Artwork, value: Double) throws -> NSBitmapImageRep {
+        let slider = AmpXSlider(skin: ClassicModernSkin())
+        slider.frame = CGRect(x: 0, y: 0, width: 160, height: 22)
+        slider.trackSize = CGSize(width: 150, height: 8)
+        slider.thumbSize = CGSize(width: 16, height: 16)
+        slider.artwork = artwork
+        slider.value = value
+        return try XCTUnwrap(NSBitmapImageRep(data: AmpXCompactCaptureSupport.capture(slider, scale: 2)))
     }
 
     private func makePlayer() -> AudioPlayer {
