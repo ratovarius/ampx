@@ -34,6 +34,7 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     }
 
     private var reference: LibraryRow?
+    private var referenceTempo: Double?
     private var result: MixesWellResult?
     private var entries: [Entry] = []
     private let scrollbar: AmpXScrollbar
@@ -98,7 +99,8 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     var referenceLines: [String] {
         guard let row = self.reference else { return [self.followsSelection ? "Nothing selected" : "Nothing playing"] }
         let camelot = row.camelotKey == row.musicalKey ? nil : row.camelotKey
-        let facts = [row.bpm.map { "\(Int($0.rounded())) BPM" }, row.musicalKey, camelot].compactMap(\.self)
+        let tempo = self.referenceTempo.map { String(format: "@ %.1f BPM", $0) } ?? row.bpm.map { "\(Int($0.rounded())) BPM" }
+        let facts = [tempo, row.musicalKey, camelot].compactMap(\.self)
         return [Self.title(row), facts.joined(separator: " · ")]
     }
 
@@ -126,8 +128,10 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         self.onModeChange?(followsSelection)
     }
 
-    func updateReference(_ row: LibraryRow?) {
+    /// `tempo`: the tempo the matches use when it is not the file's (Automix's live tempo), shown as `@ 126.4 BPM`.
+    func updateReference(_ row: LibraryRow?, tempo: Double? = nil) {
         self.reference = row
+        self.referenceTempo = tempo
         if row == nil {
             self.updateMatches(nil)
         }

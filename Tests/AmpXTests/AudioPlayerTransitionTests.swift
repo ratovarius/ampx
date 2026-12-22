@@ -1,0 +1,423 @@
+@testable import AmpX
+import AVFoundation
+import XCTest
+
+/// DJ mode spec Revision 2 § Transitions, § Clock, completion and transport. Ticks are injected with
+/// `testing_tick(outgoingFileTime:)`; the real 10 ms ticker is off in these tests.
+@MainActor
+final class AudioPlayerTransitionTests: XCTestCase {
+    private var player: AudioPlayer!
+    private var trackA: Track!
+    private var trackB: Track!
+    @MainActor private final class Events {
+        var changes: [Track] = []
+        var cancellations = 0
+        var finished = 0
+    }
+
+    private let events = Events()
+    private var changes: [Track] {
+        self.events.changes
+    }
+
+    private var cancellations: Int {
+        self.events.cancellations
+    }
+
+    private var finished: Int {
+        self.events.finished
+    }
+
+    override func setUpWithError() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        self.trackA = try Track(title: "A", artist: "T", url: Self.tone(directory.appendingPathComponent("a.caf"), frequency: 220))
+        self.trackB = try Track(title: "B", artist: "T", url: Self.tone(directory.appendingPathComponent("b.caf"), frequency: 330))
+        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player.testing_manualBlendTicks = true
+        let events = self.events
+        self.player.onAutomixTrackChanged = { track in events.changes.append(track) }
+        self.player.onTransitionCancelled = { events.cancellations += 1 }
+        self.player.onTrackFinished = { events.finished += 1 }
+        let player = self.player!
+        self.addTeardownBlock { @MainActor in player.stop() }
+    }
+
+    /// 30 s stereo sine at 44.1 kHz.
+    private static func tone(_ url: URL, frequency: Double) throws -> URL {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let frames = AVAudioFrameCount(44100 * 30)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buffer.frameLength = frames
+        for channel in 0 ..< 2 {
+            let samples = buffer.floatChannelData![channel]
+            for index in 0 ..< Int(frames) {
+                samples[index] = Float(0.2 * sin(2 * .pi * frequency * Double(index) / 44100))
+            }
+        }
+        try file.write(from: buffer)
+        return url
+    }
+
+    private func plan(_ kind: MixPlan.Kind = .beatmatched(rate: 1.02, transition: .crossfade)) -> MixPlan {
+        MixPlan(kind: kind, outgoingStart: 10, incomingStart: 0, length: 8, blendBars: 4, switchTime: 14)
+    }
+
+    private func settle() {
+        let queue = expectation(description: "queue")
+        self.player.testing_afterAudioQueueFlush { queue.fulfill() }
+        wait(for: [queue], timeout: 2)
+        let main = expectation(description: "main")
+        Task { @MainActor in
+            await Task.yield()
+            main.fulfill()
+        }
+        wait(for: [main], timeout: 2)
+    }
+
+    private func snapshot() -> [AudioPlayer.DeckSnapshot] {
+        let done = expectation(description: "snapshot")
+        let box = SendableBox<[AudioPlayer.DeckSnapshot]>([])
+        self.player.testing_deckSnapshot { decks in
+            box.value = decks
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+        return box.value
+    }
+
+    private func startA() {
+        let loaded = expectation(description: "load")
+        self.player.loadTrack(self.trackA) { _ in loaded.fulfill() }
+        wait(for: [loaded], timeout: 5)
+        self.player.play()
+        self.settle()
+    }
+
+    @discardableResult
+    private func prepare(
+        _ plan: MixPlan? = nil,
+        track: Track? = nil,
+        outgoingGrid: MixGrid? = nil,
+        incomingGrid: MixGrid? = nil
+    ) -> (UUID, Bool) {
+        let token = UUID()
+        let done = expectation(description: "prepare")
+        let box = SendableBox(false)
+        self.player.prepareTransition(
+            PreparedTransition(
+                token: token, track: track ?? self.trackB, plan: plan ?? self.plan(), incomingGrid: incomingGrid, outgoingGrid: outgoingGrid
+            )
+        ) { ok in
+            box.value = ok
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        return (token, box.value)
+    }
+
+    private func arm(_ plan: MixPlan? = nil, outgoingGrid: MixGrid? = nil, incomingGrid: MixGrid? = nil) {
+        let (token, ok) = self.prepare(plan, outgoingGrid: outgoingGrid, incomingGrid: incomingGrid)
+        XCTAssertTrue(ok)
+        self.player.armTransition(token: token)
+        self.settle()
+    }
+
+    private func tick(_ time: Double) {
+        self.player.testing_tick(outgoingFileTime: time)
+        self.settle()
+    }
+
+    private func live(_ decks: [AudioPlayer.DeckSnapshot]) -> AudioPlayer.DeckSnapshot {
+        decks.first(where: \.isLive)!
+    }
+
+    private func idle(_ decks: [AudioPlayer.DeckSnapshot]) -> AudioPlayer.DeckSnapshot {
+        decks.first { !$0.isLive }!
+    }
+
+    func testPrepareLoadsIdleDeckWithoutPlaying() {
+        self.startA()
+        XCTAssertTrue(self.prepare().1)
+        let decks = self.snapshot()
+        XCTAssertFalse(self.idle(decks).isPlaying)
+        XCTAssertEqual(self.idle(decks).fade, 0)
+        XCTAssertTrue(self.live(decks).isPlaying)
+        XCTAssertEqual(self.player.currentTrack?.title, "A")
+    }
+
+    func testArmedBlendRampsEqualPower() {
+        self.startA()
+        self.arm()
+        XCTAssertEqual(self.idle(self.snapshot()).rate, 522.0 / 512)
+        for quarter in 0 ... 4 {
+            let progress = Double(quarter) / 4
+            self.tick(10 + 8 * progress)
+            let decks = self.snapshot()
+            let (outgoing, incoming) = (decks[0], decks[1])
+            if quarter < 4 {
+                XCTAssertEqual(outgoing.fade, Float(cos(progress * .pi / 2)), accuracy: 0.001)
+                XCTAssertEqual(incoming.fade, Float(sin(progress * .pi / 2)), accuracy: 0.001)
+            }
+        }
+    }
+
+    func testTransportSwitchesOnceAtSwitchTime() {
+        self.startA()
+        self.arm()
+        self.tick(13)
+        XCTAssertEqual(self.changes.count, 0)
+        XCTAssertEqual(self.player.currentTrack?.title, "A")
+        self.tick(14)
+        self.tick(15)
+        XCTAssertEqual(self.changes.map(\.title), ["B"])
+        XCTAssertEqual(self.player.currentTrack?.title, "B")
+        XCTAssertEqual(self.player.liveDeckIndex, 1)
+    }
+
+    func testOutgoingCompletionDoesNotCallOnTrackFinished() {
+        self.startA()
+        self.arm()
+        self.tick(11)
+        self.player.testing_simulateTrackCompletion()
+        self.settle()
+        XCTAssertEqual(self.finished, 0)
+    }
+
+    func testBassSwapCutMovesFromIncomingToOutgoing() {
+        self.startA()
+        self.arm(self.plan(.beatmatched(rate: 1, transition: .bassSwap)))
+        self.tick(12)
+        var decks = self.snapshot()
+        XCTAssertFalse(decks[0].lowCut)
+        XCTAssertTrue(decks[1].lowCut)
+        self.tick(14.5)
+        decks = self.snapshot()
+        XCTAssertTrue(decks[0].lowCut)
+        XCTAssertFalse(decks[1].lowCut)
+    }
+
+    func testSeekMidBlendAbortsAndRestoresLiveDeck() {
+        self.startA()
+        self.arm()
+        self.tick(12)
+        self.player.seek(to: 5)
+        self.settle()
+        let decks = self.snapshot()
+        XCTAssertEqual(self.live(decks).fade, 1)
+        XCTAssertFalse(self.live(decks).lowCut)
+        XCTAssertFalse(self.idle(decks).isPlaying)
+        XCTAssertEqual(self.cancellations, 1)
+        XCTAssertEqual(self.player.currentTrack?.title, "A")
+    }
+
+    private func grid(_ bpm: Double) -> MixGrid? {
+        MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: 30)
+    }
+
+    private func wait(_ seconds: Double) {
+        let done = expectation(description: "wait")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { done.fulfill() }
+        wait(for: [done], timeout: seconds + 2)
+    }
+
+    /// Final review: the two players pause and resume in different render cycles, 12 to 21 ms apart. Measured on the
+    /// decks' audio: two click tracks, beat-matched.
+    func testPauseMidBlendKeepsBeatsTogether() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        self.trackA = try Track(title: "A", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30))
+        self.trackB = try Track(title: "B", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30))
+        let plan = MixPlan(
+            kind: .beatmatched(rate: 1.024, transition: .bassSwap),
+            outgoingStart: 0.9375, incomingStart: 0, length: 4, blendBars: 16, switchTime: 3
+        )
+        let recorder = ClickRecorder()
+        self.startA()
+        self.arm(plan, outgoingGrid: self.grid(128), incomingGrid: self.grid(125))
+        self.tick(2)
+        self.player.testing_tapDecks { deck, buffer, time in recorder.add(deck: deck, buffer, at: time.sampleTime) }
+        self.wait(2)
+        // The second pause comes after the switch, with B live.
+        for time in [2, 3.2] {
+            self.tick(time)
+            self.player.pause()
+            self.settle()
+            self.player.resume()
+            self.wait(1.6)
+        }
+        let gaps = recorder.gaps()
+        XCTAssertGreaterThanOrEqual(gaps.count, 6)
+        XCTAssertTrue(gaps.allSatisfy { abs($0) < 0.004 }, "\(gaps)")
+        XCTAssertTrue(self.player.isBlending)
+        XCTAssertEqual(self.changes.map(\.title), ["B"])
+        XCTAssertEqual(self.finished, 0, "restarting B is not B ending")
+    }
+
+    /// Final review: the unit plays multiples of 1/512, so the rounding is carried from bar to bar.
+    func testBlendRateCarriesRoundingFromBarToBar() throws {
+        let (a, b) = try (XCTUnwrap(self.grid(128)), XCTUnwrap(self.grid(125)))
+        let plan = MixPlan(
+            kind: .beatmatched(rate: 1.024, transition: .crossfade),
+            outgoingStart: 0, incomingStart: 0, length: 29, blendBars: 16, switchTime: 28
+        )
+        self.startA()
+        self.arm(plan, outgoingGrid: a, incomingGrid: b)
+        let rates = (0 ..< 14).map { bar -> Double in
+            self.tick(Double(bar) * 1.875 + 0.1)
+            return Double(self.idle(self.snapshot()).rate)
+        }
+        XCTAssertTrue(rates.allSatisfy { ($0 * 512).rounded() == $0 * 512 }, "\(rates)")
+        XCTAssertEqual(rates.reduce(0, +) / 14, 1.024, accuracy: 0.5 / 512 / 14 + 1e-9)
+    }
+
+    func testPauseMidBlendThenSeekAborts() {
+        self.startA()
+        self.arm()
+        self.tick(12)
+        self.player.pause()
+        self.settle()
+        XCTAssertFalse(self.snapshot().contains(where: \.isPlaying), "pause freezes both decks")
+        self.player.seek(to: 5)
+        self.settle()
+        let decks = self.snapshot()
+        XCTAssertEqual(self.live(decks).fade, 1)
+        XCTAssertFalse(self.idle(decks).isPlaying)
+        XCTAssertEqual(self.cancellations, 1)
+    }
+
+    func testCompleteTransitionNowGivesIncomingFullGain() {
+        self.startA()
+        self.arm()
+        self.tick(11)
+        XCTAssertTrue(self.player.isBlending)
+        XCTAssertTrue(self.player.completeTransitionNow())
+        self.settle()
+        let decks = self.snapshot()
+        XCTAssertEqual(self.player.liveDeckIndex, 1)
+        XCTAssertEqual(self.live(decks).fade, 1)
+        XCTAssertFalse(self.idle(decks).isPlaying)
+        XCTAssertEqual(self.player.currentTrack?.title, "B")
+        XCTAssertEqual(self.changes.count, 1)
+        XCTAssertFalse(self.player.isBlending)
+        XCTAssertFalse(self.player.completeTransitionNow(), "nothing left to complete")
+    }
+
+    /// The per-bar rate can move after the switch; easing starts from the deck's final rate.
+    func testLiveRateFollowsDeckAtBlendEnd() {
+        self.startA()
+        self.arm()
+        self.tick(14)
+        XCTAssertEqual(self.player.liveRate, 522.0 / 512)
+        self.player.testing_configureDeck(1, rate: 1.03, fade: 1, lowCut: false)
+        self.tick(18)
+        XCTAssertEqual(self.player.liveRate, 527.0 / 512)
+    }
+
+    func testPrepareFailureLeavesOutgoingPlaying() {
+        self.startA()
+        let missing = Track(title: "Gone", artist: "T", url: URL(fileURLWithPath: "/tmp/missing-\(UUID().uuidString).caf"))
+        XCTAssertFalse(self.prepare(track: missing).1)
+        let decks = self.snapshot()
+        XCTAssertTrue(self.live(decks).isPlaying)
+        XCTAssertEqual(self.live(decks).fade, 1)
+        XCTAssertEqual(self.player.currentTrack?.title, "A")
+    }
+
+    func testReplayGainArrivingMidBlendKeepsFadeEnvelope() {
+        self.startA()
+        self.player.setVolumeNormalizationEnabled(true)
+        self.arm()
+        self.tick(12)
+        let before = self.snapshot()[1]
+        self.player.testing_setReplayGain(ReplayGain(trackGainDB: -6), deck: 1)
+        self.settle()
+        let after = self.snapshot()[1]
+        XCTAssertEqual(after.fade, before.fade)
+        XCTAssertEqual(after.playerVolume, pow(10, -6.0 / 20), accuracy: 1e-4)
+    }
+
+    func testLoadTrackCancelsArmedTransition() {
+        self.startA()
+        self.arm()
+        let loaded = expectation(description: "load")
+        self.player.loadTrack(self.trackA) { _ in loaded.fulfill() }
+        wait(for: [loaded], timeout: 5)
+        self.settle()
+        XCTAssertFalse(self.snapshot().contains(where: \.isPlaying))
+        XCTAssertEqual(self.cancellations, 1)
+        XCTAssertEqual(self.player.liveDeckIndex, 0)
+    }
+
+    /// Review finding 3: a cancel followed at once by a new prepare must leave the slot to the new track, so its
+    /// ReplayGain read is applied.
+    func testReprepareAfterCancelKeepsIncomingTrackSlot() {
+        self.startA()
+        XCTAssertTrue(self.prepare().1)
+        self.player.cancelTransition()
+        let second = Track(title: "B2", artist: "T", url: self.trackB.url)
+        XCTAssertTrue(self.prepare(track: second).1)
+        self.settle()
+        XCTAssertEqual(self.player.testing_deckTrackID(1), second.id)
+    }
+
+    /// PR 17 review: the same track prepared again right after a cancel keeps its slot (and so its ReplayGain).
+    func testReprepareSameTrackAfterCancelKeepsSlot() {
+        self.startA()
+        XCTAssertTrue(self.prepare().1)
+        self.player.cancelTransition()
+        XCTAssertTrue(self.prepare().1)
+        self.settle()
+        XCTAssertEqual(self.player.testing_deckTrackID(1), self.trackB.id)
+    }
+
+    /// PR 17 review: a load started after the queue switched decks, but before the switch reached the MainActor,
+    /// keeps the transport; the deck mirror still follows the queue's live deck.
+    func testLoadRacingSwitchKeepsNewTrack() {
+        self.startA()
+        self.arm()
+        self.player.testing_tick(outgoingFileTime: 14)
+        let manual = Track(title: "Manual", artist: "T", url: self.trackA.url)
+        let loaded = expectation(description: "load")
+        self.player.loadTrack(manual) { _ in loaded.fulfill() }
+        wait(for: [loaded], timeout: 5)
+        self.settle()
+        XCTAssertTrue(self.changes.isEmpty)
+        XCTAssertEqual(self.player.currentTrack?.id, manual.id)
+        XCTAssertEqual(self.player.liveDeckIndex, 1)
+        XCTAssertEqual(self.player.testing_deckTrackID(1), manual.id)
+        XCTAssertTrue(self.snapshot()[1].isLive)
+    }
+
+    /// PR 17 review: B running out before the switch (a clip shorter than the blend) still advances past it.
+    func testIncomingEndingBeforeSwitchAdvances() {
+        self.startA()
+        self.arm()
+        self.tick(11)
+        self.player.testing_simulateIncomingCompletion()
+        // The completion, the finish and the track end each take one more audio-queue turn.
+        for _ in 0 ..< 3 {
+            self.settle()
+        }
+        XCTAssertEqual(self.changes.map(\.title), ["B"])
+        XCTAssertEqual(self.finished, 1)
+        XCTAssertFalse(self.player.isBlending)
+    }
+
+    /// Review finding 4 (spec § Tempo: Play on a stopped player starts the track at its original tempo).
+    func testPlayAfterStopStartsAtOriginalTempo() {
+        self.startA()
+        self.player.setLiveRate(1.04)
+        self.settle()
+        XCTAssertEqual(self.live(self.snapshot()).rate, 532.0 / 512)
+        self.player.stop()
+        self.settle()
+        self.player.play()
+        self.settle()
+        XCTAssertEqual(self.live(self.snapshot()).rate, 1)
+        XCTAssertEqual(self.player.liveRate, 1)
+    }
+}

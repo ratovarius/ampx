@@ -1,7 +1,7 @@
 # DJ Mode (MIXES WELL, rekordbox Tags and Phrases, Automix)
 
 **Date:** 2026-09-11 · **Revised:** 2026-10-28 (Revision 2: smart playlists moved to future work; tag writing, cues, rekordbox phrases and Automix designed with the user) · 2026-10-29: the mix-point scan (former Delivery 2) moved to future work
-**Status:** Delivery 1 implemented on `feature/dj-mode-library-data` (PR #16); Delivery 2 (Automix) proposed
+**Status:** Delivery 1 implemented on `feature/dj-mode-library-data` (PR #16); Delivery 2 (Automix) implemented on `feature/dj-mode-automix`, pending the listening check
 **Depends on:** [Music Library](./2026-09-11-music-library-design.md), [Library Module](./2026-09-27-library-module-design.md) and [rekordbox Collection Sync](./2026-09-28-rekordbox-sync-design.md), all merged to `develop` in PR #15 (`502b1aa`)
 **Related:** [2026-09-03-spectrum-signal-path-design.md](./2026-09-03-spectrum-signal-path-design.md) (tap point)
 
@@ -191,6 +191,8 @@ The parser reads `POSITION_MARK` into `cues`. Nothing displays them. Automix lin
 **Licence:** the decoder is written from the published format description, not ported from any code. The terms of that description and rekordbox's own licence are checked before a release, as for the database-access future work.
 
 ## Delivery 2: Automix
+
+> Tempo, mix points, transitions and settings are revised by [Automix Sound](./2026-12-22-automix-sound-design.md) (2026-12-22).
 
 ### User-facing settings
 

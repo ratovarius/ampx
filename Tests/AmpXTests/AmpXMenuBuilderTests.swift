@@ -246,6 +246,60 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(repeatItem.state, .on)
     }
 
+    // MARK: - Automix (Automix sound spec § Settings)
+
+    private func automixMenu(_ application: AmpXApplicationController) throws -> NSMenu {
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        playback.update()
+        let options = try XCTUnwrap(playback.item(withTitle: AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue)?.submenu)
+        options.update()
+        return options
+    }
+
+    private func checked(_ menu: NSMenu, _ action: Selector) -> [String] {
+        menu.items.filter { $0.action == action && $0.state == .on }.map(\.title)
+    }
+
+    func testPlaybackMenuHasAutomixToggleAndOptions() throws {
+        let application = self.makeApplication()
+        application.automixSettings.settings.enabled = true
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        playback.update()
+        let toggle = try XCTUnwrap(playback.item(withTitle: "Automix"))
+        XCTAssertEqual(toggle.state, .on)
+        XCTAssertNotNil(playback.item(withTitle: "Automix Options")?.submenu)
+    }
+
+    func testAutomixOptionsGroupsAndDefaultsChecked() throws {
+        let options = try self.automixMenu(self.makeApplication())
+        let headers = options.items.filter(\.isSectionHeader).map(\.title)
+        XCTAssertEqual(headers, ["Blend", "Transition", "Pick From"])
+        let app = AmpXApplicationController.self
+        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixBlend(_:))), ["16 Bars"])
+        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixTransition(_:))), ["Bass Swap"])
+        XCTAssertEqual(self.checked(options, #selector(app.toggleAutomixContinuation(_:))), [AmpXMenuCatalog.AutomixOption.Toggle.continuation.rawValue])
+        XCTAssertEqual(self.checked(options, #selector(app.chooseAutomixPickFrom(_:))), ["Current view"])
+    }
+
+    func testChoosingOptionPersists() throws {
+        let application = self.makeApplication()
+        let options = try self.automixMenu(application)
+        for title in ["32 Bars", "Crossfade"] {
+            let item = try XCTUnwrap(options.items.first { $0.title == title })
+            application.perform(item.action, with: item)
+        }
+        let whole = try XCTUnwrap(options.items.first { $0.title == "Whole library" })
+        application.perform(whole.action, with: whole)
+        let settings = application.automixSettings.settings
+        XCTAssertEqual(settings.blendBars, 32)
+        XCTAssertEqual(settings.transition, .crossfade)
+        XCTAssertEqual(settings.pickFrom, .wholeLibrary)
+        application.toggleAutomix(nil)
+        XCTAssertTrue(application.automixSettings.settings.enabled)
+    }
+
     /// Menu key equivalents run before the focused view sees a key, single keys included.
     func testSingleKeyShortcutsDoNotStealTyping() throws {
         let application = self.makeApplication()

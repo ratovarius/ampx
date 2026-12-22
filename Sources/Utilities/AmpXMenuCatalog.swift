@@ -23,8 +23,42 @@ enum AmpXMenuCatalog {
         case volumeDown = "Volume Down"
         case shuffle = "Shuffle"
         case `repeat` = "Repeat"
+        case automix = "Automix"
+        case automixOptions = "Automix Options"
         case remainingTime = "Show Remaining Time"
         case normalizeVolume = "Normalize Volume (ReplayGain)"
+    }
+
+    /// Playback ▸ Automix Options (Automix sound spec § Settings); values as the spec names them.
+    enum AutomixOption {
+        /// Radio groups, in menu order, each under a section header.
+        enum Group: String, CaseIterable {
+            case blend = "Blend"
+            case transition = "Transition"
+            case pickFrom = "Pick From"
+        }
+
+        enum Toggle: String {
+            case continuation = "Continue with MIXES WELL When the Playlist Ends"
+        }
+
+        static func title(_ transition: TransitionStyle) -> String {
+            switch transition {
+            case .crossfade: "Crossfade"
+            case .bassSwap: "Bass Swap"
+            }
+        }
+
+        static func title(_ pool: PickPool) -> String {
+            switch pool {
+            case .wholeLibrary: "Whole library"
+            case .currentView: "Current view"
+            }
+        }
+
+        static func bars(_ count: Int) -> String {
+            "\(count) Bars"
+        }
     }
 
     enum ViewPanel: String, CaseIterable {

@@ -201,6 +201,13 @@ enum AmpXMenuBuilder {
         )
         menu.addItem(.separator())
         menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.automix.rawValue,
+            action: #selector(AmpXApplicationController.toggleAutomix(_:)),
+            target: application
+        )
+        menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
+        menu.addItem(.separator())
+        menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.remainingTime.rawValue,
             action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
             target: application,
@@ -247,6 +254,29 @@ enum AmpXMenuBuilder {
             target: application,
             keyEquivalent: "b"
         )
+    }
+
+    /// Radio groups under section headers, plus the continuation toggle (Automix sound spec § Settings).
+    @MainActor
+    private static func makeAutomixOptionsMenu(application: AmpXApplicationController) -> NSMenu {
+        typealias Option = AmpXMenuCatalog.AutomixOption
+        typealias App = AmpXApplicationController
+        let menu = NSMenu(title: AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue)
+        func group(_ group: Option.Group, _ choices: [(String, Any)], _ action: Selector) {
+            menu.addItem(.sectionHeader(title: group.rawValue))
+            for (title, value) in choices {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = application
+                item.representedObject = value
+                menu.addItem(item)
+            }
+        }
+        group(.blend, AutomixSettings.blendChoices.map { (Option.bars($0), $0) }, #selector(App.chooseAutomixBlend(_:)))
+        group(.transition, TransitionStyle.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixTransition(_:)))
+        menu.addItem(.separator())
+        menu.addItem(titled: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
+        group(.pickFrom, PickPool.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixPickFrom(_:)))
+        return menu
     }
 
     @MainActor
