@@ -14,7 +14,7 @@ IMPORTANT: before you plan, build or change anything in the product, or answer q
 
 ---
 
-"Branches, checks, hooks and commit rules live in `docs/PROCESS.md`."
+Branches, checks, hooks and commit rules live in `docs/PROCESS.md`.
 
 ---
 
@@ -28,7 +28,7 @@ cd scripts && uv sync           # all Python runs via uv
 ```
 
 `shoot.sh` captures by window ID, so occluded windows work — no focus fighting. Each PNG
-costs ~1.5k tokens; once modules are detached, add `--index <n>` to grab only what changed.
+costs ~1.5k tokens and each open module is its own window, so add `--index <n>` to grab only what changed.
 
 ---
 
