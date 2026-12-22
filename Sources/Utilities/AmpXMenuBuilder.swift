@@ -206,6 +206,11 @@ enum AmpXMenuBuilder {
             target: application
         )
         menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
+        menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.mixNow.rawValue,
+            action: #selector(AmpXApplicationController.mixNow(_:)),
+            target: application
+        )
         menu.addItem(.separator())
         menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.remainingTime.rawValue,

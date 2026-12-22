@@ -375,4 +375,126 @@ final class AutomixCoordinatorTests: XCTestCase {
         }
         XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
     }
+
+    // MARK: - Mix now (Automix window spec § MIX NOW)
+
+    private var preparedStarts: [Double] {
+        self.deck.prepared.map(\.plan.outgoingStart)
+    }
+
+    private func startAndMixNow(_ tracks: [Track]) async {
+        await self.start(tracks, at: 100)
+        await self.coordinator.mixNow()
+        XCTAssertEqual(self.preparedStarts, [103.125])
+    }
+
+    func testMixNowPreparesAtOnceAndArms() async {
+        await self.startAndMixNow([self.a, self.b])
+        await self.at(101)
+        XCTAssertTrue(self.deck.armed.isEmpty)
+        await self.at(102.2)
+        await self.at(102.5)
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+        XCTAssertEqual(self.deck.prepared.count, 1)
+    }
+
+    func testMixNowReplacesPreparedPlan() async {
+        await self.start([self.a, self.b], at: 321)
+        await self.coordinator.mixNow()
+        XCTAssertEqual(self.deck.cancelCount, 1)
+        XCTAssertEqual(self.preparedStarts, [330, 324.375])
+    }
+
+    func testMixNowForgottenAfterPauseOrStop() async {
+        await self.startAndMixNow([self.a, self.b])
+        self.deck.isPlaying = false
+        await self.at(101)
+        XCTAssertEqual(self.deck.cancelCount, 1)
+        self.deck.isPlaying = true
+        await self.at(101)
+        XCTAssertEqual(self.deck.prepared.count, 1)
+        await self.at(321)
+        XCTAssertEqual(self.preparedStarts, [103.125, 330])
+    }
+
+    func testMixNowForgottenAfterSeek() async {
+        await self.startAndMixNow([self.a, self.b])
+        self.deck.onTransitionCancelled?()
+        await self.at(50)
+        XCTAssertEqual(self.deck.prepared.count, 1)
+        await self.at(321)
+        XCTAssertEqual(self.preparedStarts, [103.125, 330])
+    }
+
+    func testMixNowForgottenAfterTrackChange() async {
+        await self.startAndMixNow([self.a, self.b, self.c])
+        self.deck.currentTrack = self.b
+        self.playlist.currentIndex = 1
+        await self.at(100)
+        await self.at(321)
+        XCTAssertEqual(self.preparedStarts, [103.125, 330])
+        XCTAssertEqual(self.deck.prepared.last?.track.id, self.c.id)
+    }
+
+    func testMixNowReplansWhenNextIsRemoved() async {
+        await self.startAndMixNow([self.a, self.b, self.c])
+        self.playlist.removeTrack(at: 1)
+        await self.at(101)
+        XCTAssertEqual(self.deck.cancelCount, 1)
+        await self.at(321)
+        XCTAssertEqual(self.deck.prepared.last?.track.id, self.c.id)
+        XCTAssertEqual(self.preparedStarts, [103.125, 330])
+    }
+
+    /// B finishes loading after the planned start: it arms at once with the same plan, and the deck joins it late.
+    func testMixNowWithSlowLoadArmsLate() async throws {
+        await self.start([self.a, self.b], at: 100)
+        self.deck.holdsPreparation = true
+        await self.coordinator.mixNow()
+        await self.at(103.6)
+        XCTAssertTrue(self.deck.armed.isEmpty)
+        self.deck.finishPreparation()
+        await self.at(103.7)
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+        XCTAssertEqual(self.deck.prepared.count, 1)
+    }
+
+    func testMixNowGivesUpWhenNextCannotLoad() async {
+        await self.start([self.a, self.b], at: 100)
+        self.deck.prepareSucceeds = false
+        await self.coordinator.mixNow()
+        await self.at(104)
+        self.deck.prepareSucceeds = true
+        await self.at(321)
+        XCTAssertEqual(self.preparedStarts.last, 330)
+    }
+
+    func testCanMixNow() async {
+        await self.start([self.a], at: 100)
+        XCTAssertFalse(self.coordinator.canMixNow, "no next track")
+        self.playlist.addTracks([self.b])
+        await self.at(100)
+        XCTAssertTrue(self.coordinator.canMixNow)
+        self.deck.isPlaying = false
+        XCTAssertFalse(self.coordinator.canMixNow, "paused")
+        self.deck.isPlaying = true
+        self.settings.settings.enabled = false
+        XCTAssertFalse(self.coordinator.canMixNow, "off")
+        self.settings.settings.enabled = true
+        await self.at(324)
+        XCTAssertTrue(self.coordinator.canMixNow)
+        await self.at(326)
+        XCTAssertFalse(self.coordinator.canMixNow, "4 s before the mix")
+        await self.at(329.2)
+        XCTAssertFalse(self.coordinator.canMixNow, "armed")
+        self.deck.isBlending = true
+        XCTAssertFalse(self.coordinator.canMixNow, "blending")
+    }
+
+    func testCannotMixNowTwice() async {
+        await self.startAndMixNow([self.a, self.b])
+        XCTAssertFalse(self.coordinator.canMixNow)
+        await self.coordinator.mixNow()
+        XCTAssertEqual(self.deck.prepared.count, 1)
+    }
 }

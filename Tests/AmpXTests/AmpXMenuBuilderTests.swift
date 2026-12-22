@@ -272,6 +272,15 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertNotNil(playback.item(withTitle: "Automix Options")?.submenu)
     }
 
+    func testMixNowIsDisabledWithoutAMix() throws {
+        let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        playback.update()
+        let item = try XCTUnwrap(playback.item(withTitle: "Mix Now"))
+        XCTAssertEqual(item.action, #selector(AmpXApplicationController.mixNow(_:)))
+        XCTAssertFalse(item.isEnabled)
+    }
+
     func testAutomixOptionsGroupsAndDefaultsChecked() throws {
         let options = try self.automixMenu(self.makeApplication())
         let headers = options.items.filter(\.isSectionHeader).map(\.title)

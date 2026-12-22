@@ -92,6 +92,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
              #selector(self.toggleAutomixContinuation(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
+        case #selector(self.mixNow(_:)):
+            return self.automix?.canMixNow ?? false
         case #selector(self.toggleEqualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.equalizer) ? .off : .on
             return true
@@ -217,6 +219,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     @objc func toggleAutomix(_: Any?) {
         self.automixSettings.settings.enabled.toggle()
+    }
+
+    @objc func mixNow(_: Any?) {
+        Task { await self.automix?.mixNow() }
     }
 
     @objc func chooseAutomixTransition(_ sender: Any?) {

@@ -16,6 +16,9 @@ final class MockAutomixDeck: AutomixDeckControlling {
     var prepareSucceeds = true
     /// Like the real player: the prepare completion arrives on a later MainActor turn.
     var completesAsynchronously = false
+    /// Keeps a prepare unfinished until `finishPreparation()`.
+    var holdsPreparation = false
+    private var heldPreparation: (@MainActor @Sendable (Bool) -> Void)?
     private(set) var prepared: [PreparedTransition] = []
     private(set) var armed: [UUID] = []
     private(set) var cancelCount = 0
@@ -25,11 +28,18 @@ final class MockAutomixDeck: AutomixDeckControlling {
     func prepareTransition(_ prepared: PreparedTransition, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         self.prepared.append(prepared)
         let ok = self.prepareSucceeds
-        if self.completesAsynchronously {
+        if self.holdsPreparation {
+            self.heldPreparation = completion
+        } else if self.completesAsynchronously {
             Task { @MainActor in completion(ok) }
         } else {
             completion(ok)
         }
+    }
+
+    func finishPreparation() {
+        self.heldPreparation?(true)
+        self.heldPreparation = nil
     }
 
     func armTransition(token: UUID) {

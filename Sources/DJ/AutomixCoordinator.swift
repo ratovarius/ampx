@@ -88,6 +88,10 @@ final class AutomixCoordinator: ObservableObject {
     private var live: Context?
     private var next: Context?
     private var phase = Phase.idle
+    /// The mix as last planned, whether prepared or not.
+    private var planned: MixPlan?
+    /// A mix the user asked for with MIX NOW, until it is armed or something cancels it.
+    private var manual: (plan: MixPlan, nextTrackID: UUID)?
     private var continuationTriedFor: UUID?
     private var easing: Easing?
     private var isTicking = false
@@ -105,7 +109,10 @@ final class AutomixCoordinator: ObservableObject {
         self.library = library
 
         deck.onAutomixTrackChanged = { [weak self] track in self?.trackChanged(track) }
-        deck.onTransitionCancelled = { [weak self] in self?.phase = .idle }
+        deck.onTransitionCancelled = { [weak self] in
+            self?.phase = .idle
+            self?.manual = nil
+        }
         playlist.nextInterceptor = { [weak deck] in deck?.completeTransitionNow() ?? false }
         playlist.playlistChanged
             .sink { [weak self] in self?.continuationTriedFor = nil }
@@ -128,6 +135,9 @@ final class AutomixCoordinator: ObservableObject {
         self.isTicking = true
         defer { self.isTicking = false }
 
+        if !self.deck.isPlaying, self.manual != nil {
+            self.cancelPending()
+        }
         guard self.deck.isPlaying, let liveTrack = self.deck.currentTrack, let state = self.deck.liveEffectiveState() else { return }
         guard self.settings.settings.enabled else {
             // Turned off while easing: finish it.
@@ -153,8 +163,50 @@ final class AutomixCoordinator: ObservableObject {
         }
     }
 
+    // MARK: - Mix now
+
+    /// Whether the next mix can still be moved forward.
+    var canMixNow: Bool {
+        guard self.settings.settings.enabled, self.deck.isPlaying, !self.deck.isBlending, self.manual == nil,
+              let state = self.deck.liveEffectiveState()
+        else { return false }
+        switch self.phase {
+        case .armed: return false
+        case let .prepared(_, _, plan): return self.lead(to: plan, at: state) > Self.freezeLead
+        case .idle, .preparing: return self.planned.map { self.lead(to: $0, at: state) > Self.freezeLead } ?? false
+        }
+    }
+
+    /// Starts the next mix at the playing track's next bar line (Automix window spec § MIX NOW).
+    func mixNow() async {
+        guard self.canMixNow, let live = self.live, let next = self.next, let state = self.deck.liveEffectiveState(),
+              let plan = MixPoints.planNow(
+                  outgoing: live.track, incoming: next.track, outgoingRate: state.rate, outgoingPosition: state.fileTime,
+                  settings: self.settings.settings
+              )
+        else { return }
+        self.manual = (plan, next.trackID)
+        await self.tick()
+    }
+
+    /// The manual plan while it is still about this next track and ahead of the playhead. A seek the deck had
+    /// nothing to cancel for, or a next track that can't load, leaves one behind: dropped.
+    private func manualPlan(for next: Context, at state: (fileTime: Double, rate: Double)) -> MixPlan? {
+        guard let manual = self.manual else { return nil }
+        if manual.nextTrackID == next.trackID {
+            guard case .idle = self.phase else { return manual.plan }
+            let lead = self.lead(to: manual.plan, at: state)
+            if lead > 0, lead <= Self.prepareLead {
+                return manual.plan
+            }
+        }
+        self.manual = nil
+        return nil
+    }
+
     private func liveTrackStarted(_ track: Track) async {
         self.cancelPending()
+        self.planned = nil
         let context = await self.context(for: track)
         self.live = context
         self.next = nil
@@ -217,18 +269,18 @@ final class AutomixCoordinator: ObservableObject {
     }
 
     private func planNext(live: Context, state: (fileTime: Double, rate: Double)) async {
+        if case .armed = self.phase {
+            return
+        }
         guard let index = self.playlist.nextTrackIndex() else {
             self.dropPrepared()
             return
         }
         let nextTrack = self.playlist.tracks[index]
-        if case .armed = self.phase {
-            return
-        }
         if self.next?.trackID != nextTrack.id {
             self.next = await self.context(for: nextTrack)
         }
-        guard let next = self.next, let plan = MixPoints.plan(
+        guard let next = self.next, let plan = self.manualPlan(for: next, at: state) ?? MixPoints.plan(
             outgoing: live.track,
             incoming: next.track,
             outgoingRate: state.rate,
@@ -238,6 +290,7 @@ final class AutomixCoordinator: ObservableObject {
             self.dropPrepared()
             return
         }
+        self.planned = plan
         let lead = self.lead(to: plan, at: state)
 
         switch self.phase {
@@ -294,10 +347,13 @@ final class AutomixCoordinator: ObservableObject {
     private func arm(_ token: UUID) {
         self.deck.armTransition(token: token)
         self.phase = .armed
+        self.manual = nil
     }
 
     /// Drops a prepared transition when there is no next track any more (B removed) or no plan.
     private func dropPrepared() {
+        self.planned = nil
+        self.manual = nil
         switch self.phase {
         case .prepared, .preparing:
             self.deck.cancelTransition()
@@ -319,6 +375,8 @@ final class AutomixCoordinator: ObservableObject {
         }
         self.next = nil
         self.phase = .idle
+        self.planned = nil
+        self.manual = nil
         self.easing = nil
         self.continuationTriedFor = nil
     }
@@ -357,6 +415,7 @@ final class AutomixCoordinator: ObservableObject {
 
     /// Drops a prepared or armed transition; a running blend finishes.
     private func cancelPending() {
+        self.manual = nil
         switch self.phase {
         case .prepared, .preparing, .armed:
             if !self.deck.isBlending {

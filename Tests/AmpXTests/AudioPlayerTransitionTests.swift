@@ -257,6 +257,36 @@ final class AudioPlayerTransitionTests: XCTestCase {
         XCTAssertEqual(self.finished, 0, "restarting B is not B ending")
     }
 
+    /// Automix window spec § MIX NOW, on the decks' audio with the real blend ticks.
+    func testMixNowKeepsKicksTogether() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        self.trackA = try Track(title: "A", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30))
+        self.trackB = try Track(title: "B", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30))
+        func track(_ bpm: Double) -> AutomixTrack {
+            AutomixTrack(duration: 30, trackClass: .steady, grid: self.grid(bpm), phrases: nil)
+        }
+        let recorder = ClickRecorder()
+        self.player.testing_manualBlendTicks = false
+        self.player.setVolume(0)
+        self.startA()
+        self.wait(0.5)
+        let state = try XCTUnwrap(self.player.liveEffectiveState())
+        let plan = try XCTUnwrap(MixPoints.planNow(
+            outgoing: track(128), incoming: track(125), outgoingRate: state.rate, outgoingPosition: state.fileTime,
+            settings: AutomixSettings()
+        ))
+        XCTAssertEqual(plan.blendBars, 8)
+        self.arm(plan, outgoingGrid: self.grid(128), incomingGrid: self.grid(125))
+        self.player.testing_tapDecks { deck, buffer, time in recorder.add(deck: deck, buffer, at: time.sampleTime) }
+        self.wait(plan.outgoingStart - state.fileTime + 5)
+        let gaps = recorder.gaps()
+        XCTAssertGreaterThanOrEqual(gaps.count, 4)
+        XCTAssertTrue(gaps.allSatisfy { abs($0) < 0.004 }, "\(gaps)")
+        XCTAssertTrue(self.player.isBlending)
+    }
+
     /// Final review: the unit plays multiples of 1/512, so the rounding is carried from bar to bar.
     func testBlendRateCarriesRoundingFromBarToBar() throws {
         let (a, b) = try (XCTUnwrap(self.grid(128)), XCTUnwrap(self.grid(125)))

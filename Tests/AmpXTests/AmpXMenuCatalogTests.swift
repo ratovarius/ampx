@@ -31,6 +31,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
                 "Repeat",
                 "Automix",
                 "Automix Options",
+                "Mix Now",
                 "Show Remaining Time",
                 "Normalize Volume (ReplayGain)",
             ]
