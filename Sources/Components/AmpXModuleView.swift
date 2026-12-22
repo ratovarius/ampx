@@ -27,7 +27,7 @@ final class AmpXModuleView: NSView {
             addSubview(compactContent)
         }
         setAccessibilityRole(.group)
-        setAccessibilityLabel(self.accessibilityModuleLabel(for: moduleID))
+        setAccessibilityLabel(moduleID.title)
         self.wireFocusTraversal()
     }
 
@@ -224,15 +224,5 @@ final class AmpXModuleView: NSView {
             return compactContent.accessibilityCustomActions()
         }
         return self.header.accessibilityCustomActions()
-    }
-
-    private func accessibilityModuleLabel(for moduleID: AmpXModuleID) -> String {
-        switch moduleID {
-        case .player: "Player"
-        case .equalizer: "Equalizer"
-        case .playlist: "Playlist"
-        case .enthea: "ENTHEA"
-        case .library: "Library"
-        }
     }
 }

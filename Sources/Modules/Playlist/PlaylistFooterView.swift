@@ -9,6 +9,7 @@ final class PlaylistFooterView: AmpXDrawingView {
     private let audioPlayer: AudioPlayer
     private let keyboardAdapter: PlaylistKeyboardAdapter
     let listOptionsMenu: PlaylistListOptionsMenu
+    private let menuActions: PlaylistFooterMenuActions
 
     private var footerButtonsViews: [AmpXButton] = []
     private var miniTransportButtons: [AmpXButton] = []
@@ -36,6 +37,7 @@ final class PlaylistFooterView: AmpXDrawingView {
         self.audioPlayer = audioPlayer
         self.keyboardAdapter = keyboardAdapter
         self.listOptionsMenu = listOptionsMenu ?? PlaylistListOptionsMenu(manager: manager, keyboardAdapter: keyboardAdapter)
+        self.menuActions = PlaylistFooterMenuActions(manager: manager, keyboardAdapter: keyboardAdapter)
         self.summaryReadout = PlaylistReadout(skin: skin)
         self.elapsedTotalReadout = PlaylistReadout(skin: skin)
         self.remainingReadout = PlaylistReadout(skin: skin)
@@ -117,8 +119,8 @@ final class PlaylistFooterView: AmpXDrawingView {
         "ADD": "Add files or folders",
         "REM": "Remove tracks",
         "SEL": "Select tracks",
-        "MISC": "Sort tracks and show file info",
-        "LIST OPTS": "Start, save or load a list",
+        "MISC": "Sort tracks and show their info",
+        "LIST OPTS": "Start, save or load a playlist",
     ]
 
     static func summary(for tracks: [Track]) -> String {
@@ -153,45 +155,43 @@ final class PlaylistFooterView: AmpXDrawingView {
     }
 
     private func showMenu(for label: String, button: AmpXButton) {
-        let menu = NSMenu()
-        switch label {
-        case "ADD":
-            menu.addItem(self.menuItem(title: "Add File…", action: #selector(PlaylistFooterMenuActions.addFile)))
-            menu.addItem(self.menuItem(title: "Add Directory…", action: #selector(PlaylistFooterMenuActions.addDirectory)))
-        case "REM":
-            menu.addItem(self.menuItem(title: "Remove", action: #selector(PlaylistFooterMenuActions.removeSelected)))
-            menu.addItem(self.menuItem(title: "Crop", action: #selector(PlaylistFooterMenuActions.cropSelected)))
-            menu.addItem(self.menuItem(title: "Clear Playlist", action: #selector(PlaylistFooterMenuActions.clearPlaylist)))
-        case "SEL":
-            menu.addItem(self.menuItem(title: "Select All", action: #selector(PlaylistFooterMenuActions.selectAll)))
-            menu.addItem(self.menuItem(title: "Select None", action: #selector(PlaylistFooterMenuActions.selectNone)))
-            menu.addItem(self.menuItem(title: "Invert Selection", action: #selector(PlaylistFooterMenuActions.invertSelection)))
-        case "MISC":
-            menu.addItem(self.menuItem(title: "Sort by Title", action: #selector(PlaylistFooterMenuActions.sortByTitle)))
-            menu.addItem(self.menuItem(title: "Sort by Filename", action: #selector(PlaylistFooterMenuActions.sortByFilename)))
-            menu.addItem(self.menuItem(title: "Sort by Path", action: #selector(PlaylistFooterMenuActions.sortByPath)))
-            menu.addItem(.separator())
-            menu.addItem(self.menuItem(title: "Reverse", action: #selector(PlaylistFooterMenuActions.reverseTracks)))
-            menu.addItem(self.menuItem(title: "Randomize", action: #selector(PlaylistFooterMenuActions.randomizeTracks)))
-            menu.addItem(.separator())
-            menu.addItem(self.menuItem(title: "File Info", action: #selector(PlaylistFooterMenuActions.fileInfo)))
-        case "LIST OPTS":
-            self.listOptionsMenu.show(relativeTo: button)
-            return
-        default:
-            return
-        }
-
-        let actions = PlaylistFooterMenuActions(
-            manager: manager,
-            keyboardAdapter: keyboardAdapter
-        )
-        menu.items.forEach { $0.target = actions }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
+        self.makeMenu(for: label)?.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
     }
 
-    private func menuItem(title: String, action: Selector) -> NSMenuItem {
-        NSMenuItem(title: title, action: action, keyEquivalent: "")
+    func makeMenu(for label: String) -> NSMenu? {
+        typealias Actions = PlaylistFooterMenuActions
+        typealias Key = AmpXMenuCatalog.Key
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, key: String = "", _ modifiers: NSEvent.ModifierFlags = []) {
+            menu.addItem(titled: title, action: action, target: self.menuActions, keyEquivalent: key, modifiers: modifiers)
+        }
+        switch label {
+        case "ADD":
+            add(AmpXMenuCatalog.FileItem.addFiles.rawValue, #selector(Actions.addFiles), key: "l")
+            add(AmpXMenuCatalog.FileItem.addFolder.rawValue, #selector(Actions.addFolder), key: "l", .shift)
+        case "REM":
+            add("Remove", #selector(Actions.removeSelected), key: Key.delete)
+            add("Crop", #selector(Actions.cropSelected), key: Key.delete, .command)
+            add("Clear Playlist", #selector(Actions.clearPlaylist), key: Key.delete, [.command, .shift])
+        case "SEL":
+            add("Select All", #selector(Actions.selectAll), key: "a", .command)
+            add("Select None", #selector(Actions.selectNone))
+            add("Invert Selection", #selector(Actions.invertSelection), key: "i", .command)
+        case "MISC":
+            add("Sort by Title", #selector(Actions.sortByTitle), key: "1", [.command, .shift])
+            add("Sort by Filename", #selector(Actions.sortByFilename), key: "2", [.command, .shift])
+            add("Sort by Path", #selector(Actions.sortByPath), key: "3", [.command, .shift])
+            menu.addItem(.separator())
+            add("Reverse", #selector(Actions.reverseTracks), key: "r", .command)
+            add("Randomize", #selector(Actions.randomizeTracks), key: "r", [.command, .shift])
+            menu.addItem(.separator())
+            add("Get Info", #selector(Actions.getInfo), key: "3", .option)
+        case "LIST OPTS":
+            return self.listOptionsMenu.makeMenu()
+        default:
+            return nil
+        }
+        return menu
     }
 
     private func miniTransportLabel(for icon: AmpXIcon) -> String {
@@ -233,11 +233,11 @@ private final class PlaylistFooterMenuActions: NSObject {
         self.keyboardAdapter = keyboardAdapter
     }
 
-    @objc func addFile() {
+    @objc func addFiles() {
         self.manager.showFilePicker()
     }
 
-    @objc func addDirectory() {
+    @objc func addFolder() {
         self.manager.showFolderPicker()
     }
 
@@ -286,7 +286,7 @@ private final class PlaylistFooterMenuActions: NSObject {
         self.manager.randomizeTracks()
     }
 
-    @objc func fileInfo() {
+    @objc func getInfo() {
         PlaylistChromeActions.presentFileInfo(manager: self.manager, selection: self.keyboardAdapter.selection)
     }
 }

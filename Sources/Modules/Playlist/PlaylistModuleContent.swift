@@ -106,6 +106,11 @@ final class PlaylistModuleContent: AmpXModuleContent {
         needsDisplay = true
     }
 
+    /// Edit > Select All, through the responder chain.
+    override func selectAll(_: Any?) {
+        self.keyboardAdapter.selectAll()
+    }
+
     override func scrollWheel(with event: NSEvent) {
         if self.canScrollVertically {
             self.scrollbar.scrollWheel(with: event)

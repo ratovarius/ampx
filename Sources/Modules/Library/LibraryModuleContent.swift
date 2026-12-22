@@ -91,6 +91,7 @@ final class LibraryModuleContent: AmpXModuleContent {
 
     private let controller: LibraryController?
     private let playlist: PlaylistManager?
+    var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
     private let audioPlayer: AudioPlayer?
     private let panels: LibraryPanelPresenting
     private let defaults: UserDefaults
@@ -448,6 +449,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.table.onActivate = { [weak self] id in
             self?.startTask { await $0.model?.enqueue(append: false, clickedID: id) }
         }
+        self.table.makeRowMenu = { [weak self] row in self?.rowMenu(for: row) ?? NSMenu() }
         self.table.onDragBegan = { [weak self] rows in self?.registerRoots(of: rows) }
         self.sidebar.onQueue = { [weak self] row in self?.startTask { await $0.model?.append([row]) } }
         self.sidebar.onModeChange = { [weak self] followsSelection in
@@ -510,6 +512,34 @@ final class LibraryModuleContent: AmpXModuleContent {
         selection.selectAll(order: self.table.rows.map(\.id))
         self.table.selection = selection
         self.selectionChanged(selection)
+    }
+
+    /// Edit > Select All, through the responder chain.
+    override func selectAll(_: Any?) {
+        self.selectAllRows()
+    }
+
+    func rowMenu(for row: LibraryRow) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let selected = self.table.selection.ids
+        let canPlay = self.table.rows.contains { selected.contains($0.id) && $0.isAvailable }
+        let play = ClosureMenuItem(title: "Play Now") { [weak self] in self?.startTask { await $0.model?.playNow() } }
+        let add = ClosureMenuItem(title: "Add to Playlist") { [weak self] in
+            self?.startTask { await $0.enqueueSelection(append: true) }
+        }
+        add.keyEquivalent = AmpXMenuCatalog.Key.enter
+        let info = ClosureMenuItem(title: "Get Info") { [weak self] in
+            self?.registerRoots(of: [row])
+            self?.playlist?.presentTrackInfo(for: row.makeTrack())
+        }
+        let finder = ClosureMenuItem(title: "Show in Finder") { [weak self] in self?.revealInFinder([row.url]) }
+        play.isEnabled = canPlay
+        add.isEnabled = canPlay
+        info.isEnabled = row.isAvailable
+        finder.isEnabled = row.isAvailable
+        menu.items = [play, add, .separator(), info, finder]
+        return menu
     }
 
     func enqueueSelection(append: Bool) async {

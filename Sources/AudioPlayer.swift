@@ -235,6 +235,7 @@ class AudioPlayer: NSObject, ObservableObject {
         self.eqPreampValue = self.manualPreampValue
         self.eqEnabled = settings.eqEnabled
         self.eqAutoEnabled = settings.autoEnabled
+        self.volumeNormalizationEnabled = self.eqSettingsStore.normalizesVolume
         self.audioQueue.async { [weak self] in
             self?.applyEQSettings(settings)
         }
@@ -677,6 +678,10 @@ class AudioPlayer: NSObject, ObservableObject {
         self.applyPlayerVolume()
     }
 
+    func stepVolume(up: Bool) {
+        self.setVolume(self.volume + (up ? 0.05 : -0.05))
+    }
+
     /// Applies ReplayGain on the player node and the tapered fader on the main mixer
     /// so the analysis tap (post-EQ) does not see the listening volume.
     private func applyPlayerVolume() {
@@ -703,6 +708,7 @@ class AudioPlayer: NSObject, ObservableObject {
     /// Enables/disables ReplayGain volume normalization. Off by default.
     func setVolumeNormalizationEnabled(_ enabled: Bool) {
         self.volumeNormalizationEnabled = enabled
+        self.eqSettingsStore.normalizesVolume = enabled
         self.recomputeNormalizationGain()
         self.applyPlayerVolume()
     }
@@ -823,6 +829,22 @@ class AudioPlayer: NSObject, ObservableObject {
 
     func eqPresets() -> [EQPreset] {
         self.eqSettingsStore.loadPresets()
+    }
+
+    /// Saves the current curve; a preset with the same name is replaced.
+    func saveEQPreset(named name: String) {
+        let settings = self.currentEQSettings()
+        let preset = EQPreset(
+            id: UUID().uuidString, name: name, bandGainsDB: settings.bandGainsDB, preampGainDB: settings.preampGainDB
+        )
+        var presets = self.eqPresets()
+        if let index = presets.firstIndex(where: { $0.name.lowercased() == name.lowercased() }) {
+            presets[index] = preset
+        } else {
+            presets.append(preset)
+        }
+        self.eqSettingsStore.savePresets(presets)
+        self.eqPresetsRevision += 1
     }
 
     /// Present an open panel for `.eqf`/`.q1` files, import their presets, persist

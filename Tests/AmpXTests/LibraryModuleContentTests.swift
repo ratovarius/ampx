@@ -239,6 +239,45 @@ final class LibraryModuleContentTests: XCTestCase {
         XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – a")
     }
 
+    // MARK: - Menus
+
+    func testRowMenuActsOnTheSelection() async throws {
+        let content = await self.mixingContent()
+        self.playlist.addTracks([Track(title: "Before", artist: "")])
+        let table = content.table
+        let point = CGPoint(x: 40, y: table.rowsViewport.minY + 22 + 5)
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: table.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        let menu = try XCTUnwrap(table.menu(for: click))
+        XCTAssertEqual(table.selection.ids, [table.rows[1].id], "right-clicking selects the row")
+        XCTAssertEqual(
+            menu.items.map { $0.isSeparatorItem ? "-" : $0.title },
+            ["Play Now", "Add to Playlist", "-", "Get Info", "Show in Finder"]
+        )
+
+        menu.performActionForItem(at: 1)
+        await self.eventually { self.playlist.tracks.count == 2 }
+        XCTAssertEqual(self.playlist.currentIndex, -1, "adding does not play")
+        content.selectAllRows()
+        try XCTUnwrap(table.menu(for: click)).performActionForItem(at: 0)
+        await self.eventually { self.playlist.tracks.count == 5 }
+        XCTAssertEqual(self.playlist.tracks.map(\.title), ["Before", "b", "a", "b", "c"])
+        XCTAssertEqual(self.playlist.currentIndex, 2)
+
+        var revealed: [URL] = []
+        content.revealInFinder = { revealed += $0 }
+        menu.performActionForItem(at: 4)
+        XCTAssertEqual(revealed, [table.rows[1].url])
+    }
+
+    func testEditSelectAllReachesTheLibrary() async {
+        let content = await self.mixingContent()
+        content.table.tryToPerform(#selector(NSResponder.selectAll(_:)), with: nil)
+        XCTAssertEqual(content.table.selection.ids.count, 3)
+    }
+
     // MARK: - Query mapping
 
     func testQueryIgnoresMarkedText() {

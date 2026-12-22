@@ -211,33 +211,23 @@ final class EqualizerModuleContent: AmpXModuleContent {
     }
 
     private func showPresetsMenu() {
+        self.makePresetsMenu().popUp(
+            positioning: nil, at: NSPoint(x: 0, y: self.presetsButton.bounds.height), in: self.presetsButton
+        )
+    }
+
+    func makePresetsMenu() -> NSMenu {
         let menu = NSMenu()
+        let target = self.presetsMenuTarget
         for preset in self.audioPlayer.eqPresets() {
-            let item = NSMenuItem(
-                title: preset.name,
-                action: #selector(EQPresetsMenuTarget.applyPreset(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self.presetsMenuTarget
-            item.representedObject = preset
-            menu.addItem(item)
+            menu.addItem(titled: preset.name, action: #selector(EQPresetsMenuTarget.applyPreset(_:)), target: target)
+            menu.items.last?.representedObject = preset
         }
         menu.addItem(.separator())
-        let loadItem = NSMenuItem(
-            title: "Load EQF…",
-            action: #selector(EQPresetsMenuTarget.loadEQF(_:)),
-            keyEquivalent: ""
-        )
-        loadItem.target = self.presetsMenuTarget
-        menu.addItem(loadItem)
-        let resetItem = NSMenuItem(
-            title: "Reset",
-            action: #selector(EQPresetsMenuTarget.resetEQ(_:)),
-            keyEquivalent: ""
-        )
-        resetItem.target = self.presetsMenuTarget
-        menu.addItem(resetItem)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: self.presetsButton.bounds.height), in: self.presetsButton)
+        menu.addItem(titled: "Save Preset…", action: #selector(EQPresetsMenuTarget.savePreset(_:)), target: target)
+        menu.addItem(titled: "Load EQF…", action: #selector(EQPresetsMenuTarget.loadEQF(_:)), target: target)
+        menu.addItem(titled: "Reset", action: #selector(EQPresetsMenuTarget.resetEQ(_:)), target: target)
+        return menu
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -394,6 +384,38 @@ private final class EQPresetsMenuTarget: NSObject {
     @objc func applyPreset(_ sender: NSMenuItem) {
         guard let preset = sender.representedObject as? EQPreset else { return }
         self.audioPlayer?.applyEQPreset(preset)
+    }
+
+    @objc func savePreset(_: NSMenuItem) {
+        guard let audioPlayer = self.audioPlayer, let name = self.askPresetName() else { return }
+        let isTaken = audioPlayer.eqPresets().contains { $0.name.lowercased() == name.lowercased() }
+        if !isTaken || self.confirmReplacing(name) {
+            audioPlayer.saveEQPreset(named: name)
+        }
+    }
+
+    private func askPresetName() -> String? {
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 230, height: 24))
+        field.placeholderString = "Preset name"
+        let alert = NSAlert()
+        alert.messageText = "Save Equalizer Preset"
+        alert.informativeText = "The current sliders are saved in PRESETS."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    private func confirmReplacing(_ name: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Replace “\(name)”?"
+        alert.informativeText = "A preset with this name already exists."
+        alert.addButton(withTitle: "Replace")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     @objc func loadEQF(_: NSMenuItem) {

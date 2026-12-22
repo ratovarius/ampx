@@ -44,6 +44,8 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     var onSortClick: ((LibrarySortColumn) -> Void)?
     var onColumnsChange: ((LibraryColumnSet) -> Void)?
     var onActivate: ((UUID) -> Void)?
+    /// Builds the menu for a right-clicked row, which is already part of the selection.
+    var makeRowMenu: ((LibraryRow) -> NSMenu)?
     /// Called as a drag starts, with the rows being dragged (to register their roots' bookmarks).
     var onDragBegan: (([LibraryRow]) -> Void)?
 
@@ -360,7 +362,17 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
-        return point.y < Self.headerHeight ? self.headerMenu() : nil
+        return point.y < Self.headerHeight ? self.headerMenu() : self.rowMenu(atY: point.y - self.rowsViewport.minY)
+    }
+
+    /// Right-clicking an unselected row selects it first, as in the Playlist.
+    private func rowMenu(atY y: CGFloat) -> NSMenu? {
+        guard y >= 0, let index = self.rowIndex(atRowY: y) else { return nil }
+        let row = self.rows[index]
+        if !self.selection.ids.contains(row.id) {
+            self.handleRowClick(atY: y, modifiers: [], clickCount: 1)
+        }
+        return self.makeRowMenu?(row)
     }
 
     private func column(atX x: CGFloat) -> LibraryColumn? {

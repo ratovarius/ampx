@@ -195,7 +195,8 @@ final class PlaylistRowsView: AmpXControlView {
     // MARK: - Row context menu
 
     /// Replaces the Trash confirmation alert; tests use it to avoid a modal.
-    var confirmDiskRemoval: ((URL) -> Bool)?
+    var confirmDiskRemoval: (([URL]) -> Bool)?
+    var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
 
     /// Right-clicking an unselected row selects it first, like Finder and Winamp.
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -216,17 +217,16 @@ final class PlaylistRowsView: AmpXControlView {
 
         let menu = NSMenu()
         menu.autoenablesItems = false
-        func add(_ title: String, _ action: Selector) {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = id
-            menu.addItem(item)
+        func add(_ title: String, _ action: Selector, key: String = "", _ modifiers: NSEvent.ModifierFlags = []) {
+            menu.addItem(titled: title, action: action, target: self, keyEquivalent: key, modifiers: modifiers)
+            menu.items.last?.representedObject = id
         }
-        add("Play", #selector(self.playFromMenu(_:)))
-        add("Get Info", #selector(self.getInfoFromMenu(_:)))
+        add("Play", #selector(self.playFromMenu(_:)), key: AmpXMenuCatalog.Key.enter)
+        add("Get Info", #selector(self.getInfoFromMenu(_:)), key: "3", .option)
+        add("Show in Finder", #selector(self.showInFinderFromMenu(_:)))
         menu.addItem(.separator())
-        add("Remove from Playlist", #selector(self.removeFromPlaylistFromMenu(_:)))
-        add("Remove from Disk…", #selector(self.removeFromDiskFromMenu(_:)))
+        add("Remove from Playlist", #selector(self.removeFromPlaylistFromMenu(_:)), key: AmpXMenuCatalog.Key.delete)
+        add("Move to Trash…", #selector(self.moveToTrashFromMenu(_:)))
         return menu
     }
 
@@ -245,6 +245,11 @@ final class PlaylistRowsView: AmpXControlView {
         self.manager?.presentTrackInfo(at: index)
     }
 
+    @objc private func showInFinderFromMenu(_ sender: NSMenuItem) {
+        guard let index = menuTrackIndex(sender), let url = self.manager?.tracks[index].url else { return }
+        self.revealInFinder([url])
+    }
+
     /// Removes every selected row; the right-clicked row is always part of the selection.
     @objc private func removeFromPlaylistFromMenu(_ sender: NSMenuItem) {
         guard let index = menuTrackIndex(sender), let manager else { return }
@@ -256,9 +261,13 @@ final class PlaylistRowsView: AmpXControlView {
         needsDisplay = true
     }
 
-    @objc private func removeFromDiskFromMenu(_ sender: NSMenuItem) {
+    /// Trashes every selected row, like Remove from Playlist.
+    @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
         guard let index = menuTrackIndex(sender), let manager else { return }
-        guard manager.removeTrackFromDisk(at: index, confirm: self.confirmDiskRemoval) else { return }
+        let indices = self.keyboardAdapter.map {
+            PlaylistChromeActions.selectedIndices(tracks: manager.tracks, selection: $0.selection)
+        } ?? IndexSet(integer: index)
+        guard manager.removeTracksFromDisk(at: indices, confirm: self.confirmDiskRemoval) else { return }
         if let adapter = keyboardAdapter {
             adapter.selection.prune(toValidIDs: Set(manager.tracks.map(\.id)))
             adapter.onSelectionChanged?()

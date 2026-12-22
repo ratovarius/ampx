@@ -35,7 +35,6 @@ enum AmpXPlayerCommand: Equatable {
 @MainActor
 enum AmpXKeyRouter {
     private static let seekStep: TimeInterval = 5
-    private static let volumeStep: Float = 0.05
 
     static func route(event: NSEvent, context: AmpXFocusContext) -> AmpXKeyRoute {
         if self.moduleCommand(for: event) != nil || self.playerCommand(for: event) != nil {
@@ -58,8 +57,8 @@ enum AmpXKeyRouter {
             let commandF = flags == [.command] && key == 3
             return !context.textResponderActive || commandF ? .library : .unhandled
         }
-        // The Library search box keeps the caret keys (elsewhere ←→ seek even while typing).
-        if context.module == .library, context.textResponderActive, flags.isEmpty, (123 ... 126).contains(key) {
+        // A text field keeps the caret keys.
+        if context.textResponderActive, flags.isEmpty, (123 ... 126).contains(key) {
             return .unhandled
         }
 
@@ -237,7 +236,18 @@ enum AmpXKeyRouter {
             playlistManager: playlistManager,
             entheaTheater: entheaTheater
         )
+        if !handled, context.textResponderActive, self.isSingleKeyShortcut(event) {
+            // The menu bar would otherwise take the key before the text field sees it.
+            window.firstResponder?.keyDown(with: event)
+            return nil
+        }
         return handled ? nil : event
+    }
+
+    /// A global key without ⌘ or ⌃, which types a character or moves the caret in a text field.
+    private static func isSingleKeyShortcut(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        return self.matchesGlobalKey(event, flags: flags, playlistFocused: false)
     }
 
     private static func matchesControlKey(_ key: UInt16, control: AmpXControlFocus) -> Bool {
@@ -618,10 +628,10 @@ enum AmpXKeyRouter {
         if noMods, !playlistFocused {
             switch key {
             case 126:
-                self.adjustVolume(audioPlayer, by: self.volumeStep)
+                audioPlayer?.stepVolume(up: true)
                 return true
             case 125:
-                self.adjustVolume(audioPlayer, by: -self.volumeStep)
+                audioPlayer?.stepVolume(up: false)
                 return true
             default:
                 break
@@ -643,11 +653,6 @@ enum AmpXKeyRouter {
     private static func seek(_ player: AudioPlayer?, by delta: TimeInterval) {
         guard let player else { return }
         player.seek(to: player.currentTime + delta)
-    }
-
-    private static func adjustVolume(_ player: AudioPlayer?, by delta: Float) {
-        guard let player else { return }
-        player.setVolume(player.volume + delta)
     }
 }
 
