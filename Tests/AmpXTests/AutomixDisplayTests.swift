@@ -149,6 +149,29 @@ final class AutomixDisplayTests: XCTestCase {
 
     // MARK: - Motion
 
+    func testDrawsOnlyWhenSomethingMovedAPixel() {
+        let view = self.content.waveformView
+        view.reducesMotion = { false }
+        let status = self.status()
+        func redraws(at seconds: Double, _ status: AutomixStatus) -> Bool {
+            let (clock, last) = (self.clock(status, secondsToMix: seconds), view.drawn)
+            view.show(clock, at: 0)
+            return view.drawn != last && view.drawn?.mixTime == clock.mixTime
+        }
+        XCTAssertTrue(redraws(at: 200, status))
+        XCTAssertFalse(redraws(at: 199.98, status))
+        XCTAssertFalse(redraws(at: 199.96, status))
+        XCTAssertTrue(redraws(at: 199, status), "small steps add up")
+
+        let mixing = self.status(.mixing)
+        XCTAssertTrue(redraws(at: -1, mixing))
+        XCTAssertTrue(redraws(at: -1 - 1.0 / 60, mixing), "a mix moves every frame")
+        XCTAssertFalse(redraws(at: -1 - 1.0 / 60, mixing))
+        var other = mixing
+        other.next = self.deck("C", url: self.a, bpm: 128)
+        XCTAssertTrue(redraws(at: -1 - 1.0 / 60, other))
+    }
+
     func testViewGlidesOutAfterAMix() {
         let view = self.content.waveformView
         view.reducesMotion = { false }

@@ -17,6 +17,9 @@ struct AutomixPicture {
     let playheadX: CGFloat
     /// Seconds shown right of the playhead: enough to reach past the start of the next mix.
     let ahead: Double
+    // Read for every column.
+    private let now: Double
+    private let curve: BlendCurve?
 
     /// `ahead` replaces the usual zoom while the view glides to it.
     init(clock: MixClock, width: CGFloat, playheadX: CGFloat, ahead: Double? = nil) {
@@ -24,6 +27,8 @@ struct AutomixPicture {
         self.width = width
         self.playheadX = playheadX
         self.ahead = ahead ?? Self.ahead(clock)
+        self.now = clock.mixTime
+        self.curve = clock.status.plan.map(BlendCurve.init)
     }
 
     static func ahead(_ clock: MixClock) -> Double {
@@ -38,11 +43,11 @@ struct AutomixPicture {
     }
 
     func x(mixTime: Double) -> CGFloat {
-        self.playheadX + CGFloat((mixTime - self.clock.mixTime) * self.pointsPerSecond)
+        self.playheadX + CGFloat((mixTime - self.now) * self.pointsPerSecond)
     }
 
     func mixTime(x: CGFloat) -> Double {
-        self.clock.mixTime + Double(x - self.playheadX) / self.pointsPerSecond
+        self.now + Double(x - self.playheadX) / self.pointsPerSecond
     }
 
     /// The track's own time at `mixTime`; nil where it doesn't play.
@@ -62,15 +67,14 @@ struct AutomixPicture {
     }
 
     func gain(_ side: Side, mixTime: Double) -> Double {
-        guard let plan = self.clock.status.plan else { return side == .playing ? 1 : 0 }
-        let curve = BlendCurve(plan: plan)
+        guard let curve = self.curve else { return side == .playing ? 1 : 0 }
         let gains = curve.gains(at: curve.progress(atOutgoingTime: self.outgoingTime(mixTime)))
         return Double(side == .playing ? gains.outgoing : gains.incoming)
     }
 
     func bassIsCut(_ side: Side, mixTime: Double) -> Bool {
-        guard let plan = self.clock.status.plan else { return false }
-        let cut = BlendCurve(plan: plan).lowCut(atOutgoingTime: self.outgoingTime(mixTime))
+        guard let curve = self.curve else { return false }
+        let cut = curve.lowCut(atOutgoingTime: self.outgoingTime(mixTime))
         return side == .playing ? cut.outgoing : cut.incoming
     }
 

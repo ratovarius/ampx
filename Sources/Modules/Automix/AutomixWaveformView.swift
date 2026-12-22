@@ -5,10 +5,11 @@ final class AutomixWaveformView: AutomixDisplayView {
     typealias Side = CrossfadeReason.Side
 
     private static let lanes = CGRect(x: 3, y: 18, width: 448, height: 87)
+    /// The lanes and the ends of the playhead: what changes while a mix just runs.
+    private static let moving = lanes.insetBy(dx: 0, dy: -2)
     private static let laneHeight: CGFloat = 41
     private static let laneStep: CGFloat = 46
     private static let playheadX: CGFloat = 95
-    private static let columnWidth: CGFloat = 0.5
 
     let waveforms: WaveformStore
     var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -24,6 +25,22 @@ final class AutomixWaveformView: AutomixDisplayView {
     private var laneMoveStart: TimeInterval?
     private var isVisible = false
     private var titles: [Side: String] = [:]
+    private(set) var drawn: Drawn?
+
+    /// What the picture on screen was drawn from.
+    struct Drawn: Equatable {
+        /// What the titles show.
+        struct Titles: Equatable {
+            let status: AutomixStatus
+            let laneShift: CGFloat
+            let tempos: [String]
+        }
+
+        let titles: Titles
+        let mixTime: Double
+        let ahead: Double
+        let glow: CGFloat
+    }
 
     init(skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore) {
         self.waveforms = waveforms
@@ -54,7 +71,26 @@ final class AutomixWaveformView: AutomixDisplayView {
             self.titles = [.playing: self.fitted(clock.status.now?.title), .next: self.fitted(clock.status.next?.title)]
         }
         self.move(from: last, to: clock, at: time)
-        self.needsDisplay = true
+        self.redraw(Drawn(
+            titles: .init(status: clock.status, laneShift: self.laneShift, tempos: [self.tempo(.playing, clock), self.tempo(.next, clock)]),
+            mixTime: clock.mixTime, ahead: self.ahead, glow: self.glow(clock)
+        ))
+    }
+
+    /// Far from a mix most frames look the same, and in one mostly the lanes change: drawing only that halves the cost.
+    private func redraw(_ next: Drawn) {
+        guard let drawn = self.drawn, drawn.titles == next.titles else {
+            self.drawn = next
+            self.needsDisplay = true
+            return
+        }
+        let pixels = Double((Self.lanes.maxX - Self.playheadX) * (self.window?.backingScaleFactor ?? 2))
+        guard abs(next.mixTime - drawn.mixTime) / next.ahead * pixels >= 1
+            || abs(next.ahead - drawn.ahead) / next.ahead * pixels >= 1
+            || abs(next.glow - drawn.glow) > 0.03
+        else { return }
+        self.drawn = next
+        self.setNeedsDisplay(Self.moving)
     }
 
     private func move(from last: MixClock?, to clock: MixClock, at time: TimeInterval) {
@@ -102,7 +138,7 @@ final class AutomixWaveformView: AutomixDisplayView {
 
     // MARK: - Drawing
 
-    override func draw(_: NSRect) {
+    override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         self.skin.displayWell(self.bounds, in: context, backingScale: self.window?.backingScaleFactor ?? 2)
         guard let clock = self.clock, clock.status.now != nil else { return }
@@ -114,12 +150,16 @@ final class AutomixWaveformView: AutomixDisplayView {
         context.clip(to: CGRect(x: lanes.minX, y: 0, width: lanes.width, height: self.bounds.height))
         self.drawBlend(picture, in: context)
         self.drawBeats(picture, in: context)
-        self.drawWave(.playing, picture, in: context)
-        self.drawWave(.next, picture, in: context)
+        var bitmap = WaveformBitmap(frame: lanes, scale: self.window?.backingScaleFactor ?? 2)
+        self.drawWave(.playing, picture, in: &bitmap)
+        self.drawWave(.next, picture, in: &bitmap)
+        bitmap.draw(in: context)
         self.drawSwap(picture, in: context)
         self.drawPlayhead(clock, in: context)
-        self.drawTitle(.playing, clock, in: context)
-        self.drawTitle(.next, clock, in: context)
+        if !Self.moving.contains(dirtyRect) {
+            self.drawTitle(.playing, clock, in: context)
+            self.drawTitle(.next, clock, in: context)
+        }
         context.restoreGState()
     }
 
@@ -146,7 +186,7 @@ final class AutomixWaveformView: AutomixDisplayView {
         }
     }
 
-    private func drawWave(_ side: Side, _ picture: AutomixPicture, in context: CGContext) {
+    private func drawWave(_ side: Side, _ picture: AutomixPicture, in bitmap: inout WaveformBitmap) {
         let status = picture.clock.status
         guard let deck = side == .playing ? status.now : status.next, let peaks = deck.url.flatMap(self.waveforms.peaks), peaks.level > 0
         else { return }
@@ -161,18 +201,21 @@ final class AutomixWaveformView: AutomixDisplayView {
               let to = picture.clock.fileTime(side, mixTime: picture.mixTime(x: right)), from < to
         else { return }
 
-        // Columns sit at fixed file times, so the shape slides instead of flickering.
-        let span = (to - from) / Double((right - left) / Self.columnWidth)
+        // Columns sit at fixed file times, so the shape slides instead of flickering, and on whole pixels.
+        let span = (to - from) / Double((right - left) * bitmap.scale)
         let first = (from / span).rounded(.down)
         let count = Int((to / span).rounded(.up) - first)
+        let firstColumn = Int((Double((left - Self.lanes.minX) * bitmap.scale) + first - from / span).rounded())
         let full = peaks.slice(from: first * span, to: (first + Double(count)) * span, columns: count)
         let bass = peaks.bassSlice(from: first * span, to: (first + Double(count)) * span, columns: count)
         let entry = side == .playing && self.entry?.trackID == deck.trackID ? self.entry : nil
-        let middle = Self.lanes.minY + Self.laneHeight / 2 + (side == .playing ? self.laneShift : 1 + self.laneShift) * Self.laneStep
-        let (edges, core) = (CGMutablePath(), CGMutablePath())
+        let middle = Self.laneHeight / 2 + (side == .playing ? self.laneShift : 1 + self.laneShift) * Self.laneStep
+        let alpha = side == .next ? max(0, 1 - 5 * self.laneShift) : 1
+        // What has been played is dimmer than what comes.
+        let (past, coming) = (self.paint(side, strength: 0.38 * alpha), self.paint(side, strength: alpha))
         for index in 0 ..< count {
             let time = (first + Double(index)) * span
-            let x = left + CGFloat((time - from) / span) * Self.columnWidth
+            let x = left + CGFloat((time - from) / span) / bitmap.scale
             let mixTime = picture.mixTime(x: x)
             var gain = picture.gain(side, mixTime: mixTime)
             if let entry, time < entry.end {
@@ -185,34 +228,28 @@ final class AutomixWaveformView: AutomixDisplayView {
             if isCut {
                 height = max(height - low * 0.75, height * 0.12)
             }
-            func addColumn(_ value: Float, to path: CGMutablePath) {
-                let size = max(CGFloat(Double(value) * gain) * Self.laneHeight, 0.5)
-                path.addRect(CGRect(x: x, y: middle - size / 2, width: Self.columnWidth, height: size))
+            func rows(_ value: Float) -> Range<Int> {
+                let half = CGFloat(Double(value) * gain) * Self.laneHeight / 2
+                let top = Int(((middle - half) * bitmap.scale).rounded())
+                return top ..< max(Int(((middle + half) * bitmap.scale).rounded()), top + 1)
             }
-            addColumn(height, to: edges)
+            let paint = x < Self.playheadX ? past : coming
+            bitmap.fill(column: firstColumn + index, rows: rows(height), with: paint.edge)
             if !isCut {
-                addColumn(low, to: core)
+                bitmap.fill(column: firstColumn + index, rows: rows(low), with: paint.core)
             }
         }
-        let alpha = side == .next ? max(0, 1 - 5 * self.laneShift) : 1
-        self.fill(edges, core, color: self.color(side), alpha: alpha, from: left, to: right, in: context)
     }
 
-    /// What has been played is dimmer than what comes.
-    private func fill(
-        _ edges: CGPath, _ core: CGPath, color: NSColor, alpha: CGFloat, from left: CGFloat, to right: CGFloat, in context: CGContext
-    ) {
-        for (start, end, strength) in [(left, Self.playheadX, 0.38 * alpha), (Self.playheadX, right, alpha)] where start < end {
-            context.saveGState()
-            context.clip(to: CGRect(x: start, y: 0, width: end - start, height: self.bounds.height))
-            context.addPath(edges)
-            context.setFillColor(color.withAlphaComponent(0.42 * strength).cgColor)
-            context.fillPath()
-            context.addPath(core)
-            context.setFillColor((color.blended(withFraction: 0.12, of: .white) ?? color).withAlphaComponent(strength).cgColor)
-            context.fillPath()
-            context.restoreGState()
-        }
+    /// A pale edge, and the bass core that lies over it.
+    private func paint(_ side: Side, strength: CGFloat) -> (edge: UInt32, core: UInt32) {
+        let color = self.color(side)
+        let edge = 0.42 * strength
+        let core = strength + edge * (1 - strength)
+        return (
+            WaveformBitmap.pixel(color.withAlphaComponent(edge)),
+            WaveformBitmap.pixel((color.blended(withFraction: 0.12 * strength / core, of: .white) ?? color).withAlphaComponent(core))
+        )
     }
 
     private func drawSwap(_ picture: AutomixPicture, in context: CGContext) {
@@ -238,14 +275,17 @@ final class AutomixWaveformView: AutomixDisplayView {
         let line = CGRect(x: Self.playheadX - 0.75, y: Self.lanes.minY - 2, width: 1.5, height: Self.lanes.height + 4)
         context.setFillColor(NSColor.white.cgColor)
         context.fill(line)
-        // A glow on each beat.
+        context.setFillColor(NSColor.white.withAlphaComponent(self.glow(clock)).cgColor)
+        context.fill(line.insetBy(dx: -1.75, dy: 0))
+    }
+
+    /// The playhead lights up on each beat.
+    private func glow(_ clock: MixClock) -> CGFloat {
         guard !self.reducesMotion(), !self.isContinuousRenderingPaused, let grid = clock.status.now?.grid,
               let time = clock.fileTime(.playing, mixTime: clock.mixTime)
-        else { return }
+        else { return 0 }
         let beat = grid.beat(at: time)
-        let glow = pow(1 - (beat - floor(beat)), 3) * 0.28
-        context.setFillColor(NSColor.white.withAlphaComponent(glow).cgColor)
-        context.fill(line.insetBy(dx: -1.75, dy: 0))
+        return pow(1 - (beat - floor(beat)), 3) * 0.28
     }
 
     // MARK: - Titles
@@ -266,8 +306,12 @@ final class AutomixWaveformView: AutomixDisplayView {
         let isBelow = side == .next || shift >= 0.5
         text(isBelow ? "NEXT" : "NOW", x: 6, size: 9, color: self.skin.textDim.withAlphaComponent(alpha))
         text(self.titles[side] ?? "", x: 35, color: color)
-        text(clock.tempo(side).map { String(format: "%.1f", $0) } ?? "---.-", x: 420, color: color, alignment: .right)
+        text(self.tempo(side, clock), x: 420, color: color, alignment: .right)
         text(deck.camelot ?? "--", x: 447, color: color, alignment: .right)
+    }
+
+    private func tempo(_ side: Side, _ clock: MixClock) -> String {
+        clock.tempo(side).map { String(format: "%.1f", $0) } ?? "---.-"
     }
 
     private func color(_ side: Side) -> NSColor {
