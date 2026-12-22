@@ -133,6 +133,12 @@ final class AmpXApplicationControllerTests: XCTestCase {
         XCTAssertTrue(AmpXAppDelegate.instancesRespond(to: #selector(NSApplicationDelegate.applicationDockMenu(_:))))
     }
 
+    func testOpenWithCoversEveryPlayableFormat() throws {
+        let types = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
+        let extensions = types.flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] }
+        XCTAssertEqual(Set(extensions), M3UParser.supportedExtensions)
+    }
+
     func testStartOpensLaunchFiles() async throws {
         let harness = self.makeController()
         let file = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("launch.mp3")
