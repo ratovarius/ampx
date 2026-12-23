@@ -99,7 +99,7 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 - **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
 - **`LibraryStore`:** a `setRating` for row IDs, publishing the usual `LibraryChange`.
 - **`AmpXTagFile`, `TagWriteService`:** a rating field, handled apart from the text fields because `POPM` holds a number and an owner.
-- **`AmpXKeyRouter`:** plain digits are free. `⇧1`-`⇧3` stay with ENTHEA, and the Playlist's modified digits stay as they are.
+- **`AmpXKeyRouter`:** plain digits are free. `⌥3` (Get Info) and `⌘⇧1`-`⌘⇧3` (Playlist sorting) stay as they are.
 
 ## Checks before building the UI
 
