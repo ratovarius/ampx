@@ -47,7 +47,7 @@ extension LibraryStore {
                 bpm: $0.bpm, musicalKey: $0.musicalKey, analysisSource: $0.analysisSource,
                 rating: $0.rating, ratingSource: $0.ratingSource, rekordboxPlayCount: $0.rekordboxPlayCount,
                 label: $0.label, remixer: $0.remixer, composer: $0.composer, grouping: $0.grouping, mix: $0.mix,
-                beatGrid: $0.beatGrid, cues: $0.cues
+                beatGrid: $0.beatGrid, cues: $0.cues, rekordboxRating: $0.rekordboxRating
             )
         }
         return RekordboxLibrarySnapshot(roots: roots, rows: rows)
@@ -95,7 +95,12 @@ extension LibraryStore {
             var roots: [UUID] = []
             for write in plan.writes {
                 guard let row = rows[write.rowID] else { continue }
-                Self.apply(write.values, to: row)
+                var values = write.values
+                if row.rating != write.seenRating || row.ratingSource != write.seenSource {
+                    values.rating = row.rating
+                    values.ratingSource = row.ratingSource
+                }
+                Self.apply(values, to: row)
                 if !roots.contains(row.rootID) {
                     roots.append(row.rootID)
                 }
@@ -224,6 +229,7 @@ extension LibraryStore {
         row.camelotKey = values.musicalKey.flatMap(CamelotKey.from(musicalKey:))
         row.rating = values.rating
         row.ratingSource = values.ratingSource
+        row.rekordboxRating = values.rekordboxRating
         row.rekordboxPlayCount = values.rekordboxPlayCount
         row.label = values.label
         row.remixer = values.remixer
