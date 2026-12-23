@@ -22,6 +22,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     private var playbackCoordinationBound = false
     /// The open DECKS window; released when it closes, so each opening starts a fresh console.
     var decksWindow: DecksWindowController?
+    /// The open Help window; released when it closes.
+    var helpWindow: HelpWindowController?
     private lazy var shortcutsWindow = AmpXShortcutsWindow()
 
     init(
@@ -68,6 +70,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     func terminate() {
         self.decksWindow?.close()
+        self.helpWindow?.close()
         self.hosts.flushLayoutPersistence()
         self.hosts.theaterController.handleApplicationTermination()
     }
@@ -140,12 +143,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.audioPlayer.volumeNormalizationEnabled ? .on : .off
             return true
         case #selector(self.minimize(_:)):
-            return self.keyDecksWindow != nil || self.hosts.window(for: .player)?.isVisible == true
+            return self.keyStandaloneWindow != nil || self.hosts.window(for: .player)?.isVisible == true
         case #selector(self.toggleCollapseModule(_:)):
             let module = self.hosts.focusedModuleID
             let verb = self.hosts.state.collapsed.contains(module) ? "Expand" : "Collapse"
             menuItem.title = "\(verb) \(module.title)"
-            return self.keyDecksWindow == nil
+            return self.keyStandaloneWindow == nil
         default:
             return true
         }
@@ -359,17 +362,18 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     // MARK: - Window
 
-    /// Same as the Player's own button: the other windows hide with it. DECKS minimizes on its own.
+    /// Same as the Player's own button: the other windows hide with it. DECKS and Help minimize on their own.
     @objc func minimize(_: Any?) {
-        if let decksWindow = self.keyDecksWindow {
-            decksWindow.miniaturize(nil)
+        if let window = self.keyStandaloneWindow {
+            window.miniaturize(nil)
             return
         }
         self.hosts.handlePlayerHeaderMinimize()
     }
 
-    private var keyDecksWindow: NSWindow? {
-        self.decksWindow?.window.flatMap { $0.isKeyWindow ? $0 : nil }
+    /// DECKS or Help, when it is the key window; the other windows are docked modules.
+    private var keyStandaloneWindow: NSWindow? {
+        [self.decksWindow?.window, self.helpWindow?.window].compactMap(\.self).first(where: \.isKeyWindow)
     }
 
     @objc func showAllWindows(_: Any?) {
@@ -383,6 +387,22 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// ⌘W closes the key module window; on the Player that quits, as in Winamp.
     @objc func closeModuleWindow(_: Any?) {
         self.hosts.closeKeyModule()
+    }
+
+    // MARK: - Help
+
+    /// Opens Help, or brings it forward at its open chapter.
+    @objc func showHelp(_: Any?) {
+        self.openHelp(at: nil)
+    }
+
+    private func openHelp(at chapter: HelpChapter?) {
+        let helpWindow = self.helpWindow ?? HelpWindowController(skin: self.hosts.skin)
+        helpWindow.onClose = { [weak self] in
+            self?.helpWindow = nil
+        }
+        self.helpWindow = helpWindow
+        helpWindow.show(chapter)
     }
 
     @objc func showKeyboardShortcuts(_: Any?) {

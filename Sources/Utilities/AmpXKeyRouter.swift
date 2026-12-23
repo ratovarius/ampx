@@ -209,9 +209,10 @@ enum AmpXKeyRouter {
         }
     }
 
-    /// Windows that take the whole keyboard themselves: the Practice Decks map Z, X, C… to the console.
+    /// Windows that take the whole keyboard themselves: the Practice Decks map Z, X, C… to the console, and
+    /// Help keeps them from the player.
     static func yieldsKeys(to window: NSWindow?) -> Bool {
-        window?.windowController is DecksWindowController
+        window?.windowController is DecksWindowController || window?.windowController is HelpWindowController
     }
 
     @discardableResult

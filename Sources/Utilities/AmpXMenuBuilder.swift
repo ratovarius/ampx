@@ -24,7 +24,7 @@ enum AmpXMenuBuilder {
         menu.addItem(.separator())
         self.appendWindowItems(to: menu, application: application)
         menu.addItem(.separator())
-        self.appendShortcutsItem(to: menu, application: application)
+        self.appendHelpItems(to: menu, application: application)
         menu.addItem(.separator())
         menu.addItem(
             titled: "Quit AmpX",
@@ -383,13 +383,20 @@ enum AmpXMenuBuilder {
     @MainActor
     private static func makeHelpMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "Help")
-        self.appendShortcutsItem(to: menu, application: application)
+        self.appendHelpItems(to: menu, application: application)
         NSApp.helpMenu = menu
         return self.titled("Help", submenu: menu)
     }
 
     @MainActor
-    private static func appendShortcutsItem(to menu: NSMenu, application: AmpXApplicationController) {
+    private static func appendHelpItems(to menu: NSMenu, application: AmpXApplicationController) {
+        menu.addItem(
+            titled: "AmpX Help",
+            action: #selector(AmpXApplicationController.showHelp(_:)),
+            target: application,
+            keyEquivalent: "?",
+            modifiers: .command
+        )
         menu.addItem(
             titled: "Keyboard Shortcuts",
             action: #selector(AmpXApplicationController.showKeyboardShortcuts(_:)),

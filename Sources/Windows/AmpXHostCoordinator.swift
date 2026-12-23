@@ -8,7 +8,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private(set) var state: AmpXModuleState
     let isEntheaEnabled: Bool
     private let suspendedEntheaWasClosed: Bool?
-    private let skin: any AmpXSkin
+    let skin: any AmpXSkin
     private let layoutStore: AmpXLayoutStore
     private let screen: NSScreen
     /// A screen passed in explicitly (tests) pins geometry to it instead of the windows' live screen.
@@ -249,6 +249,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             self.closeModule(id)
         } else if keyWindow === self.theaterController.window {
             self.theaterController.exit()
+        } else if let help = keyWindow.windowController as? HelpWindowController {
+            // `performClose` only beeps on a window without a close button.
+            help.close()
         } else {
             keyWindow.performClose(nil)
         }
