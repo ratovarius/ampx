@@ -418,6 +418,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             clock: Self.isRunningUnderTest ? .manual : .live
         )
         self.hosts.automix = self.automix
+        self.hosts.onAddLibraryFolder = { [weak self] in self?.addLibraryFolder(nil) }
         if let automix = self.automix {
             let rehearsal = RehearsalCoordinator(
                 settings: self.automixSettings,

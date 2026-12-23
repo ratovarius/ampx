@@ -14,6 +14,8 @@ final class AutomixModuleContent: AmpXModuleContent {
 
     let waveformView: AutomixWaveformView
     let statusView: AutomixStatusView
+    let setupView: AutomixSetupView
+    var onAddLibraryFolder: (() -> Void)?
 
     let onKey: AmpXButton
     /// 8, 16 and 32 bars.
@@ -23,10 +25,15 @@ final class AutomixModuleContent: AmpXModuleContent {
     let autoAddKey: AmpXButton
     let mixNowKey: AmpXButton
     private var cancellables = Set<AnyCancellable>()
+    private var exportCancellable: AnyCancellable?
+    /// Nil until the library has answered.
+    private var hasExport: Bool?
+    private var phase = AutomixStatus.Phase.stopped
 
     init(skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore = WaveformStore()) {
         self.waveformView = AutomixWaveformView(skin: skin, audioPlayer: audioPlayer, waveforms: waveforms)
         self.statusView = AutomixStatusView(skin: skin, audioPlayer: audioPlayer, style: .full)
+        self.setupView = AutomixSetupView(skin: skin)
         self.onKey = AmpXButton(skin: skin)
         self.blendKeys = AutomixSettings.blendChoices.map { _ in AmpXButton(skin: skin) }
         self.bassSwapKey = AmpXButton(skin: skin)
@@ -38,6 +45,10 @@ final class AutomixModuleContent: AmpXModuleContent {
         self.statusView.frame = AmpXMetrics.automixStatus
         self.addSubview(self.waveformView)
         self.addSubview(self.statusView)
+        self.setupView.frame = AmpXMetrics.automixWaveforms
+        self.setupView.isHidden = true
+        self.setupView.addFolderKey.action = { [weak self] in self?.onAddLibraryFolder?() }
+        self.addSubview(self.setupView)
         self.configureKeys()
     }
 
@@ -102,6 +113,21 @@ final class AutomixModuleContent: AmpXModuleContent {
 
     // MARK: - State
 
+    /// Follows whether a library folder has a rekordbox export; without one, the setup steps show while nothing is mixed.
+    func follow(export: AnyPublisher<Bool?, Never>) {
+        self.exportCancellable = export.sink { [weak self] in
+            self?.hasExport = $0
+            self?.updateSetup()
+        }
+    }
+
+    private func updateSetup() {
+        let isIdle = self.phase == .stopped || self.phase == .off
+        let showsSetup = self.hasExport == false && isIdle
+        self.setupView.isHidden = !showsSetup
+        self.waveformView.isHidden = showsSetup
+    }
+
     private func bind() {
         self.cancellables = []
         guard let coordinator = self.coordinator else { return }
@@ -112,6 +138,14 @@ final class AutomixModuleContent: AmpXModuleContent {
             .map(\.canMixNow)
             .removeDuplicates()
             .sink { [weak self] in self?.mixNowKey.isEnabled = $0 }
+            .store(in: &self.cancellables)
+        coordinator.$status
+            .map(\.phase)
+            .removeDuplicates()
+            .sink { [weak self] in
+                self?.phase = $0
+                self?.updateSetup()
+            }
             .store(in: &self.cancellables)
     }
 
