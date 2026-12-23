@@ -208,6 +208,23 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         self.persistLayout()
     }
 
+    /// Brings a module's window to the front, opening, expanding or unminimizing it as needed.
+    @discardableResult
+    func reveal(_ id: AmpXModuleID) -> AmpXModuleView? {
+        // The other windows hide while the Player is minimized.
+        if let player = self.window(for: .player), player.isMiniaturized {
+            player.deminiaturize(nil)
+        }
+        if self.state.closed.contains(id) {
+            self.reopenModule(id)
+        }
+        if self.state.collapsed.contains(id) {
+            self.setCollapsed(id, false)
+        }
+        self.window(for: id)?.makeKeyAndOrderFront(nil)
+        return self.moduleView(for: id)
+    }
+
     /// Windowshade: the window keeps its top-left corner; windows attached below or to the right
     /// follow its edges.
     func setCollapsed(_ id: AmpXModuleID, _ value: Bool) {

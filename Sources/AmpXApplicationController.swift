@@ -189,14 +189,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     /// ⌘F from any window; with the Library focused, `AmpXKeyRouter` handles the key itself.
     @objc func findInLibrary(_: Any?) {
-        if self.hosts.state.closed.contains(.library) {
-            self.hosts.reopenModule(.library)
-        }
-        if self.hosts.state.collapsed.contains(.library) {
-            self.hosts.setCollapsed(.library, false)
-        }
-        self.hosts.window(for: .library)?.makeKeyAndOrderFront(nil)
-        (self.hosts.moduleView(for: .library)?.content as? LibraryModuleContent)?.focusSearch()
+        (self.hosts.reveal(.library)?.content as? LibraryModuleContent)?.focusSearch()
     }
 
     // MARK: - Playback
@@ -398,7 +391,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     private func openHelp(at chapter: HelpChapter?) {
         let helpWindow = self.helpWindow ?? HelpWindowController(
-            skin: self.hosts.skin, audioPlayer: self.audioPlayer, playlistManager: self.playlistManager
+            hosts: self.hosts, audioPlayer: self.audioPlayer, playlistManager: self.playlistManager
         )
         helpWindow.onClose = { [weak self] in
             self?.helpWindow = nil

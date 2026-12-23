@@ -6,10 +6,16 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
     let content: HelpContentView
     /// Called once the window has closed.
     var onClose: (() -> Void)?
+    /// How long Show Me outlines a part.
+    var outlineDuration = Duration.seconds(4)
+    private let hosts: AmpXHostCoordinator
+    private var outline: HelpOutlineView?
+    private var outlineTask: Task<Void, Never>?
     private var closed = false
 
-    init(skin: any AmpXSkin, audioPlayer: AudioPlayer, playlistManager: PlaylistManager) {
-        self.content = HelpContentView(samples: HelpSamples(skin: skin, audioPlayer: audioPlayer, playlistManager: playlistManager))
+    init(hosts: AmpXHostCoordinator, audioPlayer: AudioPlayer, playlistManager: PlaylistManager) {
+        self.hosts = hosts
+        self.content = HelpContentView(samples: HelpSamples(skin: hosts.skin, audioPlayer: audioPlayer, playlistManager: playlistManager))
         let window = AmpXHostWindow(
             contentRect: NSRect(origin: .zero, size: HelpContentView.size),
             styleMask: [.borderless, .miniaturizable],
@@ -27,6 +33,7 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         self.content.onClose = { [weak self] in self?.close() }
+        self.content.onShowMe = { [weak self] in self?.showMe($0, $1) }
     }
 
     @available(*, unavailable)
@@ -43,6 +50,26 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
             self.window?.deminiaturize(nil)
         }
         self.showWindow(nil)
+    }
+
+    /// Outlines a part in the user's own window, which opens or comes to the front. It presses nothing.
+    func showMe(_ window: AmpXModuleID, _ part: HelpPart) {
+        self.removeOutline()
+        guard let module = self.hosts.reveal(window) else { return }
+        let outline = HelpOutlineView(part: part, skin: self.hosts.skin)
+        outline.show(in: module)
+        self.outline = outline
+        self.outlineTask = Task { [weak self, duration = self.outlineDuration] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.removeOutline()
+        }
+    }
+
+    private func removeOutline() {
+        self.outlineTask?.cancel()
+        self.outline?.removeFromSuperview()
+        self.outline = nil
     }
 
     /// `frame`, or the middle of the first screen when no screen shows enough of its title bar to drag it.
@@ -70,6 +97,7 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         guard !self.closed else { return }
         self.closed = true
         self.content.chapterView.end()
+        self.removeOutline()
         // The next Help window takes over the saved place.
         self.window?.setFrameAutosaveName("")
         self.onClose?()
