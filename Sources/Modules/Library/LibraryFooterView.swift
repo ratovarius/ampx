@@ -111,14 +111,6 @@ final class LibraryFooterView: AmpXDrawingView {
         return LibraryTrackTableView.fittedText(self.statusText, width: max(0, buttonsStart - self.lampRect.maxX - 16), skin: skin)
     }
 
-    /// The track count and the status beside it.
-    var statusRect: CGRect {
-        let status = AmpXLabel(text: self.displayedStatus, color: skin.text, fontSize: 12, weight: .medium).measuredSize(skin: skin)
-        var rect = self.summaryRect
-        rect.size.width = self.lampRect.maxX + 8 + status.width - rect.minX
-        return rect
-    }
-
     override func layout() {
         super.layout()
         let height: CGFloat = 28

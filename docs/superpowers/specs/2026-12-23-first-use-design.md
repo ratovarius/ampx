@@ -68,6 +68,7 @@ One AmpX-style window with chapters down the side. Approved look: `first-use/hel
 
 - **Start here:** three steps from no music to playing.
 - **Explore:** each window drawn with its real controls and sample content. Clicking a part says what it does and its key.
+  Parts that explain themselves (Stop, Volume, Search…) are left out (user's decision, 2026-12-23).
   **Show Me** opens the real window and outlines that control.
 - **How Automix works:** an animated blend; 8/16/32 bars and Bass Swap/Crossfade change it live. Stands still with Reduce Motion.
 - **Keyboard:** a drawn keyboard; pressing or clicking a key lights it and shows its action in each window. Replaces the

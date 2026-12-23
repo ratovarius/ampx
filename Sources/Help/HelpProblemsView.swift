@@ -7,7 +7,7 @@ struct HelpAnswer {
     static let problems = [
         HelpAnswer(
             question: "A file doesn’t play",
-            answer: "Check that it is an MP3, FLAC, WAV, AIFF, M4A, Opus or Ogg Vorbis file. Then check the volume here and on your Mac."
+            answer: "Check that it is an MP3, FLAC, WAV, AIFF, M4A, Opus or Ogg Vorbis file."
         ),
         HelpAnswer(
             question: "A file can’t be opened",
