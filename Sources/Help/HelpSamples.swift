@@ -25,6 +25,10 @@ final class HelpSamples {
         case .automix: self.automix()
         case .player, .enthea: self.player()
         }
+        return self.window(id, showing: content)
+    }
+
+    func window(_ id: AmpXModuleID, showing content: AmpXModuleContent) -> AmpXModuleView {
         let module = AmpXModuleView(moduleID: id, content: content, skin: self.skin)
         module.applyLayout(frame: CGRect(origin: .zero, size: Self.size(of: id)))
         Self.stopMotion(in: module)
@@ -106,7 +110,7 @@ final class HelpSamples {
         return content
     }
 
-    private func automix() -> AutomixModuleContent {
+    func automix() -> AutomixModuleContent {
         let content = AutomixModuleContent(
             skin: self.skin, audioPlayer: self.audioPlayer, waveforms: WaveformStore { Self.peaks(for: $0) }
         )

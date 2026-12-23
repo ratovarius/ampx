@@ -75,6 +75,8 @@ final class HelpContentView: AmpXDrawingView {
             let view = HelpExploreView(samples: self.samples)
             view.onShowMe = { [weak self] in self?.onShowMe?($0, $1) }
             return view
+        case .automix:
+            return HelpAutomixView(samples: self.samples)
         case .keyboard:
             return HelpKeyboardView(skin: self.skin)
         default:
