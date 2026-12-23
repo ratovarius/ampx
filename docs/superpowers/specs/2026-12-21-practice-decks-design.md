@@ -83,7 +83,7 @@ The DJ mode spec rules out "being a DJ controller: no jog wheels, no user-facing
 
 ## The window
 
-A standalone window titled **DECKS** (not a module: no docking or collapse), opened from **Window ▸ Decks**. The panel keeps the ratio of the manual's top-panel drawing (about 1.81 : 1; the 482 × 272.8 mm in the specifications includes the rear sockets), with the screen strip above it. The whole window must fit this Mac's screen without scrolling. Opening it **pauses** the main player; closing it stops the console engine. If the main player starts while DECKS is open, both decks pause.
+A standalone window titled **DECKS** (not a module: no docking or collapse), opened from **View ▸ Decks** (⌘D), next to the other windows; checked while open, and choosing it again brings the window forward. The panel keeps the ratio of the manual's top-panel drawing (about 1.81 : 1; the 482 × 272.8 mm in the specifications includes the rear sockets), with the screen strip above it. The whole window must fit this Mac's screen without scrolling. Opening it **pauses** the main player; closing it stops the console engine. If the main player starts while DECKS is open, both decks pause.
 
 ```
 ┌──────────────────────────────── SCREEN ────────────────────────────────┐

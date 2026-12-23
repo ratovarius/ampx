@@ -127,20 +127,20 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let window = try XCTUnwrap(menu.item(withTitle: "Window")?.submenu)
         window.update()
         let titles = window.items.filter { !$0.isSeparatorItem }.map(\.title)
-        XCTAssertEqual(titles, ["Minimize", "Decks", "Collapse Player", "Close", "Show All Windows", "Bring All to Front"])
+        XCTAssertEqual(titles, ["Minimize", "Collapse Player", "Close", "Show All Windows", "Bring All to Front"])
         XCTAssertEqual(window.item(withTitle: "Minimize")?.keyEquivalent, "m")
     }
 
-    func testWindowMenuHasDecksWithCommandD() throws {
+    func testViewMenuHasDecksWithCommandD() throws {
         let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
-        let window = try XCTUnwrap(menu.item(withTitle: "Window")?.submenu)
-        let decks = try XCTUnwrap(window.item(withTitle: "Decks"))
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let decks = try XCTUnwrap(view.item(withTitle: "Decks"))
         XCTAssertEqual(decks.keyEquivalent, "d")
         XCTAssertEqual(decks.keyEquivalentModifierMask, .command)
         XCTAssertEqual(decks.action, #selector(AmpXApplicationController.showDecks(_:)))
     }
 
-    func testMinimizeActsOnTheDecksWhenTheyHaveTheKeyboard() throws {
+    func testMenusFollowTheOpenDecks() throws {
         let application = self.makeApplication()
         let engine = AVAudioEngine()
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
@@ -152,7 +152,12 @@ final class AmpXMenuBuilderTests: XCTestCase {
             mainPlayer: application.audioPlayer
         )
         defer { decks.close() }
+        let decksItem = NSMenuItem(title: "Decks", action: #selector(AmpXApplicationController.showDecks(_:)), keyEquivalent: "")
+        XCTAssertTrue(application.validateMenuItem(decksItem))
+        XCTAssertEqual(decksItem.state, .off)
         application.decksWindow = decks
+        XCTAssertTrue(application.validateMenuItem(decksItem))
+        XCTAssertEqual(decksItem.state, .on, "checked while the decks are open")
         let window = KeyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
             styleMask: [.titled, .miniaturizable],

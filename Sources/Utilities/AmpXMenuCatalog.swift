@@ -57,17 +57,13 @@ enum AmpXMenuCatalog {
         }
     }
 
-    /// Window menu items that open their own windows.
-    enum WindowItem: String {
-        /// The Practice Decks (⌘D).
-        case decks = "Decks"
-    }
-
     enum ViewPanel: String, CaseIterable {
         case equalizer = "Equalizer"
         case playlist = "Playlist"
         case library = "Library"
         case automix = "Automix"
+        /// The Practice Decks (⌘D).
+        case decks = "Decks"
         case visualizer = "Visualizer"
     }
 

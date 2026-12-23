@@ -125,6 +125,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleAutomixWindow(_:)):
             menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
             return true
+        case #selector(self.showDecks(_:)):
+            menuItem.state = self.decksWindow == nil ? .off : .on
+            return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
             return self.hosts.isEntheaEnabled
@@ -315,7 +318,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.toggleModule(.library)
     }
 
-    /// Window ▸ Decks: opens the Practice Decks, or brings them forward.
+    /// View ▸ Decks: opens the Practice Decks, or brings them forward. It never closes them: that would drop a practice mix.
     @objc func showDecks(_: Any?) {
         if let decksWindow = self.decksWindow {
             decksWindow.showWindow(nil)

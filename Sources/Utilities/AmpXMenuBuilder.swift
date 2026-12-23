@@ -324,6 +324,13 @@ enum AmpXMenuBuilder {
             action: #selector(AmpXApplicationController.toggleAutomixWindow(_:)),
             target: application
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.decks.rawValue,
+            action: #selector(AmpXApplicationController.showDecks(_:)),
+            target: application,
+            keyEquivalent: "d",
+            modifiers: .command
+        )
         if application.hosts.isEntheaEnabled {
             menu.addItem(
                 titled: AmpXMenuCatalog.ViewPanel.visualizer.rawValue,
@@ -342,13 +349,6 @@ enum AmpXMenuBuilder {
             action: #selector(AmpXApplicationController.minimize(_:)),
             target: application,
             keyEquivalent: "m",
-            modifiers: .command
-        )
-        menu.addItem(
-            titled: AmpXMenuCatalog.WindowItem.decks.rawValue,
-            action: #selector(AmpXApplicationController.showDecks(_:)),
-            target: application,
-            keyEquivalent: "d",
             modifiers: .command
         )
         menu.addItem(.separator())
