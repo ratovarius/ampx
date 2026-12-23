@@ -62,7 +62,8 @@ A track leaves the playlist when an export shows the same rating.
 ### Tracks outside the Library
 
 - AmpX keeps their rating in its own list and writes it to the file under the same rules as any other track.
-- When the file later turns up in a Library folder, its row takes over the rating. It is matched by the file's identity on disk, then by content fingerprint, then by the stars in its tag. The fingerprint is refreshed after each tag write, because writing changes it.
+- When the file later turns up in a Library folder, its row takes over the rating. It is matched by content fingerprint, then by the stars in its tag. The fingerprint is refreshed after each tag write, because writing changes it.
+- A file that AmpX may open but whose folder it may not write to (macOS grants access per file) keeps its stars in AmpX only. Downloads and folders added or dropped whole are fine.
 - They don't appear in From AmpX until they are in a folder with a rekordbox export, so previews never reach rekordbox by accident.
 
 ### Who wins
@@ -76,7 +77,7 @@ Each row remembers the rating rekordbox last had (`rekordboxRating`). A sync com
 | Both changed | AmpX wins; the track waits in From AmpX |
 | Neither changed | Nothing |
 
-A track seen in an export for the first time counts as unrated in rekordbox before that. Clearing a rating is a change like any other. The report's "rating conflicts" become the "both changed" rows.
+A track seen in an export for the first time counts as unrated in rekordbox before that. Stars that only came from the file's tag are not an AmpX change: a rekordbox rating replaces them. Clearing a rating is a change like any other. The report's "rating conflicts" become the "both changed" rows.
 
 ### The XML
 
@@ -102,10 +103,10 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 
 ## How it fits
 
-- **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`, a lightweight migration. When it is nil, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
+- **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`. The migration clears the export's stamp, so the next check reads it again and fills the field. nil means "not in the latest export". Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
 - **`RekordboxImportPlanner`:** the three-way rule replaces the current one, where a user rating is never updated.
 - **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
-- **Outside ratings:** a new `OutsideRating` model in Schema V4 (path, file identity, fingerprint, rating, date), read by the Playlist for tracks with no Library row.
+- **Outside ratings:** a small JSON file beside the library store (path, fingerprint, rating), not a SwiftData model, so rating works before any Library folder exists.
 - **`LibraryStore`:** a `setRating` for row IDs, publishing the usual `LibraryChange`.
 - **`AmpXTagFile`, `TagWriteService`:** a rating field, handled apart from the text fields because `POPM` holds a number and an owner.
 
