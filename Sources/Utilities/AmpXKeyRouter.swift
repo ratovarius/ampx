@@ -589,6 +589,12 @@ enum AmpXKeyRouter {
         let noMods = flags.isEmpty
         let key = event.keyCode
 
+        if noMods, key == 49 || key == 7,
+           AmpXTransportActions.startsPlaylist(audioPlayer: audioPlayer, playlistManager: playlistManager)
+        {
+            return true
+        }
+
         if noMods, key == 49 {
             audioPlayer?.togglePlayPause()
             return true

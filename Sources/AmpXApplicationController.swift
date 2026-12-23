@@ -199,10 +199,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     // MARK: - Playback
 
     @objc func togglePlayPause(_: Any?) {
+        guard !AmpXTransportActions.startsPlaylist(audioPlayer: self.audioPlayer, playlistManager: self.playlistManager) else { return }
         self.audioPlayer.togglePlayPause()
     }
 
     @objc func play(_: Any?) {
+        guard !AmpXTransportActions.startsPlaylist(audioPlayer: self.audioPlayer, playlistManager: self.playlistManager) else { return }
         self.audioPlayer.playOrRestart()
     }
 
