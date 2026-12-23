@@ -225,6 +225,7 @@ actor LibraryEngine {
         await self.rekordbox.waitUntilIdle()
         await self.phraseSync.waitUntilIdle()
         await self.tagWriter.waitUntilIdle()
+        await self.tagWriter.flushRatings()
         await self.watcher.stop()
         self.watchedURLs.removeAll()
         await self.index.stop()

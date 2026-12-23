@@ -13,6 +13,8 @@ struct TagFileAccess: Sendable {
     var isWritable: @Sendable (URL) -> Bool
     /// Every other tag item, one entry per item; a write must not lose any.
     var otherKeys: @Sendable (URL) throws -> [String] = { _ in [] }
+    var readRating: @Sendable (URL) throws -> Int = { try TagFileIO.readRating($0) }
+    var writeRating: @Sendable (Int, URL) throws -> Void = { try TagFileIO.writeRating($0, to: $1) }
 
     static let live = TagFileAccess(
         read: { try TagFileIO.read($0) },
@@ -44,6 +46,20 @@ struct TagWriteReport: Codable, Equatable, Sendable {
     var skippedReadOnly: [String] = []
     var failed: [String] = []
     var halfDouble: [String] = []
+    /// Files whose stars are only in AmpX, because the file could not be changed.
+    var ratingsNotWritten: [String] = []
+}
+
+extension TagWriteReport {
+    /// Reports saved by earlier versions have no ratings.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.written = try container.decode(Int.self, forKey: .written)
+        self.skippedReadOnly = try container.decode([String].self, forKey: .skippedReadOnly)
+        self.failed = try container.decode([String].self, forKey: .failed)
+        self.halfDouble = try container.decode([String].self, forKey: .halfDouble)
+        self.ratingsNotWritten = try container.decodeIfPresent([String].self, forKey: .ratingsNotWritten) ?? []
+    }
 }
 
 /// What the Library window needs from tag writing (a seam for tests).
@@ -78,29 +94,39 @@ final class TagWriteSettings: @unchecked Sendable {
 }
 
 /// Writes rekordbox data into files' standard tags (DJ mode spec Revision 2 § Tag writing). Each run is an exclusive
-/// job in the scanner's FIFO. A file is written through a hidden temporary copy that is read back and checked before
-/// it replaces the original, so a failure or a halt never leaves a damaged or half-written file behind.
+/// job in the scanner's FIFO; `TagFileWriter` keeps each write safe. Star ratings are written whatever the setting
+/// says, shortly after the last click (track ratings spec § The rating in the file).
 actor TagWriteService: TagWriting {
-    static let durationTolerance = 0.01
-
-    private enum Outcome {
-        case written, failed, halted
-    }
-
     private let store: LibraryStore
     private let scanner: LibraryScanner
     private let files: TagFileAccess
+    private let writer: TagFileWriter
     /// nil keeps the setting off and the report in memory (engines created by tests).
     private let settings: TagWriteSettings?
     private let halted = OSAllocatedUnfairLock(initialState: false)
     private let latest: OSAllocatedUnfairLock<TagWriteReport?>
     private let pending = OSAllocatedUnfairLock<[Task<Void, Never>]>(initialState: [])
     private var runReport = TagWriteReport()
+    private let ratingDelay: Duration
+    private let waitingRatings = OSAllocatedUnfairLock(initialState: WaitingRatings())
 
-    init(store: LibraryStore, scanner: LibraryScanner, files: TagFileAccess = .live, settings: TagWriteSettings?) {
+    private struct WaitingRatings {
+        var rowIDs: Set<UUID> = []
+        var timer: Task<Void, Never>?
+    }
+
+    init(
+        store: LibraryStore,
+        scanner: LibraryScanner,
+        files: TagFileAccess = .live,
+        settings: TagWriteSettings?,
+        ratingDelay: Duration = .seconds(2)
+    ) {
         self.store = store
         self.scanner = scanner
         self.files = files
+        self.writer = TagFileWriter(files: files)
+        self.ratingDelay = ratingDelay
         self.settings = settings
         self.latest = OSAllocatedUnfairLock(initialState: settings?.lastReport)
     }
@@ -118,9 +144,10 @@ actor TagWriteService: TagWriting {
         self.latest.withLock { $0 }
     }
 
-    /// Stops between files; a file being written is left untouched.
+    /// Stops between files; a file being written is left untouched. Ratings still waiting stay for `flushRatings`.
     nonisolated func halt() {
         self.halted.withLock { $0 = true }
+        self.waitingRatings.withLock { $0.timer?.cancel() }
     }
 
     private nonisolated var isHalted: Bool {
@@ -180,10 +207,66 @@ actor TagWriteService: TagWriting {
         guard !self.isHalted else { return TagWriteReport() }
         self.runReport = TagWriteReport()
         await self.scanner.performExclusive { await self.perform(rowIDs: rowIDs, onlyDue: onlyDue) }
-        let report = self.runReport
+        var report = self.runReport
+        report.ratingsNotWritten = self.lastReport()?.ratingsNotWritten ?? []
+        self.publish(report)
+        return report
+    }
+
+    private func publish(_ report: TagWriteReport) {
         self.latest.withLock { $0 = report }
         self.settings?.lastReport = report
-        return report
+    }
+
+    // MARK: - Ratings
+
+    /// Writes the rows' stars into their files once the clicks stop. Returns at once.
+    nonisolated func requestRatingWrite(rowIDs: Set<UUID>) {
+        let isHalted = self.isHalted
+        let timer = self.waitingRatings.withLock { waiting -> Task<Void, Never>? in
+            waiting.rowIDs.formUnion(rowIDs)
+            waiting.timer?.cancel()
+            guard !isHalted else { return nil }
+            let timer = Task {
+                guard (try? await Task.sleep(for: self.ratingDelay)) != nil else { return }
+                await self.scanner.performExclusive { await self.writeRatings(isHalted: { self.isHalted }) }
+            }
+            waiting.timer = timer
+            return timer
+        }
+        if let timer {
+            self.pending.withLock { $0.append(timer) }
+        }
+    }
+
+    /// Writes the waiting ratings now, even once halted, so quitting right after a click loses nothing.
+    func flushRatings() async {
+        await self.writeRatings(isHalted: { false })
+    }
+
+    private func writeRatings(isHalted: () -> Bool) async {
+        let rowIDs = self.waitingRatings.withLock { waiting in
+            defer { waiting.rowIDs = [] }
+            return waiting.rowIDs
+        }
+        guard !rowIDs.isEmpty else { return }
+        let rows = await (try? self.store.ratingWriteRows(rowIDs: rowIDs)) ?? []
+        self.writer.removeStaleCopies(in: Set(rows.map { $0.url.deletingLastPathComponent() }))
+        var report = self.lastReport() ?? TagWriteReport()
+        for row in rows {
+            let path = row.url.path
+            switch self.writer.writeRating(row.rating, to: row.url, isHalted: isHalted) {
+            case .written, .unchanged, .unsupported:
+                report.ratingsNotWritten.removeAll { $0 == path }
+            case .readOnly, .failed:
+                if !report.ratingsNotWritten.contains(path) {
+                    report.ratingsNotWritten.append(path)
+                }
+            case .halted:
+                self.waitingRatings.withLock { _ = $0.rowIDs.insert(row.rowID) }
+            }
+        }
+        self.publish(report)
     }
 
     private func perform(rowIDs: Set<UUID>?, onlyDue: Bool) async {
@@ -191,7 +274,7 @@ actor TagWriteService: TagWriting {
         var hashes: [UUID: Data] = [:]
         defer { self.runReport = report }
         let rows = await (try? self.store.tagWriteRows(rowIDs: rowIDs)) ?? []
-        self.removeStaleCopies(in: Set(rows.map { $0.url.deletingLastPathComponent() }))
+        self.writer.removeStaleCopies(in: Set(rows.map { $0.url.deletingLastPathComponent() }))
         for row in rows {
             guard !self.isHalted, !Task.isCancelled else { break }
             if onlyDue, !TagWritePlanner.isDue(row) {
@@ -213,20 +296,18 @@ actor TagWriteService: TagWriting {
                 }
                 continue
             }
-            guard self.files.isWritable(row.url) else {
-                report.skippedReadOnly.append(row.url.path)
-                continue
-            }
-            switch self.writeAtomically(decision.changes, to: row.url) {
+            switch self.writer.write(decision.changes, to: row.url, isHalted: { self.isHalted }) {
             case .written:
                 report.written += 1
                 // Half/double rows stay due, so they are listed again until the values agree.
                 if !decision.halfDouble {
                     hashes[row.rowID] = hash
                 }
+            case .readOnly:
+                report.skippedReadOnly.append(row.url.path)
             case .failed:
                 report.failed.append(row.url.path)
-            case .halted:
+            case .unchanged, .unsupported, .halted:
                 break
             }
         }
@@ -236,78 +317,5 @@ actor TagWriteService: TagWriting {
             writerLogger.error("Recording written tags failed: \(error.localizedDescription, privacy: .public)")
         }
         writerLogger.info("Tag write: \(report.written) written, \(report.failed.count) failed, \(report.skippedReadOnly.count) read-only")
-    }
-
-    static let temporaryMarker = ".ampx-tagwrite."
-
-    /// Removes hidden copies an interrupted run left behind (a crash, power loss or an unmounted volume mid-write).
-    private func removeStaleCopies(in folders: Set<URL>) {
-        let manager = FileManager.default
-        for folder in folders {
-            guard let names = try? manager.contentsOfDirectory(atPath: folder.path) else { continue }
-            for name in names where name.hasPrefix(".") && name.contains(Self.temporaryMarker) {
-                try? manager.removeItem(at: folder.appendingPathComponent(name))
-            }
-        }
-    }
-
-    /// Copy, write the copy, read it back and check it, then replace the original. The extension is kept so the
-    /// copy is opened as the same container.
-    private func writeAtomically(_ changes: [TagField: String], to url: URL) -> Outcome {
-        let manager = FileManager.default
-        let name = url.deletingPathExtension().lastPathComponent
-        let temp = url.deletingLastPathComponent().appendingPathComponent(".\(name)\(Self.temporaryMarker)\(url.pathExtension)")
-        defer { try? manager.removeItem(at: temp) }
-        do {
-            try? manager.removeItem(at: temp)
-            let keysBefore = try self.files.otherKeys(url)
-            try manager.copyItem(at: url, to: temp)
-            try self.files.write(changes, temp)
-            let lost = Self.missing(keysBefore, from: try self.files.otherKeys(temp))
-            guard lost.isEmpty else {
-                writerLogger.error("Writing \(url.path, privacy: .public) would drop \(lost.joined(separator: ", "), privacy: .public); original kept")
-                return .failed
-            }
-            let readBack = try self.files.read(temp)
-            guard changes.allSatisfy({ Self.matches(readBack[$0.key], $0.value, field: $0.key) }) else {
-                writerLogger.error("Read-back of \(url.path, privacy: .public) did not match; original kept")
-                return .failed
-            }
-            guard try abs(self.files.duration(temp) - self.files.duration(url)) <= Self.durationTolerance else {
-                writerLogger.error("Duration of \(url.path, privacy: .public) changed after writing; original kept")
-                return .failed
-            }
-            guard !self.isHalted else { return .halted }
-            _ = try manager.replaceItemAt(url, withItemAt: temp)
-            return .written
-        } catch {
-            writerLogger.error("Writing tags to \(url.path, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-            return .failed
-        }
-    }
-
-    /// Items of `before` that `after` has fewer of.
-    private static func missing(_ before: [String], from after: [String]) -> [String] {
-        var counts: [String: Int] = [:]
-        for key in after {
-            counts[key, default: 0] += 1
-        }
-        var lost: [String] = []
-        for key in before {
-            if counts[key, default: 0] > 0 {
-                counts[key]! -= 1
-            } else {
-                lost.append(key)
-            }
-        }
-        return lost
-    }
-
-    private static func matches(_ found: String?, _ expected: String, field: TagField) -> Bool {
-        guard let found = found?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
-        if field == .bpm, let number = TagWritePlanner.tempo(found), let wanted = TagWritePlanner.tempo(expected) {
-            return Int(number.rounded()) == Int(wanted.rounded())
-        }
-        return found == expected
     }
 }

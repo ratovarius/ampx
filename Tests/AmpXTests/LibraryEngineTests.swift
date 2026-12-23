@@ -127,6 +127,22 @@ final class LibraryEngineTests: XCTestCase {
         XCTAssertTrue(enabled.tagWriter.isEnabled)
     }
 
+    func testStopWritesARatingStillWaiting() async throws {
+        let engine = try await self.open()
+        let folder = try self.folder("DJ")
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Library")
+        let url = folder.appendingPathComponent("x.mp3")
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("tagged-v24.mp3"), to: url)
+        _ = try await engine.addRoot(url: folder)
+        await engine.waitUntilIdle()
+        let rows = try await engine.index.everyRow()
+        let row = try XCTUnwrap(rows.first { $0.url.lastPathComponent == "x.mp3" })
+        try await engine.store.setRating(4, rowIDs: [row.id])
+        engine.tagWriter.requestRatingWrite(rowIDs: [row.id])
+        await engine.stop()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+    }
+
     func testAddScansAndPublishes() async throws {
         let engine = try await self.open()
         let versions = await engine.index.versions()
