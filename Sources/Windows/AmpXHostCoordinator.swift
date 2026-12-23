@@ -17,6 +17,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private let playlistManager: PlaylistManager
     /// The app's library engine owner; nil (tests, pre-launch) shows the Library's empty state.
     let libraryController: LibraryController?
+    /// Stars in the Playlist and the Library; nil shows none.
+    let ratings: TrackRatings?
     private let libraryPanels: LibraryPanelPresenting
     /// Automix's settings and live tempo for the Library window; set by the application once Automix exists.
     var automixLink: LibraryAutomixLink? {
@@ -80,6 +82,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         playlistManager: PlaylistManager = .shared,
         entheaEnabled: Bool = AmpXFeatures.entheaEnabled,
         libraryController: LibraryController? = nil,
+        ratings: TrackRatings? = nil,
         libraryPanels: LibraryPanelPresenting = AppKitLibraryPanels(),
         terminate: @escaping () -> Void = { NSApp.terminate(nil) }
     ) {
@@ -96,6 +99,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         self.audioPlayer = audioPlayer
         self.playlistManager = playlistManager
         self.libraryController = libraryController
+        self.ratings = ratings
         self.libraryPanels = libraryPanels
         self.terminate = terminate
         self.layoutStore = layoutStore ?? AmpXLayoutStore(defaults: .standard, screen: resolvedScreen)

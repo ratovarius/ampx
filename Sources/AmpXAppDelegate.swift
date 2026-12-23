@@ -36,14 +36,18 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
         )
         libraryConfiguration.analysisSource = LibraryEngineConfiguration.liveAnalysisSource
         libraryConfiguration.tagWriteSettings = TagWriteSettings(defaults: .standard)
+        let outsideRatings = OutsideRatingStore(fileURL: OutsideRatingStore.defaultURL, writer: TagFileWriter(files: .live))
+        libraryConfiguration.initialRating = InitialRating.reader(outsideRatings)
         let libraryController = LibraryController(configuration: libraryConfiguration)
+        let ratings = TrackRatings(controller: libraryController, outside: outsideRatings)
         let hosts = AmpXHostCoordinator(
             state: saved.state,
             skin: ClassicModernSkin(),
             layoutStore: layoutStore,
             audioPlayer: audioPlayer,
             playlistManager: playlistManager,
-            libraryController: libraryController
+            libraryController: libraryController,
+            ratings: ratings
         )
         let application = AmpXApplicationController(
             audioPlayer: audioPlayer,

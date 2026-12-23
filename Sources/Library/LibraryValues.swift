@@ -109,6 +109,8 @@ struct LibraryParseWrite: Sendable {
     let stat: LibraryStat
     let metadata: TrackMetadataLoader.Metadata
     let fingerprint: Data?
+    /// Only for an insert: after that the library is the source of the rating.
+    var initialRating: InitialRating?
 }
 
 /// Published by `LibraryStore` after every committed save (spec: "Change publication").

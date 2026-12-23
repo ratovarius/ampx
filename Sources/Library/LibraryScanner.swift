@@ -22,6 +22,7 @@ actor LibraryScanner {
     let store: LibraryStore
     let fileSystem: any LibraryFileSystem
     private let loadMetadata: LibraryMetadataLoading
+    private let initialRating: @Sendable (URL, Data?) async -> InitialRating?
     private let batchSize: Int
     private var progressSubscribers: [UUID: AsyncStream<ScanProgress>.Continuation] = [:]
 
@@ -41,11 +42,13 @@ actor LibraryScanner {
         store: LibraryStore,
         fileSystem: any LibraryFileSystem,
         loadMetadata: @escaping LibraryMetadataLoading = { await TrackMetadataLoader.load(from: $0) },
-        batchSize: Int = LibraryStore.batchLimit
+        batchSize: Int = LibraryStore.batchLimit,
+        initialRating: @escaping @Sendable (URL, Data?) async -> InitialRating? = { _, _ in nil }
     ) {
         self.store = store
         self.fileSystem = fileSystem
         self.loadMetadata = loadMetadata
+        self.initialRating = initialRating
         self.batchSize = min(batchSize, LibraryStore.batchLimit)
     }
 
@@ -181,9 +184,10 @@ actor LibraryScanner {
                     needsFollowUp = true
                     continue
                 }
+                let rating = item.isInsert ? await self.initialRating(url, fingerprint) : nil
                 writes.append(LibraryParseWrite(
                     id: item.id, isInsert: item.isInsert, relativePath: item.entry.relativePath,
-                    stat: item.entry.stat, metadata: metadata, fingerprint: fingerprint
+                    stat: item.entry.stat, metadata: metadata, fingerprint: fingerprint, initialRating: rating
                 ))
             }
             // An interrupted run saves nothing from the batch in progress.

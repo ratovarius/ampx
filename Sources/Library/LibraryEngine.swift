@@ -19,6 +19,8 @@ struct LibraryEngineConfiguration: Sendable {
     var analysisSource: @Sendable () -> (any RekordboxAnalysisSource)? = { nil }
     /// The tag-writing setting. nil keeps tag writing off: only the app passes the user's settings.
     var tagWriteSettings: TagWriteSettings?
+    /// A new file's stars. None by default: only the app passes its own ratings store and reads tags.
+    var initialRating: @Sendable (URL, Data?) async -> InitialRating? = { _, _ in nil }
 
     static let liveAnalysisSource: @Sendable () -> (any RekordboxAnalysisSource)? = {
         RekordboxAnalysisAccess(defaults: .standard).resolve().map { RekordboxAnalysisDirectory(folder: $0) }
@@ -86,7 +88,10 @@ actor LibraryEngine {
         let container = try LibraryContainerFactory.make(url: configuration.storeURL)
         let store = LibraryStore(modelContainer: container, dependencies: configuration.storeDependencies(configuration.startupFlag))
         let index = await LibraryIndex(container: container, changes: store.changes(), timing: configuration.indexTiming)
-        let scanner = LibraryScanner(store: store, fileSystem: configuration.fileSystem, loadMetadata: configuration.loadMetadata)
+        let scanner = LibraryScanner(
+            store: store, fileSystem: configuration.fileSystem, loadMetadata: configuration.loadMetadata,
+            initialRating: configuration.initialRating
+        )
         let reference = WeakEngine()
         let watcher = LibraryWatcher(latency: configuration.watcherLatency) { event in
             // Never call back into the watcher synchronously from its queue.

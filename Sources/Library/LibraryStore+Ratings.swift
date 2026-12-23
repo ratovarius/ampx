@@ -19,6 +19,12 @@ extension LibraryStore {
         }
     }
 
+    /// Stars of every rated row.
+    func ratings() throws -> [UUID: Int] {
+        let rated = try self.modelContext.fetch(FetchDescriptor<LibraryTrack>(predicate: #Predicate { $0.rating > 0 }))
+        return Dictionary(uniqueKeysWithValues: rated.map { ($0.id, $0.rating) })
+    }
+
     /// Where to write each row's stars: rows that are present, in available roots.
     func ratingWriteRows(rowIDs: Set<UUID>) throws -> [(rowID: UUID, url: URL, rating: Int)] {
         let roots = try Dictionary(self.roots().filter(\.isAvailable).map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
