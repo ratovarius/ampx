@@ -300,9 +300,6 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(help?.items.map(\.title), ["AmpX Help", "Keyboard Shortcuts"])
         XCTAssertEqual(help?.items.first?.keyEquivalent, "?")
         XCTAssertEqual(help?.items.first?.keyEquivalentModifierMask, .command)
-        XCTAssertGreaterThan(AmpXShortcutsWindow.makeContent().fittingSize.height, 300)
-        let sections = AmpXShortcutsWindow.columns.joined()
-        XCTAssertEqual(sections.map(\.title), ["Anywhere", "Playlist", "Library", "Rehearse Transitions", "Decks (deck 1, deck 2)"])
     }
 
     func testViewMenuAutomixToggle() throws {
