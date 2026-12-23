@@ -1,7 +1,7 @@
 # First use: design
 
-**Status:** direction approved 2026-12-23. Step 1 has a plan: `docs/superpowers/plans/2026-12-23-first-use-fixes.md`.
-Step 2 gets its own mockup and plan once step 1 is done, because Help pictures the finished windows.
+**Status:** direction approved 2026-12-23. Step 1 is built (PR #24; plan `docs/superpowers/plans/2026-12-23-first-use-fixes.md`).
+Step 2's mockup was approved the same day; its plan is `docs/superpowers/plans/2026-12-23-help-window.md`.
 
 ## Why
 
@@ -63,7 +63,8 @@ Menus inside the Playlist and the Library keep the short `Add Folder…`.
 
 ## Step 2: Help (`⌘?`)
 
-One AmpX-style window with chapters down the side.
+One AmpX-style window with chapters down the side. Approved look: `first-use/help.png`; clickable, with every text:
+`first-use/help-mockup.html` (open it in a browser from the repository, so it finds the fonts).
 
 - **Start here:** three steps from no music to playing.
 - **Explore:** each window drawn with its real controls and sample content. Clicking a part says what it does and its key.
@@ -76,6 +77,21 @@ One AmpX-style window with chapters down the side.
 
 VoiceOver can read everything, and nothing in Help changes playback or settings.
 
+**The window**
+- 1000 × 652 pt, so the Library stays readable. Not resizable, doesn't dock, and remembers where it was. `⌘W`, `Esc` or its key close it.
+- It never opens by itself. It opens at Start here, or at the last chapter while it is still open. Help ▸ Keyboard Shortcuts
+  opens the Keyboard chapter.
+- Decks is not in Explore: it has a card in For DJs and its own keyboard view.
+- "Bars" is used without an explanation (user's decision, 2026-12-23).
+
+**Keys while Help is in front**
+- Plain keys never reach the player: `Space` or `B` would change playback, `L` would open a file panel.
+- In the Keyboard chapter `⌘`, `⇧` and `⌥` combinations also only light up, except `⌘W`, `⌘M`, `⌘Q`, `⌘H` and `⌘?`.
+
+**Show Me** opens, expands or unminimizes the real window, brings it to the front and outlines the part for 4 seconds. If the part
+isn't visible there, it outlines the whole window. It presses nothing.
+
 ## Left to the builder
 
-The exact Help layout, after a mockup. Which texts are shared between tooltips, Help and `USAGE.md`.
+Help keeps its own texts, written for newcomers; tooltips and `USAGE.md` stay as they are. Tests keep Help's keys, parts and
+orange messages in step with the app.
