@@ -1,7 +1,8 @@
 import AppKit
 
-/// Fills the row area of an empty Playlist: how to add music.
+/// Fills the row area of an empty Playlist: how to add music, or that it is being added.
 final class PlaylistEmptyView: AmpXDrawingView {
+    private static let hint = "The playlist is empty. Drop files, folders or playlists here."
     private static let keySize = CGSize(width: 120, height: 30)
     private static let keyGap: CGFloat = 6
     /// Below this height only the keys fit.
@@ -9,6 +10,19 @@ final class PlaylistEmptyView: AmpXDrawingView {
 
     let addFilesKey: AmpXButton
     let addFolderKey: AmpXButton
+
+    var isAdding = false {
+        didSet {
+            self.addFilesKey.isHidden = self.isAdding
+            self.addFolderKey.isHidden = self.isAdding
+            setAccessibilityLabel(self.isAdding ? "Adding music" : Self.hint)
+            needsDisplay = true
+        }
+    }
+
+    var title: String {
+        self.isAdding ? "ADDING MUSIC…" : "DROP MUSIC HERE"
+    }
 
     var showsText: Bool {
         bounds.height >= Self.textMinimumHeight
@@ -28,7 +42,7 @@ final class PlaylistEmptyView: AmpXDrawingView {
         self.addFolderKey.toolTip = "Add a folder and everything in it (⇧L)"
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("The playlist is empty. Drop files, folders or playlists here.")
+        setAccessibilityLabel(Self.hint)
     }
 
     @available(*, unavailable)
@@ -47,8 +61,13 @@ final class PlaylistEmptyView: AmpXDrawingView {
     }
 
     override func draw(_: NSRect) {
-        guard self.showsText, let context = NSGraphicsContext.current?.cgContext else { return }
-        self.draw("DROP MUSIC HERE", size: 17, color: skin.green, baseline: bounds.midY - 32, in: context)
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard !self.isAdding else {
+            self.draw(self.title, size: 17, color: skin.green, baseline: bounds.midY + 6, in: context)
+            return
+        }
+        guard self.showsText else { return }
+        self.draw(self.title, size: 17, color: skin.green, baseline: bounds.midY - 32, in: context)
         self.draw(
             "Files, folders or playlists", size: 12, color: skin.green.withAlphaComponent(0.66), baseline: bounds.midY - 10, in: context
         )

@@ -37,7 +37,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
             self.rowsView.reference = self.referencePresentation
             self.footerView.reference = self.referencePresentation
             self.updatePlaybackIndicator()
-            self.updateEmptyView(tracks: self.manager.tracks, isRestoring: self.manager.isRestoringState)
+            self.updateEmptyView(tracks: self.manager.tracks, isRestoring: self.manager.isRestoringState, isAdding: self.manager.isAddingTracks)
         }
     }
 
@@ -171,13 +171,14 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.footerView.setPlaybackIcon(icon)
     }
 
-    private func updateEmptyView(tracks: [Track], isRestoring: Bool) {
+    private func updateEmptyView(tracks: [Track], isRestoring: Bool, isAdding: Bool) {
+        self.emptyView.isAdding = isAdding
         self.emptyView.isHidden = !tracks.isEmpty || isRestoring || self.referencePresentation != nil
     }
 
     private func bindModels() {
-        self.manager.$tracks.combineLatest(self.manager.$isRestoringState)
-            .sink { [weak self] in self?.updateEmptyView(tracks: $0, isRestoring: $1) }
+        self.manager.$tracks.combineLatest(self.manager.$isRestoringState, self.manager.$isAddingTracks)
+            .sink { [weak self] in self?.updateEmptyView(tracks: $0, isRestoring: $1, isAdding: $2) }
             .store(in: &self.cancellables)
 
         self.audioPlayer.$isPlaying.combineLatest(self.audioPlayer.$isPaused)

@@ -63,6 +63,24 @@ final class AmpXModuleDropTests: XCTestCase {
         XCTAssertEqual(self.dropped, [])
     }
 
+    func testFilesThePlaylistCannotUseAreRefused() {
+        let view = self.makeView()
+        let drag = FakeDrag(["/Pictures/cover.jpg", "/Documents/notes.pdf"].map { NSURL(fileURLWithPath: $0) })
+        XCTAssertEqual(view.draggingEntered(drag), [])
+        XCTAssertFalse(view.performDragOperation(drag))
+        XCTAssertEqual(self.dropped, [])
+    }
+
+    func testAMixedDropKeepsMusicFoldersAndPlaylists() {
+        let view = self.makeView()
+        let folder = FileManager.default.temporaryDirectory
+        let music = [URL(fileURLWithPath: "/Music/a.flac"), folder, URL(fileURLWithPath: "/Music/set.m3u8")]
+        let drag = FakeDrag(([URL(fileURLWithPath: "/Music/cover.jpg")] + music).map { $0 as NSURL })
+        XCTAssertEqual(view.draggingEntered(drag), .copy)
+        XCTAssertTrue(view.performDragOperation(drag))
+        XCTAssertEqual(self.dropped.map { $0.map(\.standardizedFileURL.path) }, [music.map(\.standardizedFileURL.path)])
+    }
+
     func testOnlyThePlayerAndPlaylistWindowsTakeDrops() throws {
         let coordinator = AmpXHostCoordinator(
             state: AmpXModuleState(), skin: ClassicModernSkin(), layoutStore: makeIsolatedLayoutStore(),

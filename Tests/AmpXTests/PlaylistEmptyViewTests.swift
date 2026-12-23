@@ -61,6 +61,42 @@ final class PlaylistEmptyViewTests: XCTestCase {
         XCTAssertFalse(content.emptyView.isHidden, "nothing could be restored")
     }
 
+    /// A large folder takes a while: the hint must not ask for the music again, nor Play for files.
+    func testSaysSoWhileMusicIsBeingAdded() throws {
+        let suite = "PlaylistEmptyViewTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let spy = PickerSpy(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            bookmarkStore: SecurityScopedBookmarkStore(userDefaults: defaults),
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        let (content, _) = self.makeContent(spy)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PlaylistEmptyViewTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        spy.importDroppedURLs([folder])
+        XCTAssertFalse(content.emptyView.isHidden)
+        XCTAssertEqual(content.emptyView.title, "ADDING MUSIC…")
+        XCTAssertTrue(content.emptyView.addFilesKey.isHidden)
+        XCTAssertTrue(content.emptyView.addFolderKey.isHidden)
+        XCTAssertTrue(spy.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(spy.pickers, [])
+
+        waitForMainQueue(until: { content.emptyView.title == "DROP MUSIC HERE" })
+        XCTAssertEqual(content.emptyView.title, "DROP MUSIC HERE", "the folder had no music")
+        XCTAssertFalse(content.emptyView.addFilesKey.isHidden)
+
+        let song = folder.appendingPathComponent("song.mp3")
+        try Data([0]).write(to: song)
+        spy.importDroppedURLs([song])
+        XCTAssertEqual(content.emptyView.title, "ADDING MUSIC…")
+        waitForMainQueue(until: { spy.tracks.count == 1 })
+        XCTAssertTrue(content.emptyView.isHidden)
+        XCTAssertFalse(spy.isAddingTracks)
+    }
+
     func testKeysOpenThePickers() {
         let spy = PickerSpy(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,

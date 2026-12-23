@@ -61,6 +61,12 @@ class PlaylistManager: ObservableObject {
     }
 
     private var playRequestGeneration = 0
+    /// While added files are being read; they join the playlist together at the end.
+    @Published private(set) var isAddingTracks = false
+    private var importsInProgress = 0 {
+        didSet { self.isAddingTracks = self.importsInProgress > 0 }
+    }
+
     /// While the saved playlist loads at launch.
     @Published private(set) var isRestoringState = false
 
@@ -409,14 +415,22 @@ class PlaylistManager: ObservableObject {
         self.advance(forward: true, wrap: true)
     }
 
-    /// Play when no track is current: starts the Playlist, or asks for files when it is empty. True when it did.
+    /// Play when no track is current: starts the Playlist, or asks for files when it is empty and none are being added.
+    /// True when Play is dealt with.
     func startIfNothingLoaded(isActive: Bool) -> Bool {
         guard !isActive, self.currentIndex < 0, !self.isRestoringState else { return false }
         if self.tracks.isEmpty {
-            self.showFilePicker()
-        } else {
-            self.advance(forward: true, wrap: true)
+            if !self.isAddingTracks {
+                self.showFilePicker()
+            }
+            return true
         }
+        if self.shuffleEnabled {
+            // No track is current, so the order starts with one that hasn't played: step onto it, not past it.
+            self.generateShuffledIndices()
+            self.shuffleCurrentIndex = -1
+        }
+        self.advance(forward: true, wrap: true)
         return true
     }
 
@@ -777,6 +791,12 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// A folder, an M3U playlist or a supported audio file.
+    static func canImport(_ url: URL) -> Bool {
+        M3UParser.isSupportedAudioExtension(url.pathExtension) || M3UParser.isM3UExtension(url.pathExtension)
+            || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
     func importDroppedURL(_ url: URL) {
         let ext = url.pathExtension
 
@@ -801,12 +821,7 @@ class PlaylistManager: ObservableObject {
     }
 
     private func addTrackFromURL(_ url: URL) {
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let track = await Track.load(from: url)
-            await MainActor.run {
-                self?.addTrack(track)
-            }
-        }
+        self.importTracksInBackground { await [Track.load(from: url)] }
     }
 
     /// Add Files panel types: the single audio extension set plus `m3u`, so the panel and folder import agree.
@@ -823,7 +838,7 @@ class PlaylistManager: ObservableObject {
 
         panel.begin { [weak self] response in
             guard let self, response == .OK else { return }
-            self.importPickedURLs(panel.urls) { self.addTracks($0) }
+            self.importPickedURLs(panel.urls) { [weak self] in self?.addTracks($0) }
         }
     }
 
@@ -844,8 +859,7 @@ class PlaylistManager: ObservableObject {
             }
         }
 
-        let fileService = self.fileService
-        Task.detached(priority: .userInitiated) {
+        self.importTracksInBackground({ [fileService] in
             var newTracks: [Track] = []
             for url in urls {
                 if M3UParser.isM3UExtension(url.pathExtension) {
@@ -856,8 +870,8 @@ class PlaylistManager: ObservableObject {
                     await newTracks.append(Track.load(from: url))
                 }
             }
-            await completion(newTracks)
-        }
+            return newTracks
+        }, completion: completion)
     }
 
     func loadM3UPlaylist(from url: URL) async -> [Track]? {
@@ -921,6 +935,8 @@ class PlaylistManager: ObservableObject {
     }
 
     func replacePlaylist(fromM3U url: URL) async {
+        self.importsInProgress += 1
+        defer { self.importsInProgress -= 1 }
         self.fileService.bookmarkM3UResources(for: url)
         let loaded = await self.fileService.loadM3UPlaylist(from: url) ?? []
         self.clearPlaylist()
@@ -954,11 +970,20 @@ class PlaylistManager: ObservableObject {
         }
     }
 
-    private func importTracksInBackground(_ loadTracks: @escaping @Sendable () async -> [Track]?) {
+    /// `completion` gets what was loaded, if anything; without one the tracks are added.
+    private func importTracksInBackground(
+        _ loadTracks: @escaping @Sendable () async -> [Track]?,
+        completion: (@MainActor @Sendable ([Track]) -> Void)? = nil
+    ) {
+        self.importsInProgress += 1
         Task.detached(priority: .userInitiated) {
-            guard let tracks = await loadTracks(), !tracks.isEmpty else { return }
+            let tracks = await loadTracks() ?? []
             await MainActor.run { [weak self] in
-                self?.addTracks(tracks)
+                guard let self else { return }
+                if !tracks.isEmpty {
+                    (completion ?? self.addTracks)(tracks)
+                }
+                self.importsInProgress -= 1
             }
         }
     }
