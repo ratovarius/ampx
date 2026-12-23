@@ -12,6 +12,7 @@ final class HelpContentView: AmpXDrawingView {
     let chapterKeys: [AmpXButton]
     let closeKey: AmpXButton
     var onClose: (() -> Void)?
+    var onShowMe: ((AmpXModuleID, HelpPart) -> Void)?
     private let samples: HelpSamples
     /// Chapters keep their place while Help is open.
     private var views: [HelpChapter: HelpChapterView] = [:]
@@ -70,8 +71,12 @@ final class HelpContentView: AmpXDrawingView {
 
     private func makeView(for chapter: HelpChapter) -> HelpChapterView {
         switch chapter {
-        case .explore: HelpExploreView(samples: self.samples)
-        default: HelpChapterView(skin: self.skin)
+        case .explore:
+            let view = HelpExploreView(samples: self.samples)
+            view.onShowMe = { [weak self] in self?.onShowMe?($0, $1) }
+            return view
+        default:
+            return HelpChapterView(skin: self.skin)
         }
     }
 
