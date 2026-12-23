@@ -127,6 +127,111 @@ final class TagFileIOTests: XCTestCase {
         XCTAssertThrowsError(try TagFileIO.write(self.values, to: url))
     }
 
+    // MARK: - Star ratings (track ratings spec § The rating in the file)
+
+    private static let rated = ["tagged-v23.mp3", "tagged-v24.mp3", "tagged.wav", "tagged.aiff", "tagged.flac"]
+
+    func testRatingRoundTripsInEveryContainer() throws {
+        for name in Self.rated {
+            let url = try self.copy(name)
+            XCTAssertEqual(try TagFileIO.readRating(url), 0, name)
+            for stars in 1 ... 5 {
+                try TagFileIO.writeRating(stars, to: url)
+                XCTAssertEqual(try TagFileIO.readRating(url), stars, name)
+            }
+        }
+    }
+
+    func testClearingRating() throws {
+        for name in Self.rated {
+            let url = try self.copy(name)
+            try TagFileIO.writeRating(4, to: url)
+            try TagFileIO.writeRating(0, to: url)
+            XCTAssertEqual(try TagFileIO.readRating(url), 0, name)
+            XCTAssertFalse(try TagFileIO.otherKeys(url).contains("RATING"), name)
+        }
+    }
+
+    func testClearingWithoutFrameLeavesTheFileAlone() throws {
+        for name in Self.rated {
+            let url = try self.copy(name)
+            let before = try Data(contentsOf: url)
+            try TagFileIO.writeRating(0, to: url)
+            XCTAssertEqual(try Data(contentsOf: url), before, name)
+        }
+    }
+
+    func testForeignPopmFramesKeepOwnerAndCounter() throws {
+        let owners = ["traktor@native-instruments.de", "Windows Media Player 9 Series"]
+        let frames = owners.map { self.popm(owner: $0, rating: 64, counter: 7) }.reduce(Data(), +)
+        let url = try self.id3v23(frames: frames)
+        try TagFileIO.writeRating(4, to: url)
+        let written = try Data(contentsOf: url)
+        for owner in owners {
+            XCTAssertNotNil(written.range(of: Data(owner.utf8) + Data([0, 196, 0, 0, 0, 7])), owner)
+        }
+        XCTAssertEqual(try TagFileIO.otherKeys(url).filter { $0 == "POPM" }.count, 2)
+    }
+
+    func testNewPopmHasEmptyOwner() throws {
+        let url = try self.copy("tagged-v23.mp3")
+        try TagFileIO.writeRating(5, to: url)
+        let written = try Data(contentsOf: url)
+        let start = try XCTUnwrap(written.range(of: Data("POPM".utf8))).upperBound + 6
+        XCTAssertEqual(Array(written[start ..< start + 2]), [0, 255])
+    }
+
+    func testRatingWriteKeepsOtherTagsAndArtwork() async throws {
+        let url = try self.copy("artwork-v24.mp3")
+        let artworkBefore = try await self.artwork(url)
+        let keysBefore = try TagFileIO.otherKeys(url)
+        try TagFileIO.writeRating(3, to: url)
+        let artworkAfter = try await self.artwork(url)
+        XCTAssertNotNil(artworkBefore)
+        XCTAssertEqual(artworkAfter, artworkBefore)
+        XCTAssertEqual(try TagFileIO.otherKeys(url).sorted(), (keysBefore + ["POPM"]).sorted())
+        XCTAssertEqual(try TagFileIO.read(self.copy("tagged.flac"))[.bpm], "130")
+    }
+
+    func testReadsForeignScales() throws {
+        let popm: [UInt8: Int] = [0: 0, 1: 1, 31: 1, 32: 2, 95: 2, 96: 3, 159: 3, 160: 4, 186: 4, 223: 4, 224: 5, 255: 5]
+        for (rating, stars) in popm {
+            let url = try self.id3v23(frames: self.popm(owner: "", rating: rating, counter: 0))
+            XCTAssertEqual(try TagFileIO.readRating(url), stars, "POPM \(rating)")
+        }
+        let firstUnrated = try self.id3v23(frames: self.popm(owner: "a", rating: 0, counter: 3) + self.popm(owner: "b", rating: 196, counter: 0))
+        XCTAssertEqual(try TagFileIO.readRating(firstUnrated), 4)
+
+        let flac = ["0": 0, "1": 1, "5": 5, "6": 1, "20": 1, "80": 4, "90": 5, "100": 5, "101": 0, "-3": 0, "abc": 0]
+        for (text, stars) in flac {
+            let url = try self.copy("tagged.flac")
+            try TagFileIO.writeRating(5, to: url)
+            // Same length keeps every offset in the comment block valid.
+            var data = try Data(contentsOf: url)
+            let field = try XCTUnwrap(data.range(of: Data("RATING=100".utf8)))
+            data.replaceSubrange(field, with: Data(("RATING=" + text.padding(toLength: 3, withPad: " ", startingAt: 0)).utf8))
+            try data.write(to: url)
+            XCTAssertEqual(try TagFileIO.readRating(url), stars, "RATING \(text)")
+        }
+    }
+
+    func testM4ACannotHoldRating() throws {
+        for name in ["a.mp3", "a.AIF", "a.aiff", "a.WAV", "a.flac"] {
+            XCTAssertTrue(TagFileIO.canHoldRating(URL(fileURLWithPath: "/\(name)")), name)
+        }
+        for name in ["a.m4a", "a.mp4", "a.ogg", "a.opus", "a"] {
+            XCTAssertFalse(TagFileIO.canHoldRating(URL(fileURLWithPath: "/\(name)")), name)
+        }
+        let url = try self.copy("tagged.m4a")
+        XCTAssertThrowsError(try TagFileIO.writeRating(4, to: url)) {
+            XCTAssertEqual(($0 as NSError).code, AmpXTagFileError.unsupported.rawValue)
+        }
+    }
+
+    private func popm(owner: String, rating: UInt8, counter: Int) -> Data {
+        self.frame("POPM", payload: Data(owner.utf8) + Data([0, rating]) + Self.bigEndian(counter), flags: 0)
+    }
+
     private func artwork(_ url: URL) async throws -> Data? {
         let asset = AVURLAsset(url: url)
         let items = try await asset.load(.commonMetadata)

@@ -20,4 +20,17 @@ enum TagFileIO {
     static func write(_ fields: [TagField: String], to url: URL) throws {
         try AmpXTagFile.writeFields(Dictionary(uniqueKeysWithValues: fields.map { ($0.key.rawValue, $0.value) }), toPath: url.path)
     }
+
+    /// The formats rekordbox and other players read a star rating from.
+    static func canHoldRating(_ url: URL) -> Bool {
+        ["mp3", "aif", "aiff", "wav", "flac"].contains(url.pathExtension.lowercased())
+    }
+
+    static func readRating(_ url: URL) throws -> Int {
+        try AmpXTagFile.readRating(atPath: url.path).intValue
+    }
+
+    static func writeRating(_ stars: Int, to url: URL) throws {
+        try AmpXTagFile.writeRating(stars, toPath: url.path)
+    }
 }
