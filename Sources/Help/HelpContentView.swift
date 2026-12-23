@@ -83,8 +83,17 @@ final class HelpContentView: AmpXDrawingView {
             return HelpAutomixView(samples: self.samples)
         case .keyboard:
             return HelpKeyboardView(skin: self.skin)
-        default:
-            return HelpChapterView(skin: self.skin)
+        case .problems:
+            return HelpProblemsView(skin: self.skin)
+        case .djs:
+            let view = HelpDJsView(skin: self.skin)
+            view.onShowMe = { [weak self] in self?.onShowMe?($0, $1) }
+            view.onHowItWorks = { [weak self] in self?.show(.automix) }
+            view.onKeys = { [weak self] scope in
+                self?.show(.keyboard)
+                (self?.chapterView as? HelpKeyboardView)?.scope = scope
+            }
+            return view
         }
     }
 
