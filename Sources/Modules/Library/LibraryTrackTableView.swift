@@ -21,6 +21,22 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         }
     }
 
+    /// Stars to show and click in the RATING column.
+    var ratings: TrackRatings? {
+        didSet {
+            self.ratings?.onChange.append { [weak self] in self?.needsDisplay = true }
+            needsDisplay = true
+        }
+    }
+
+    struct StarHit: Equatable {
+        let row: Int
+        let star: Int
+    }
+
+    private(set) var hoveredStar: StarHit?
+    private var pressedStar: StarHit?
+
     var columns = LibraryColumnSet.default {
         didSet { needsDisplay = true }
     }
@@ -127,6 +143,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
             offset, contentLength: self.contentLength, viewportLength: self.rowsViewport.height
         )
         self.scrollOffset = clamped
+        self.hoveredStar = nil
         self.syncScrollbar()
         needsDisplay = true
     }
@@ -184,6 +201,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         case .number: return String(index + 1)
         case .artist: return row.artist
         case .title: return row.title
+        case .rating: return ""
         case .genre: return row.genre ?? ""
         case .time: return AmpXTimeFormatting.format(row.duration)
         case .bpm:
@@ -242,6 +260,10 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
             }
             let baseline = rect.minY + Self.rowHeight / 2 + 4
             for (column, frame) in frames {
+                if column == .rating {
+                    self.drawStars(row, index: index, frame: frame, rowRect: rect, context: context)
+                    continue
+                }
                 let text = self.cellText(column, row: row, index: index)
                 let isMain = column == .artist || column == .title
                 let green = isMain ? skin.green : skin.green.withAlphaComponent(Self.secondaryTextAlpha)
@@ -251,6 +273,27 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         }
         context.restoreGState()
         drawFocusRing(in: context, backingScale: backingScale)
+    }
+
+    private func drawStars(_ row: LibraryRow, index: Int, frame: CGRect, rowRect: CGRect, context: CGContext) {
+        context.saveGState()
+        if !row.isAvailable {
+            context.setAlpha(0.5)
+        }
+        AmpXStars.draw(
+            rating: self.rating(row), hover: self.hoveredStar?.row == index ? self.hoveredStar?.star : nil,
+            in: self.starsRect(column: frame, row: rowRect), context: context, skin: skin
+        )
+        context.restoreGState()
+    }
+
+    /// The clicked rating at once; the row's own follows when the index catches up.
+    private func rating(_ row: LibraryRow) -> Int {
+        self.ratings?.stars(for: row.url) ?? row.rating
+    }
+
+    private func starsRect(column: CGRect, row: CGRect) -> CGRect {
+        CGRect(x: column.minX + Self.cellInset, y: row.minY, width: AmpXStars.width, height: row.height)
     }
 
     /// One raised key per column; the outer keys reach the edges of the well below them.
@@ -299,9 +342,34 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
 
     // MARK: - Mouse
 
+    override func mouseMoved(with event: NSEvent) {
+        self.hover(self.starHit(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        self.hover(nil)
+    }
+
+    private func hover(_ hit: StarHit?) {
+        guard hit != self.hoveredStar else { return }
+        self.hoveredStar = hit
+        needsDisplay = true
+    }
+
+    private func starHit(at point: CGPoint) -> StarHit? {
+        guard self.ratings != nil, self.rowsViewport.contains(point),
+              let index = self.rowIndex(atRowY: point.y - self.rowsViewport.minY),
+              let column = self.columnFrames().first(where: { $0.0 == .rating })?.1
+        else { return nil }
+        return AmpXStars.star(at: point.x, in: self.starsRect(column: column, row: .zero)).map { StarHit(row: index, star: $0) }
+    }
+
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
+        self.pressedStar = self.starHit(at: point)
+        guard self.pressedStar == nil else { return }
+        window?.makeFirstResponder(self)
         if point.y < Self.headerHeight {
             let column = self.column(atX: point.x)
             self.trackedColumn = column?.sortColumn == nil ? nil : column
@@ -317,6 +385,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard self.pressedStar == nil else { return }
         let point = convert(event.locationInWindow, from: nil)
         if let tracked = self.trackedColumn {
             let isOver = (0 ..< Self.headerHeight).contains(point.y) && self.column(atX: point.x) == tracked
@@ -338,7 +407,14 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         beginDraggingSession(with: items, event: event, source: self)
     }
 
-    override func mouseUp(with _: NSEvent) {
+    override func mouseUp(with event: NSEvent) {
+        if let pressedStar {
+            self.pressedStar = nil
+            guard self.starHit(at: convert(event.locationInWindow, from: nil)) == pressedStar else { return }
+            let row = self.rows[pressedStar.row]
+            self.ratings?.rate(AmpXStars.result(clicking: pressedStar.star, current: self.rating(row)), urls: [row.url])
+            return
+        }
         let sort = self.pressedColumn?.sortColumn
         self.cancelInteraction()
         if let sort {
@@ -347,6 +423,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     }
 
     override func cancelInteraction() {
+        self.pressedStar = nil
         self.dragStart = nil
         self.trackedColumn = nil
         self.pressedColumn = nil
@@ -461,7 +538,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
             element.setAccessibilityParent(self)
             element.setAccessibilityLabel(
                 "\(row.artist), \(row.title), \(AmpXTimeFormatting.format(row.duration))" +
-                    (row.bpm.map { ", \(Int($0.rounded())) BPM" } ?? "")
+                    (row.bpm.map { ", \(Int($0.rounded())) BPM" } ?? "") + ", \(AmpXStars.spoken(self.rating(row)))"
             )
             let viewport = self.rowsViewport
             element.setAccessibilityFrameInParentSpace(CGRect(

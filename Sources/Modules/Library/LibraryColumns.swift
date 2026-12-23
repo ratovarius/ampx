@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// Track-table columns (Library Module spec § Layout). Display order is `allCases` order.
 enum LibraryColumn: String, CaseIterable, Codable, Sendable {
-    case number, artist, title, genre, time, bpm, key, camelot, kbps, format
+    case number, artist, title, rating, genre, time, bpm, key, camelot, kbps, format
     case label, remixer, composer, grouping, mix
 
     /// rekordbox text columns, hidden by default.
@@ -13,6 +13,7 @@ enum LibraryColumn: String, CaseIterable, Codable, Sendable {
         case .number: "#"
         case .artist: "ARTIST"
         case .title: "TITLE"
+        case .rating: "RATING"
         case .genre: "GENRE"
         case .time: "TIME"
         case .bpm: "BPM"
@@ -33,6 +34,7 @@ enum LibraryColumn: String, CaseIterable, Codable, Sendable {
         case .number: 36
         case .artist: 100
         case .title: 138
+        case .rating: 82
         case .genre: 84
         case .time: 52
         case .bpm: 48
@@ -56,8 +58,9 @@ enum LibraryColumn: String, CaseIterable, Codable, Sendable {
     }
 
     /// Columns that make way in a narrow table, the first to go first. ARTIST and TITLE always stay.
+    /// CAMELOT goes before the text columns, which only show when turned on by hand.
     static let narrowingOrder: [LibraryColumn] = [
-        .format, .kbps, .key, .genre, .time, .mix, .grouping, .composer, .remixer, .label, .number, .camelot, .bpm,
+        .format, .kbps, .key, .genre, .time, .camelot, .mix, .grouping, .composer, .remixer, .label, .number, .bpm, .rating,
     ]
 
     var isRightAligned: Bool {
@@ -72,6 +75,7 @@ enum LibraryColumn: String, CaseIterable, Codable, Sendable {
         case .number, .format: nil
         case .artist: .artist
         case .title: .title
+        case .rating: .rating
         case .genre: .genre
         case .time: .duration
         case .bpm: .bpm
@@ -152,17 +156,21 @@ extension LibraryColumnSet {
         case visible, version
     }
 
-    /// Version 2 added CAMELOT. A set saved before it (no `version`) gains CAMELOT in display order, once.
-    private static let currentVersion = 2
+    /// Version 2 (the first with a `version`) added CAMELOT, version 3 RATING. A set saved before a column existed
+    /// gains it in display order, once.
+    private static let currentVersion = 3
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        var visible = try container.decode([LibraryColumn].self, forKey: .visible)
-        if try container.decodeIfPresent(Int.self, forKey: .version) == nil, !visible.contains(.camelot) {
-            let set = Set(visible + [.camelot])
-            visible = LibraryColumn.allCases.filter(set.contains)
+        var visible = try Set(container.decode([LibraryColumn].self, forKey: .visible))
+        let version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        if version < 2 {
+            visible.insert(.camelot)
         }
-        self.init(visible: visible)
+        if version < 3 {
+            visible.insert(.rating)
+        }
+        self.init(visible: LibraryColumn.allCases.filter(visible.contains))
     }
 
     func encode(to encoder: Encoder) throws {

@@ -607,7 +607,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             controller: self.libraryController,
             playlist: self.playlistManager,
             audioPlayer: self.audioPlayer,
-            panels: self.libraryPanels
+            panels: self.libraryPanels,
+            ratings: self.ratings
         )
         content.automix = self.automixLink
         content.onResizeViewport = { [weak self] phase in

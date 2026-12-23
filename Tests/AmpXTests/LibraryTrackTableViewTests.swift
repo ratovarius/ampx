@@ -89,6 +89,112 @@ final class LibraryTrackTableViewTests: XCTestCase {
         return try self.click(CGPoint(x: frame.midX, y: 8), in: table)
     }
 
+    // MARK: - Stars (track ratings spec)
+
+    private func ratedTable(available: Bool = true) -> (LibraryTrackTableView, TrackRatings) {
+        let table = self.makeTable(rows: 20)
+        table.rows = table.rows.enumerated().map { self.row($0.offset + 1, available: available) }
+        let ratings = TrackRatings(
+            controller: nil, outside: OutsideRatingStore(fileURL: nil, writer: TagFileWriter(files: .live), ratingDelay: .seconds(60))
+        )
+        table.ratings = ratings
+        return (table, ratings)
+    }
+
+    private func starPoint(_ star: Int, row: Int, in table: LibraryTrackTableView) throws -> CGPoint {
+        let frame = try XCTUnwrap(table.columnFrames().first { $0.0 == .rating }?.1)
+        return CGPoint(
+            x: frame.minX + LibraryTrackTableView.cellInset + CGFloat(star - 1) * AmpXStars.pitch + AmpXStars.size / 2,
+            y: table.rowsViewport.minY + (CGFloat(row) + 0.5) * LibraryTrackTableView.rowHeight
+        )
+    }
+
+    private func event(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1, in table: LibraryTrackTableView) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(
+            with: type, location: table.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
+        ))
+    }
+
+    private func clickStar(_ star: Int, row: Int, clicks: Int = 1, in table: LibraryTrackTableView) throws {
+        let point = try self.starPoint(star, row: row, in: table)
+        try table.mouseDown(with: self.event(.leftMouseDown, point, clicks: clicks, in: table))
+        try table.mouseUp(with: self.event(.leftMouseUp, point, clicks: clicks, in: table))
+    }
+
+    func testStarClickRatesOnlyThatRow() throws {
+        let (table, ratings) = self.ratedTable()
+        table.selection.selectAll(order: table.rows.map(\.id))
+        let selection = table.selection
+        try self.clickStar(4, row: 2, in: table)
+        XCTAssertEqual(table.rows.map { ratings.stars(for: $0.url) }.filter { $0 > 0 }, [4])
+        XCTAssertEqual(ratings.stars(for: table.rows[2].url), 4)
+        XCTAssertEqual(table.selection, selection)
+    }
+
+    func testStarClickFollowsTheScrollPosition() throws {
+        let (table, ratings) = self.ratedTable()
+        table.scroll(to: LibraryTrackTableView.rowHeight * 3)
+        try self.clickStar(2, row: 1, in: table)
+        XCTAssertEqual(ratings.stars(for: table.rows[4].url), 2)
+    }
+
+    func testDoubleClickOnStarNeverEnqueues() throws {
+        let (table, ratings) = self.ratedTable()
+        var activated = 0
+        table.onActivate = { _ in activated += 1 }
+        try self.clickStar(4, row: 2, in: table)
+        try self.clickStar(4, row: 2, clicks: 2, in: table)
+        XCTAssertEqual(activated, 0)
+        XCTAssertEqual(ratings.stars(for: table.rows[2].url), 0)
+    }
+
+    func testStarPressNeverStartsAFileDrag() throws {
+        let (table, ratings) = self.ratedTable()
+        var drags = 0
+        table.onDragBegan = { _ in drags += 1 }
+        try table.mouseDown(with: self.event(.leftMouseDown, self.starPoint(4, row: 2, in: table), in: table))
+        try table.mouseDragged(with: self.event(.leftMouseDragged, self.starPoint(1, row: 6, in: table), in: table))
+        try table.mouseUp(with: self.event(.leftMouseUp, self.starPoint(1, row: 6, in: table), in: table))
+        XCTAssertEqual(drags, 0)
+        XCTAssertEqual(table.rows.filter { ratings.stars(for: $0.url) > 0 }.count, 0)
+    }
+
+    func testMissingFileCanStillBeRated() throws {
+        let (table, ratings) = self.ratedTable(available: false)
+        try self.clickStar(3, row: 0, in: table)
+        XCTAssertEqual(ratings.stars(for: table.rows[0].url), 3)
+    }
+
+    func testStarHoverFollowsThePointer() throws {
+        let (table, _) = self.ratedTable()
+        try table.mouseMoved(with: self.event(.mouseMoved, self.starPoint(3, row: 1, in: table), in: table))
+        XCTAssertEqual(table.hoveredStar, .init(row: 1, star: 3))
+        table.scroll(to: 30)
+        XCTAssertNil(table.hoveredStar)
+        try table.mouseMoved(with: self.event(.mouseMoved, self.starPoint(3, row: 1, in: table), in: table))
+        try table.mouseMoved(with: self.event(.mouseMoved, CGPoint(x: 20, y: 60), in: table))
+        XCTAssertNil(table.hoveredStar)
+    }
+
+    func testRatingHeaderSorts() throws {
+        let (table, _) = self.ratedTable()
+        var sorted: [LibrarySortColumn] = []
+        table.onSortClick = { sorted.append($0) }
+        let header = try self.headerClick(.rating, in: table)
+        table.mouseDown(with: header)
+        table.mouseUp(with: header)
+        XCTAssertEqual(sorted, [.rating])
+    }
+
+    func testAccessibilityReadsTheRating() throws {
+        let (table, _) = self.ratedTable()
+        try self.clickStar(4, row: 0, in: table)
+        let labels = (table.accessibilityChildren() as? [NSAccessibilityElement])?.compactMap { $0.accessibilityLabel() } ?? []
+        XCTAssertTrue(labels[0].hasSuffix(", rated 4 of 5"), labels[0])
+        XCTAssertTrue(labels[1].hasSuffix(", not rated"), labels[1])
+    }
+
     func testHeaderMenuListsHideableColumnsWithState() {
         let table = self.makeTable()
         var changed: LibraryColumnSet?
@@ -96,7 +202,7 @@ final class LibraryTrackTableViewTests: XCTestCase {
         let menu = table.headerMenu()
         XCTAssertEqual(
             menu.items.map(\.title),
-            ["#", "ARTIST", "GENRE", "TIME", "BPM", "KEY", "CAMELOT", "KBPS", "FORMAT", "LABEL", "REMIXER", "COMPOSER", "GROUPING", "MIX"]
+            ["#", "ARTIST", "RATING", "GENRE", "TIME", "BPM", "KEY", "CAMELOT", "KBPS", "FORMAT", "LABEL", "REMIXER", "COMPOSER", "GROUPING", "MIX"]
         )
         XCTAssertEqual(menu.items.first?.state, .off)
         XCTAssertEqual(menu.items[1].state, .on)
@@ -199,7 +305,7 @@ final class LibraryTrackTableViewTests: XCTestCase {
         XCTAssertEqual(table.accessibilityRole(), .table)
         let children = try XCTUnwrap(table.accessibilityChildren() as? [NSAccessibilityElement])
         XCTAssertEqual(children.count, 10, "visible rows only")
-        XCTAssertEqual(children[0].accessibilityLabel(), "Artist 1, Song, 6:42, 128 BPM")
+        XCTAssertEqual(children[0].accessibilityLabel(), "Artist 1, Song, 6:42, 128 BPM, not rated")
         children[2].setAccessibilitySelected(true)
         XCTAssertEqual(reported?.ids, [table.rows[2].id])
         XCTAssertEqual(children[2].isAccessibilitySelected(), true)

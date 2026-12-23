@@ -125,7 +125,8 @@ final class LibraryModuleContent: AmpXModuleContent {
         panels: LibraryPanelPresenting = AppKitLibraryPanels(),
         defaults: UserDefaults = .standard,
         analysisAccess: RekordboxAnalysisAccess? = nil,
-        tagWriter: (any TagWriting)? = nil
+        tagWriter: (any TagWriting)? = nil,
+        ratings: TrackRatings? = nil
     ) {
         self.toolbar = LibraryToolbarView(skin: skin)
         self.genreList = LibraryFacetListView(skin: skin, title: "GENRE")
@@ -144,6 +145,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.defaults = defaults
         self.analysisAccess = analysisAccess ?? RekordboxAnalysisAccess(defaults: defaults)
         self.injectedTagWriter = tagWriter
+        self.table.ratings = ratings
         self.preferences = LibraryModulePreferences.load(defaults)
         super.init(skin: skin)
 
@@ -555,6 +557,11 @@ final class LibraryModuleContent: AmpXModuleContent {
         info.isEnabled = row.isAvailable
         finder.isEnabled = row.isAvailable
         menu.items = [play, add, .separator(), info, finder]
+        if let ratings = self.table.ratings {
+            let urls = self.table.rows.filter { selected.contains($0.id) }.map(\.url)
+            let stars = Set(urls.map { ratings.stars(for: $0) })
+            menu.addItem(AmpXStars.menuItem(current: stars.count == 1 ? stars.first : nil) { ratings.rate($0, urls: urls) })
+        }
         return menu
     }
 

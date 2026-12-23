@@ -242,6 +242,28 @@ final class LibraryModuleContentTests: XCTestCase {
 
     // MARK: - Menus
 
+    func testRowMenuRatesTheSelection() async throws {
+        let (first, controller, _) = try await self.readyContent()
+        _ = first
+        let ratings = TrackRatings(
+            controller: controller, outside: OutsideRatingStore(fileURL: nil, writer: TagFileWriter(files: .live), ratingDelay: .seconds(60))
+        )
+        let content = LibraryModuleContent(
+            skin: ClassicModernSkin(), controller: controller, playlist: self.playlist, audioPlayer: nil,
+            panels: self.panels, defaults: self.defaults, ratings: ratings
+        )
+        content.frame = CGRect(origin: .zero, size: CGSize(width: 1000, height: 470))
+        self.contents.append(content)
+        await self.eventually { content.table.rows.count == 3 }
+        content.table.selection.selectAll(order: content.table.rows.prefix(2).map(\.id))
+        let menu = content.rowMenu(for: content.table.rows[0])
+        let four = try XCTUnwrap(menu.items.first { $0.title == "Rating" }?.submenu?.items[3])
+        _ = try (four.target as? NSObject)?.perform(XCTUnwrap(four.action))
+        XCTAssertEqual(content.table.rows.map { ratings.stars(for: $0.url) }, [4, 4, 0])
+        await ratings.finish()
+        await self.eventually { content.table.rows.map(\.rating) == [4, 4, 0] }
+    }
+
     func testRowMenuActsOnTheSelection() async throws {
         let content = await self.mixingContent()
         self.playlist.addTracks([Track(title: "Before", artist: "")])
