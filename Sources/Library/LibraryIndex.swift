@@ -277,7 +277,8 @@ actor LibraryIndex {
                 extras: [track.label, track.remixer, track.composer, track.grouping, track.mix]
             ),
             tempoSpread: track.tempoSpread,
-            hasPhrases: track.phrases != nil
+            hasPhrases: track.phrases != nil,
+            rating: track.rating
         )
     }
 }

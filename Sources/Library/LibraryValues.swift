@@ -30,6 +30,8 @@ struct LibraryRow: Identifiable, Hashable, Sendable {
     var tempoSpread: Double? = nil
     /// rekordbox phrase analysis is stored for this row.
     var hasPhrases = false
+    /// 0…5 stars; 0 is unrated.
+    var rating = 0
 
     /// A new playback occurrence each call: enqueuing the same row twice yields two playlist entries.
     func makeTrack() -> Track {
