@@ -36,6 +36,8 @@ final class DecksAudioEngine {
         let cueSend = AVAudioMixerNode()
         var file: AVAudioFile?
         var segmentStart = 0.0
+        /// Where the deck was last sent: it is heard from here on.
+        var seekPoint = 0.0
         /// The last position read while playing; the engine has none once CoreAudio has stopped it.
         var lastPosition = 0.0
         var isPlaying = false
@@ -49,6 +51,8 @@ final class DecksAudioEngine {
     /// 2026-12-21: 3,796–3,960 in steady state at rates 0.94–1.03, any buffer size). Subtracted so the position is the
     /// audible one, within ~4 ms.
     static let timePitchReadAhead = 3960.0
+    /// Frames until a deck that must stay on the beat starts: long enough for the engine to get it in time.
+    private static let startLead = 2205.0
 
     private let engine: AVAudioEngine
     private let decks = [Deck(), Deck()]
@@ -185,23 +189,35 @@ final class DecksAudioEngine {
         self.seek(deck: index, to: 0, play: false)
     }
 
-    func seek(deck index: Int, to time: Double, play: Bool) {
+    /// A new place is heard over 100 ms after the seek (measured 2026-12-23: 104–139 ms). With `keepingTime`, the deck
+    /// starts at a set moment, from where it would have got to by the time it is heard, so it stays on the beat.
+    func seek(deck index: Int, to time: Double, play: Bool, keepingTime: Bool = false) {
         let deck = self.decks[index]
         guard let file = deck.file else { return }
-        deck.player.stop()
         let rate = file.processingFormat.sampleRate
         let duration = Double(file.length) / rate
-        let start = min(max(time, 0), duration)
+        let seekPoint = min(max(time, 0), duration)
+        var start = seekPoint
+        var startTime: AVAudioTime?
+        if keepingTime, let now = deck.player.lastRenderTime, now.isSampleTimeValid {
+            let reached = time + (Self.startLead + Self.timePitchReadAhead) / rate
+            start = min(max(reached, 0), duration)
+            // Before the file's beginning, the deck waits instead.
+            let wait = Self.startLead + max(-reached, 0) * rate
+            startTime = AVAudioTime(sampleTime: now.sampleTime + AVAudioFramePosition(wait), atRate: now.sampleRate)
+        }
+        deck.player.stop()
         let frame = AVAudioFramePosition(start * rate)
         let count = AVAudioFrameCount(max(file.length - frame, 0))
         if count > 0 {
             deck.player.scheduleSegment(file, startingFrame: frame, frameCount: count, at: nil)
         }
         deck.segmentStart = start
-        deck.lastPosition = start
+        deck.seekPoint = seekPoint
+        deck.lastPosition = seekPoint
         deck.isPlaying = play
         if play {
-            deck.player.play()
+            deck.player.play(at: startTime)
         }
     }
 
@@ -225,8 +241,8 @@ final class DecksAudioEngine {
               let playerTime = deck.player.playerTime(forNodeTime: render), playerTime.sampleRate > 0
         else { return deck.lastPosition }
         let duration = Double(file.length) / file.processingFormat.sampleRate
-        let played = max(Double(playerTime.sampleTime) - Self.timePitchReadAhead, 0) / playerTime.sampleRate
-        deck.lastPosition = min(deck.segmentStart + played, duration)
+        let played = (Double(playerTime.sampleTime) - Self.timePitchReadAhead) / playerTime.sampleRate
+        deck.lastPosition = min(max(deck.segmentStart + played, deck.seekPoint), duration)
         return deck.lastPosition
     }
 

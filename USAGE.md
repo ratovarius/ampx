@@ -96,7 +96,7 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 
 - **Load:** `↑` / `↓` choose a track of the playlist; `Tab` loads it into deck 1, `\` into deck 2. A playing deck can't be loaded.
 - **Mouse:** drag knobs, faders and the jog wheels. `⌥`-click a knob to reset it.
-- **OUTPUTS** on the screen chooses the main and headphones outputs.
+- **OUTPUTS** on the screen chooses the main and headphones outputs. The headphones play the decks with **CUE** on; turn **MIX** to the right to add the main mix.
 - Hold `⌥` to see each control's key. **Help → Keyboard Shortcuts** shows them on a keyboard you can try.
 - Beat lines, **BEAT SYNC** and rekordbox's hot cues need tracks from the library (see Automix, steps 1 and 2).
 

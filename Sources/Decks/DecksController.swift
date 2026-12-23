@@ -42,6 +42,9 @@ final class DecksController {
     @ObservationIgnored private var pendingLoads: [Int: Task<Void, Never>] = [:]
     /// Clock ticks left before a mouse bend ends, by deck.
     @ObservationIgnored private var bendTicks: [Int: Int] = [:]
+    /// Beats the synced deck should stay behind the other: 0 once BEAT SYNC lined them up, or where a jog nudge or a
+    /// jump left them. Nil until the next clock tick measures it.
+    @ObservationIgnored private var syncOffset: Double?
     /// Seconds of track per jog turn: SHIFT search, and paused (one turn of a 33⅓ rpm record).
     private static let searchPerTurn = 20.0
     private static let nudgePerTurn = 1.8
@@ -133,9 +136,11 @@ final class DecksController {
         let commands = transport.playPressed(isPlaying: self.decks[deck].isPlaying)
         self.decks[deck].transport = transport
         if commands == [.play], self.decks[deck].sync, self.decks[1 - deck].isPlaying {
+            self.decks[deck].isPlaying = true
             self.alignPhase(deck)
+        } else {
+            self.run(commands, deck: deck)
         }
-        self.run(commands, deck: deck)
     }
 
     func pad(_ pad: Int, deck: Int) {
@@ -147,13 +152,18 @@ final class DecksController {
         }
         let commands = transport.padPressed(pad, position: self.currentPosition(deck), isPlaying: self.decks[deck].isPlaying)
         self.decks[deck].transport = transport
-        self.run(commands, deck: deck)
+        self.run(commands, deck: deck, keepingTime: transport.quantize && transport.grid != nil)
     }
 
     func seek(deck: Int, to time: Double) {
+        self.seek(deck: deck, to: time, keepingTime: false)
+    }
+
+    private func seek(deck: Int, to time: Double, keepingTime: Bool) {
         guard self.decks[deck].track != nil else { return }
-        self.engine.seek(deck: deck, to: time, play: self.decks[deck].isPlaying)
+        self.engine.seek(deck: deck, to: time, play: self.decks[deck].isPlaying, keepingTime: keepingTime)
         self.decks[deck].position = self.engine.position(deck: deck) ?? time
+        self.syncOffset = nil
     }
 
     func search(deck: Int, by seconds: Double) {
@@ -166,7 +176,8 @@ final class DecksController {
         }
     }
 
-    private func run(_ commands: [DeckCommand], deck: Int) {
+    /// `keepingTime`: a jump of a playing deck stays on the beat.
+    private func run(_ commands: [DeckCommand], deck: Int, keepingTime: Bool = false) {
         for command in commands {
             switch command {
             case .play:
@@ -176,7 +187,11 @@ final class DecksController {
                 self.engine.pause(deck: deck)
                 self.decks[deck].isPlaying = false
             case let .seek(time):
-                self.engine.seek(deck: deck, to: time, play: self.decks[deck].isPlaying)
+                let staysOnBeat = keepingTime && self.decks[deck].isPlaying
+                self.engine.seek(deck: deck, to: time, play: self.decks[deck].isPlaying, keepingTime: staysOnBeat)
+                if !staysOnBeat {
+                    self.syncOffset = nil
+                }
             }
         }
         self.decks[deck].position = self.engine.position(deck: deck) ?? self.decks[deck].position
@@ -207,7 +222,7 @@ final class DecksController {
         }
     }
 
-    /// Moves the deck, by at most half a beat, onto the other deck's beat.
+    /// Moves the playing deck, by at most half a beat, onto the other deck's beat.
     private func alignPhase(_ deck: Int) {
         let leader = 1 - deck
         guard let followerGrid = self.decks[deck].info?.grid, let leaderGrid = self.decks[leader].info?.grid else { return }
@@ -217,7 +232,8 @@ final class DecksController {
             leaderGrid: leaderGrid,
             leaderTime: self.currentPosition(leader)
         )
-        self.seek(deck: deck, to: self.currentPosition(deck) + offset)
+        self.seek(deck: deck, to: self.currentPosition(deck) + offset, keepingTime: true)
+        self.syncOffset = 0
     }
 
     func setTempoSlider(_ value: Double, deck: Int) {
@@ -278,7 +294,26 @@ final class DecksController {
               )
         else { return }
         self.decks[deck].tempo.syncRate = rate
+        self.decks[deck].tempo.syncTrim = self.syncTrim(deck)
         self.pushRate(deck)
+    }
+
+    /// The time-pitch unit rounds its rate, so matched tempos alone drift apart by up to 1 ms per second.
+    private func syncTrim(_ deck: Int) -> Double {
+        let follower = self.decks[deck]
+        let leader = self.decks[1 - deck]
+        guard follower.isPlaying, leader.isPlaying, follower.tempo.bend == 0, leader.tempo.bend == 0,
+              let followerGrid = follower.info?.grid, let leaderGrid = leader.info?.grid
+        else {
+            self.syncOffset = nil
+            return 0
+        }
+        let behind = leaderGrid.beat(at: leader.position) - followerGrid.beat(at: follower.position)
+        guard let syncOffset = self.syncOffset else {
+            self.syncOffset = behind
+            return 0
+        }
+        return BeatSync.trim(beatsBehind: behind - syncOffset, bpm: followerGrid.localBPM(at: follower.position))
     }
 
     private func pushRate(_ deck: Int) {

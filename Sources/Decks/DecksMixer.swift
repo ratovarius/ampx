@@ -24,7 +24,7 @@ struct DecksMixer: Equatable, Sendable {
     var masterLevel = 0.8
     var masterCue = false
     /// 0 is CUE only, 1 is master (MST) only.
-    var headphonesMix = 0.5
+    var headphonesMix = 0.0
     var headphonesLevel = 0.7
 
     /// −∞ … +9 dB, unity at the centre.

@@ -22,11 +22,13 @@ struct DeckTempo: Equatable, Sendable {
     var bend: Double = 0
     /// Set while BEAT SYNC is on; overrides the slider.
     var syncRate: Double?
+    /// BEAT SYNC's small correction that keeps the beats together, as a fraction. Not shown on screen.
+    var syncTrim: Double = 0
     /// The tempo BEAT SYNC left behind, held until the slider moves.
     private(set) var heldRate: Double?
 
     var rate: Double {
-        self.baseRate * (1 + self.bend)
+        self.baseRate * (1 + self.bend) * (1 + self.syncTrim)
     }
 
     /// The tempo change shown on screen, without the bend.
@@ -53,6 +55,7 @@ struct DeckTempo: Equatable, Sendable {
         guard let syncRate = self.syncRate else { return }
         self.heldRate = syncRate
         self.syncRate = nil
+        self.syncTrim = 0
     }
 }
 
@@ -66,15 +69,17 @@ enum BeatSync {
     }
 
     static func phaseOffset(followerGrid: MixGrid, followerTime: Double, leaderGrid: MixGrid, leaderTime: Double) -> Double {
-        let leaderPhase = Self.fraction(leaderGrid.beat(at: leaderTime))
-        let followerPhase = Self.fraction(followerGrid.beat(at: followerTime))
-        var delta = leaderPhase - followerPhase
-        if delta > 0.5 { delta -= 1 }
-        if delta <= -0.5 { delta += 1 }
-        return delta * 60 / followerGrid.localBPM(at: followerTime)
+        let beats = self.nearest(leaderGrid.beat(at: leaderTime) - followerGrid.beat(at: followerTime))
+        return beats * 60 / followerGrid.localBPM(at: followerTime)
     }
 
-    private static func fraction(_ beat: Double) -> Double {
-        beat - beat.rounded(.down)
+    /// The speed-up that brings a deck `beatsBehind` back in about half a second, at most 1%, too little to hear.
+    static func trim(beatsBehind: Double, bpm: Double) -> Double {
+        min(max(self.nearest(beatsBehind) * 60 / bpm * 2, -0.01), 0.01)
+    }
+
+    /// A distance in beats without its whole beats: above −0.5, up to 0.5.
+    private static func nearest(_ beats: Double) -> Double {
+        beats - (beats - 0.5).rounded(.up)
     }
 }

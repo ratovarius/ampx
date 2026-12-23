@@ -36,6 +36,11 @@ final class DecksMixerTests: XCTestCase {
         XCTAssertEqual(mixer.channelGain(0), 0.7071 * 0.25, accuracy: 1e-4)
     }
 
+    func testHeadphonesStartWithOnlyCuedChannels() {
+        XCTAssertEqual(DecksMixer().headphoneGains.cue, 1)
+        XCTAssertEqual(DecksMixer().headphoneGains.master, 0)
+    }
+
     func testHeadphoneGains() {
         var mixer = DecksMixer()
         mixer.headphonesMix = 0

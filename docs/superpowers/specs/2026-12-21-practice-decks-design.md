@@ -121,7 +121,7 @@ Behaviour as the manual gives it for rekordbox, unless marked.
 | **CUE** | Paused: sets the cue point here. Playing: returns to the cue point and pauses (Back Cue). Held while at the cue point: plays until released (Cue Point Sampler). **SHIFT + CUE**: back to the start of the track |
 | **TEMPO** slider | Playing speed, ± the current range. Up is minus, down is plus (as printed). Default range ±10% |
 | **SHIFT + BEAT SYNC** | Cycles the TEMPO range: ±6% → ±10% → ±16% → ±6% (WIDE left out) |
-| **BEAT SYNC** | Matches this deck's tempo and beat phase to the other deck, if both have a beatgrid. If this deck is paused, it starts in phase on PLAY. While on, the TEMPO slider is ignored. Pressed again: cancels, and the deck **keeps its current tempo** until the slider is moved. The sync master is simply the other deck |
+| **BEAT SYNC** | Matches this deck's tempo and beat phase to the other deck, if both have a beatgrid. If this deck is paused, it starts in phase on PLAY. While on, the TEMPO slider is ignored. Pressed again: cancels, and the deck **keeps its current tempo** until the slider is moved. The sync master is simply the other deck. The beats stay together while it is on, and a jog nudge is kept |
 | **Jog wheel** | As with Vinyl mode off, the whole wheel does the same thing. **Playing:** turning bends the pitch by the turn rate, then the speed returns. **Paused:** turning moves the track slowly back or forward, to find the first beat by hand. **SHIFT + turn**: fast search |
 | **HOT CUE** pads 1–8 | Empty pad: sets a hot cue here. Set pad: jumps there and plays, also when paused. **SHIFT + pad**: deletes it. Hot cues from the rekordbox export appear on their pads. Session only |
 | **SHIFT** | Modifier, as on the hardware |
@@ -149,7 +149,7 @@ Behaviour as the manual gives it for rekordbox, unless marked.
 | **Channel faders**, **crossfader** | Volume; crossfader with a constant-power curve (my call) |
 | **MASTER LEVEL** | Master volume |
 | **Master CUE** | Sends the master to the headphones, together with any cued channels |
-| **Headphones MIX** | Balance between cued channels (CUE) and master (MST) |
+| **Headphones MIX** | Balance between cued channels (CUE) and master (MST). Starts at CUE, so only cued channels are heard (user, 2026-12-23) |
 | **Headphones LEVEL** | Headphone volume |
 | MIC LEVEL, SMART CFX, SMART FADER, Beat FX | Dimmed, inactive |
 
