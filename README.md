@@ -19,6 +19,7 @@ A native macOS music player with the Winamp workflow (compact player, equalizer,
 - Mini visualizer with 8 modes and color palettes
 - Every part is its own window: they snap and move together, and any of them collapses or closes
 - Media keys and macOS Now Playing
+- Built-in Help (`⌘?`) with live pictures of every window to try
 
 <img src="docs/images/visualizers.png" alt="Mini visualizer modes: classic spectrum, mirrored spectrum, waterfall, line waveform" width="480">
 

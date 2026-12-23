@@ -2,6 +2,8 @@
 
 AmpX opens as three windows docked together: **Player**, **Equalizer** and **Playlist**.
 
+New here? Press `⌘?` in the app (**Help → AmpX Help**): it explains every part of every window, with pictures to try.
+
 ## Add music
 
 - Drag files, folders or M3U playlists onto the Player or the Playlist
@@ -90,7 +92,7 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 
 ## Keyboard shortcuts
 
-Also in the app: **Help → Keyboard Shortcuts**.
+Also in the app, on a keyboard you can try: **Help → Keyboard Shortcuts**. Nothing you press there reaches the player.
 
 | Key | Action |
 |---|---|

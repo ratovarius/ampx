@@ -234,7 +234,8 @@ struct HelpPart {
         HelpPart("Auto-add", "When the Playlist ends, adds a track that mixes well.", labelled("Auto-add")),
         HelpPart(
             "The two tracks",
-            "The playing track is green and the next one is blue. The white line is now, and the amber line is where the bass changes over.",
+            "The playing track is green and the next one is blue. The white line is now, "
+                + "and the amber line is where the bass changes over.",
             kind(AutomixWaveformView.self)
         ),
         HelpPart(

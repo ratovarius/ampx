@@ -17,7 +17,7 @@ final class HelpSamplesTests: XCTestCase {
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()
         )
-        self.playlist.addTracks([Track(title: "One", artist: "Real"), Track(title: "Two", artist: "Real"), Track(title: "Three", artist: "Real")])
+        self.playlist.addTracks(["One", "Two", "Three"].map { Track(title: $0, artist: "Real") })
         self.samples = HelpSamples(skin: ClassicModernSkin(), audioPlayer: self.player, playlistManager: self.playlist)
         self.window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
     }
@@ -52,14 +52,26 @@ final class HelpSamplesTests: XCTestCase {
 
     func testSamplesNeverTouchTheRealThings() async throws {
         let tracks = self.playlist.tracks.map(\.id)
-        let before = (self.playlist.currentIndex, self.playlist.shuffleEnabled, self.playlist.repeatEnabled, self.player.volume, self.player.balance)
+        let before = (
+            self.playlist.currentIndex,
+            self.playlist.shuffleEnabled,
+            self.playlist.repeatEnabled,
+            self.player.volume,
+            self.player.balance
+        )
         let defaults = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") as NSDictionary?
         for id in self.ids {
             _ = self.stage(id)
         }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(self.playlist.tracks.map(\.id), tracks)
-        let after = (self.playlist.currentIndex, self.playlist.shuffleEnabled, self.playlist.repeatEnabled, self.player.volume, self.player.balance)
+        let after = (
+            self.playlist.currentIndex,
+            self.playlist.shuffleEnabled,
+            self.playlist.repeatEnabled,
+            self.player.volume,
+            self.player.balance
+        )
         XCTAssertTrue(before == after)
         XCTAssertNil(self.player.testing_lastTransportAction)
         XCTAssertEqual(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") as NSDictionary?, defaults)
@@ -83,11 +95,17 @@ final class HelpSamplesTests: XCTestCase {
         for (id, label) in [(AmpXModuleID.player, "Play"), (.playlist, "ADD"), (.library, "FOLDERS"), (.automix, "Automix on")] {
             let stage = self.stage(id, scale: 0.8)
             let key = try XCTUnwrap(self.button(label, in: stage), label)
-            XCTAssertNil(stage.hitTest(stage.superview!.convert(CGPoint(x: key.bounds.midX, y: key.bounds.midY), from: key)), label)
+            XCTAssertNil(
+                try stage.hitTest(XCTUnwrap(stage.superview?.convert(CGPoint(x: key.bounds.midX, y: key.bounds.midY), from: key))),
+                label
+            )
         }
         let stage = self.stage(.automix, scale: 1.55) { [($0.content as? AutomixModuleContent)?.bassSwapKey].compactMap(\.self) }
         let key = try XCTUnwrap(self.button("Bass Swap", in: stage))
-        XCTAssertTrue(stage.hitTest(stage.superview!.convert(CGPoint(x: key.bounds.midX, y: key.bounds.midY), from: key)) === key)
+        XCTAssertTrue(
+            try stage
+                .hitTest(XCTUnwrap(stage.superview?.convert(CGPoint(x: key.bounds.midX, y: key.bounds.midY), from: key))) === key
+        )
         XCTAssertEqual(stage.accessibilityChildren()?.count, 1)
     }
 

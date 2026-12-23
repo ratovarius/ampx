@@ -1,7 +1,7 @@
 # First use: design
 
 **Status:** direction approved 2026-12-23. Step 1 is built (PR #24; plan `docs/superpowers/plans/2026-12-23-first-use-fixes.md`).
-Step 2's mockup was approved the same day; its plan is `docs/superpowers/plans/2026-12-23-help-window.md`.
+Step 2's mockup was approved the same day and is built (plan `docs/superpowers/plans/2026-12-23-help-window.md`).
 
 ## Why
 
