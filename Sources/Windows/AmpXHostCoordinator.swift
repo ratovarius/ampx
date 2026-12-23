@@ -444,7 +444,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         if let playerContent = self.moduleViews[.player]?.content as? PlayerModuleContent {
             playerContent.updateModuleToggleStates(
                 eqOpen: !self.state.closed.contains(.equalizer),
-                plOpen: !self.state.closed.contains(.playlist)
+                plOpen: !self.state.closed.contains(.playlist),
+                libraryOpen: !self.state.closed.contains(.library)
             )
         }
     }
