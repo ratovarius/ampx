@@ -225,8 +225,23 @@ final class AmpXMenuBuilderTests: XCTestCase {
 
     func testPlayerMenuLeavesLibraryFoldersToTheFileMenu() {
         let menu = AmpXMenuBuilder.makePlayerMenu(application: self.makeApplication())
-        XCTAssertNotNil(menu.item(withTitle: "Add Folder…"))
-        XCTAssertNil(menu.item(withTitle: "Add Library Folder…"))
+        XCTAssertNotNil(menu.item(withTitle: "Add Folder to Playlist…"))
+        XCTAssertNil(menu.item(withTitle: "Add Folder to Library…"))
+    }
+
+    func testPlayerMenuListsEveryWindow() throws {
+        let application = self.makeApplication()
+        let menu = AmpXMenuBuilder.makePlayerMenu(application: application)
+        let titles = menu.items.map(\.title)
+        let start = try XCTUnwrap(titles.firstIndex(of: "Equalizer"))
+        let windows = ["Equalizer", "Playlist", "Library", "Automix", "Decks"] + (application.hosts.isEntheaEnabled ? ["Visualizer"] : [])
+        XCTAssertEqual(Array(titles[start...]), windows + ["", "Keyboard Shortcuts", "", "Quit AmpX"])
+        let library = try XCTUnwrap(menu.item(withTitle: "Library"))
+        XCTAssertTrue(application.validateMenuItem(library))
+        XCTAssertEqual(library.state, .off)
+        application.toggleLibrary(nil)
+        XCTAssertTrue(application.validateMenuItem(library))
+        XCTAssertEqual(library.state, .on, "checked while its window is open")
     }
 
     func testPlaybackShortcutsAndToggles() throws {

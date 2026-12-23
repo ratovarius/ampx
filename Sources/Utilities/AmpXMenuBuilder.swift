@@ -22,6 +22,10 @@ enum AmpXMenuBuilder {
         menu.addItem(.separator())
         self.appendTransportItems(to: menu, application: application)
         menu.addItem(.separator())
+        self.appendWindowItems(to: menu, application: application)
+        menu.addItem(.separator())
+        self.appendShortcutsItem(to: menu, application: application)
+        menu.addItem(.separator())
         menu.addItem(
             titled: "Quit AmpX",
             action: #selector(NSApplication.terminate(_:)),
@@ -284,6 +288,20 @@ enum AmpXMenuBuilder {
     @MainActor
     private static func makeViewMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "View")
+        self.appendWindowItems(to: menu, application: application)
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewItem.remainingTime.rawValue,
+            action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
+            target: application,
+            keyEquivalent: "t",
+            modifiers: .command
+        )
+        return self.titled("View", submenu: menu)
+    }
+
+    @MainActor
+    private static func appendWindowItems(to menu: NSMenu, application: AmpXApplicationController) {
         menu.addItem(
             titled: AmpXMenuCatalog.ViewPanel.equalizer.rawValue,
             action: #selector(AmpXApplicationController.toggleEqualizer(_:)),
@@ -320,15 +338,6 @@ enum AmpXMenuBuilder {
                 target: application
             )
         }
-        menu.addItem(.separator())
-        menu.addItem(
-            titled: AmpXMenuCatalog.ViewItem.remainingTime.rawValue,
-            action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
-            target: application,
-            keyEquivalent: "t",
-            modifiers: .command
-        )
-        return self.titled("View", submenu: menu)
     }
 
     @MainActor
@@ -374,13 +383,18 @@ enum AmpXMenuBuilder {
     @MainActor
     private static func makeHelpMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "Help")
+        self.appendShortcutsItem(to: menu, application: application)
+        NSApp.helpMenu = menu
+        return self.titled("Help", submenu: menu)
+    }
+
+    @MainActor
+    private static func appendShortcutsItem(to menu: NSMenu, application: AmpXApplicationController) {
         menu.addItem(
             titled: "Keyboard Shortcuts",
             action: #selector(AmpXApplicationController.showKeyboardShortcuts(_:)),
             target: application
         )
-        NSApp.helpMenu = menu
-        return self.titled("Help", submenu: menu)
     }
 
     private static func fileModifiers(command: Bool, shift: Bool) -> NSEvent.ModifierFlags {

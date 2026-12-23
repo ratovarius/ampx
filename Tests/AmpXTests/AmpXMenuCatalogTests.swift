@@ -7,8 +7,8 @@ final class AmpXMenuCatalogTests: XCTestCase {
             AmpXMenuCatalog.FileItem.allCases.map(\.rawValue),
             [
                 "Add Files…",
-                "Add Folder…",
-                "Add Library Folder…",
+                "Add Folder to Playlist…",
+                "Add Folder to Library…",
                 "Load Playlist…",
                 "Save Playlist…",
                 "Export Playlist for rekordbox…",
