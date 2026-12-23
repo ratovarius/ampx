@@ -38,11 +38,13 @@ An existing FLAC and M4A kept their key although the XML had none. Existing trac
 
 ## What the user sees
 
-- **Rating while listening:** `1`-`5` rates the **playing** track and `0` clears it, in every AmpX window except Decks and while typing in a text field. It is always the playing track, never the selection, so a leftover selection can't take the stars by mistake.
-- **Player:** five small stars for the playing track. A click sets them; clicking the current rating clears it. Their place is settled with a mockup before any drawing code.
-- **Library:** a sortable RATING column, visible by default. Stars are clickable, and right-click ▸ Rating applies to all selected rows.
-- **Playlist:** right-click ▸ Rating, for the selected rows. No stars in the rows.
-- **Tracks outside every library folder** can't be rated: their stars are dimmed, with the tooltip "Add this song's folder to the Library to rate it".
+- **Rating is by clicking the stars.** Empty stars are always visible. Those up to the pointer light up; a click sets them, and clicking the current rating clears it. There are no keyboard shortcuts (the user's decision).
+- **Player:** five stars for the playing track. Their place is the user's choice between two [mockups](./track-ratings/stars-mockup.png): beside the song name (recommended: larger targets, less room for the name) or under the clock (smaller targets, full name).
+- **Library:** a sortable RATING column after TITLE, visible by default. Right-click ▸ Rating applies to all selected rows.
+- **Playlist:** stars in every row, left of the duration, so a song can be rated without playing it. The title is clipped before them, and the `AUTO` and rehearsal marks move left of them. Right-click ▸ Rating applies to the selected rows.
+- **A click on a star** only rates: it never selects, plays or drags the row.
+- **Any track can be rated**, inside or outside the Library folders. See "Tracks outside the Library".
+- **Colours:** green for lit stars and a dim green outline for empty ones, like the other displays. Gold stays reserved for menus and branding.
 - **In rekordbox:** a playlist named **From AmpX** in the rekordbox xml section. Select all, Import To Collection.
 - **Footer:** `REKORDBOX 14:30 · 7 TO IMPORT` while the playlist has tracks. The rekordbox report lists them.
 
@@ -56,6 +58,12 @@ Only folders that hold a rekordbox export at their top level take part, so a pre
 - **Changed:** in the latest export with a different rating, where the change was made in AmpX.
 
 A track leaves the playlist when an export shows the same rating.
+
+### Tracks outside the Library
+
+- AmpX keeps their rating in its own list and writes it to the file under the same rules as any other track.
+- When the file later turns up in a Library folder, its row takes over the rating. It is matched by the file's identity on disk, then by content fingerprint, then by the stars in its tag. The fingerprint is refreshed after each tag write, because writing changes it.
+- They don't appear in From AmpX until they are in a folder with a rekordbox export, so previews never reach rekordbox by accident.
 
 ### Who wins
 
@@ -88,7 +96,7 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 
 - Existing `POPM` frames (Traktor and Windows Media Player leave theirs) all get the new value and keep their owner and play counter. With none, AmpX adds one with an empty owner, the form that worked in the test.
 - It is always on, because the user asked for it by rating, and is separate from *Keep rekordbox Data in File Tags*.
-- It goes through the existing safe write: hidden copy, read-back, duration and other-tags check, atomic replace. It waits about two seconds after the last press, and runs in the scanner's queue.
+- It goes through the existing safe write: hidden copy, read-back, duration and other-tags check, atomic replace. It waits about two seconds after the last click, and runs in the scanner's queue.
 - A read-only or damaged file keeps its rating in the library. The failure goes to the log and the tag report, with no alert.
 - A file **new to the library** starts with the stars in its tag. After that the library is the source, and an outside tag edit does not change the rating.
 
@@ -97,9 +105,9 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 - **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`, a lightweight migration. When it is nil, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
 - **`RekordboxImportPlanner`:** the three-way rule replaces the current one, where a user rating is never updated.
 - **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
+- **Outside ratings:** a new `OutsideRating` model in Schema V4 (path, file identity, fingerprint, rating, date), read by the Player and the Playlist for tracks with no Library row.
 - **`LibraryStore`:** a `setRating` for row IDs, publishing the usual `LibraryChange`.
 - **`AmpXTagFile`, `TagWriteService`:** a rating field, handled apart from the text fields because `POPM` holds a number and an owner.
-- **`AmpXKeyRouter`:** plain digits are free. `⌥3` (Get Info) and `⌘⇧1`-`⌘⇧3` (Playlist sorting) stay as they are.
 
 ## Checks before building the UI
 
@@ -116,7 +124,7 @@ Done first, on copies of real tracks. Any of these can change the design.
 - Inbox, filing and previews (parts 2 and 3).
 - Writing rekordbox's database. The XML writer is one component so that a direct writer could replace it later: off by default, rating only, rekordbox closed, backup first.
 - Half stars, colours, My Tags and comments.
-- Rating from the Decks window, or from macOS media controls.
+- Rating from the keyboard, the Decks window, the compact windows or macOS media controls.
 
 ## Failure would be
 
@@ -128,7 +136,8 @@ Losing cues or grids in rekordbox, rating the wrong track, damaging a music file
 - **Playlist membership:** new, changed, below 3 stars, folder without an export, and leaving after a matching export.
 - **Writer:** rating scale, accented names, `#` and `&` in paths, an empty playlist, and no rewrite when nothing changed. The output parses with `RekordboxCollectionParser`.
 - **Tags:** round trip per format, foreign `POPM` frames kept, clearing, and an unwritable file.
-- **Keys:** `0`-`5` rate the playing track with each window focused, and do nothing in a text field or with nothing playing.
+- **Stars:** hit areas, hover, set and clear in the Player, Library and Playlist; a star click leaves the selection and playback alone.
+- **Outside tracks:** rate, relaunch, move into a Library folder and keep the rating, including for a format with no file tag.
 - **By hand:** rate a new FLAC and a new MP3, import, close rekordbox, and see both leave From AmpX. Then change a rating in rekordbox and see it arrive in AmpX.
 
 ## Done when
