@@ -64,7 +64,7 @@ struct MixesWellResult: Equatable, Sendable {
 }
 
 /// Tracks that mix well with a reference (DJ mode spec Revision 2 § MIXES WELL), and the pick that continues a set
-/// when the Playlist runs out (§ Continue with MIXES WELL). Pure: callers pass rows and the tempo to match.
+/// when the Playlist runs out. Pure: callers pass rows and the tempo to match.
 enum MixesWell {
     static let tempoWindow = 0.06
 
@@ -104,20 +104,26 @@ enum MixesWell {
         return MixesWellResult(matches: self.ranked(matches), chapter: self.ranked(chapter))
     }
 
+    /// The next AUTO track: same genre and compatible key, else compatible key, else any; closest tempo first in each
+    /// (Automix window spec § AUTO-ADD picks).
     static func nextPick(reference: LibraryRow, tempo: Double, pool: [LibraryRow], excluded: Set<UUID>) -> LibraryRow? {
         let eligible = pool.filter {
             $0.id != reference.id && !excluded.contains($0.id) && $0.isAvailable
                 && [.steady, .drifting].contains($0.trackClass)
         }
-        if let match = self.matches(reference: reference, tempo: tempo, rows: eligible).matches.first {
-            return match.row
+        let compatible = self.closest(self.matches(reference: reference, tempo: tempo, rows: eligible).matches.map(\.row), to: tempo)
+        let sameGenre = compatible.first { row in
+            guard let genre = reference.genre, !genre.isEmpty else { return false }
+            return row.genre?.caseInsensitiveCompare(genre) == .orderedSame
         }
-        return eligible
-            .filter { ($0.bpm ?? 0) > 0 }
-            .min { lhs, rhs in
-                let left = abs(lhs.bpm! - tempo), right = abs(rhs.bpm! - tempo)
-                return left != right ? left < right : lhs.title < rhs.title
-            }
+        return sameGenre ?? compatible.first ?? self.closest(eligible, to: tempo).first
+    }
+
+    /// Rows with a tempo, closest to `tempo` first.
+    private static func closest(_ rows: [LibraryRow], to tempo: Double) -> [LibraryRow] {
+        rows.compactMap { row in row.bpm.flatMap { $0 > 0 ? (row: row, distance: abs($0 - tempo)) : nil } }
+            .sorted { ($0.distance, $0.row.title) < ($1.distance, $1.row.title) }
+            .map(\.row)
     }
 
     private static func ranked(_ matches: [MixesWellMatch]) -> [MixesWellMatch] {

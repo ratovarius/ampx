@@ -1,8 +1,12 @@
 import AppKit
 
-/// Footer row (Library Module spec § Layout): result summary LCD, scan status LED, n MISSING, ROOTS ▾, ENQUEUE.
+/// Footer row (Library Module spec § Layout): result summary LCD, scan status LED, n MISSING, FOLDERS ▾, ADD TO PLAYLIST.
 final class LibraryFooterView: AmpXDrawingView {
     static let height: CGFloat = 34
+    /// Room right of ADD TO PLAYLIST for the window's resize grip.
+    private static let gripClearance: CGFloat = 16
+    private static let summaryFontSize: CGFloat = 12
+    private static let summaryInset: CGFloat = 10
 
     let missingButton: AmpXButton
     let rootsButton: AmpXButton
@@ -24,15 +28,23 @@ final class LibraryFooterView: AmpXDrawingView {
         self.rekordboxButton = AmpXButton(skin: skin)
         super.init(skin: skin)
         self.rekordboxButton.isHidden = true
-        self.rootsButton.label = "ROOTS"
-        self.rootsButton.style = .menu
-        self.enqueueButton.label = "ENQUEUE"
+        self.rootsButton.label = "FOLDERS"
+        self.rootsButton.icon = .dropdown
+        self.rootsButton.iconColor = skin.faceInk
+        self.rootsButton.iconRect = CGRect(x: 80, y: 11, width: 8, height: 6)
+        self.rootsButton.labelBaselineOrigin = CGPoint(x: 14, y: 19)
+        self.enqueueButton.label = "ADD TO PLAYLIST"
         self.missingButton.showsActiveIndicator = true
+        self.missingButton.isToggle = true
         self.missingButton.isHidden = true
         for button in [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton] {
             button.applyKeyLabelStyle()
             addSubview(button)
         }
+        self.missingButton.toolTip = "Show only tracks whose file is missing"
+        self.rekordboxButton.toolTip = "Show the last rekordbox sync report"
+        self.rootsButton.toolTip = "Library folders and rekordbox options"
+        self.enqueueButton.toolTip = "Add the selected tracks to the Playlist"
         self.missingButton.action = { [weak self] in self?.onToggleMissing?() }
         self.enqueueButton.action = { [weak self] in self?.onEnqueue?() }
         self.rekordboxButton.action = { [weak self] in self?.onRekordboxClick?() }
@@ -84,15 +96,27 @@ final class LibraryFooterView: AmpXDrawingView {
     }
 
     private var summaryRect: CGRect {
-        CGRect(x: 0, y: 3, width: max(0, bounds.width * 0.32), height: bounds.height - 6)
+        let text = AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize).measuredSize(skin: skin)
+        return CGRect(x: 0, y: 3, width: text.width + Self.summaryInset * 2, height: bounds.height - 6)
+    }
+
+    private var lampRect: CGRect {
+        CGRect(x: self.summaryRect.maxX + 16, y: bounds.midY - 4, width: 8, height: 8)
+    }
+
+    /// The status yields to the buttons at narrow widths (rekordbox indicator plus MISSING at 910 pt).
+    var displayedStatus: String {
+        let buttonsStart = [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton]
+            .filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.width
+        return LibraryTrackTableView.fittedText(self.statusText, width: max(0, buttonsStart - self.lampRect.maxX - 16), skin: skin)
     }
 
     override func layout() {
         super.layout()
         let height: CGFloat = 28
         let y = (bounds.height - height) / 2
-        var x = bounds.width
-        let buttons = [(self.enqueueButton, CGFloat(96)), (self.rootsButton, 96), (self.rekordboxButton, 150), (self.missingButton, 120)]
+        var x = bounds.width - Self.gripClearance
+        let buttons = [(self.enqueueButton, CGFloat(136)), (self.rootsButton, 102), (self.rekordboxButton, 150), (self.missingButton, 120)]
         for (button, width) in buttons where !button.isHidden {
             x -= width
             button.frame = CGRect(x: x, y: y, width: width, height: height)
@@ -103,23 +127,13 @@ final class LibraryFooterView: AmpXDrawingView {
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let well = self.summaryRect
-        let path = CGPath(roundedRect: well, cornerWidth: 2, cornerHeight: 2, transform: nil)
-        context.addPath(path)
-        context.setFillColor(skin.display.cgColor)
-        context.fillPath()
-        let baseline = well.midY + 5
-        AmpXLabel(text: self.summaryText, color: skin.green, fontSize: 14)
-            .draw(x: well.minX + 10, baseline: baseline, context: context, skin: skin)
+        skin.displayWell(well, in: context, backingScale: window?.backingScaleFactor ?? 1)
+        AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize)
+            .draw(x: well.minX + Self.summaryInset, baseline: well.midY + 4, context: context, skin: skin)
 
-        let ledX = well.maxX + 16
-        let led = CGRect(x: ledX, y: bounds.midY - 4, width: 8, height: 8)
-        context.setFillColor((self.isScanning ? skin.orange : skin.green).cgColor)
-        context.fill(led)
-        // The status yields to the buttons at narrow widths (rekordbox indicator plus MISSING at 910 pt).
-        let buttonsStart = [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton]
-            .filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.width
-        let status = LibraryTrackTableView.fittedText(self.statusText, width: max(0, buttonsStart - led.maxX - 16), skin: skin)
-        AmpXLabel(text: status, color: skin.text, fontSize: 12, weight: .medium)
-            .draw(x: led.maxX + 8, baseline: bounds.midY + 4, context: context, skin: skin)
+        let lamp = self.lampRect
+        (self.isScanning ? AmpXLamp.busy : .on).draw(in: lamp, context: context)
+        AmpXLabel(text: self.displayedStatus, color: skin.text, fontSize: 12, weight: .medium)
+            .draw(x: lamp.maxX + 8, baseline: bounds.midY + 4, context: context, skin: skin)
     }
 }

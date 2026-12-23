@@ -19,34 +19,18 @@ final class TempoPlanTests: XCTestCase {
     }
 }
 
-/// DJ mode spec Revision 2 § Tempo: glide back.
-final class TempoPlanGlideTests: XCTestCase {
-    private func step(_ current: Double, original: Double = 124, next: Double?) -> Double {
-        TempoPlan.glideStep(currentBPM: current, originalBPM: original, nextBPM: next, speedPer4Bars: 0.1)
+/// Automix sound spec § Tempo. 60 s at 128 BPM is 32 bars.
+final class TempoEaseTests: XCTestCase {
+    func testEasesDownInEqualStepsToExactlyOne() {
+        let ease = TempoEase(startRate: 1.032, originalBPM: 128)
+        XCTAssertEqual(ease.rate(afterBars: 0), 1.032, accuracy: 1e-12)
+        XCTAssertEqual(ease.rate(afterBars: 1), 1.031, accuracy: 1e-12)
+        XCTAssertEqual(ease.rate(afterBars: 16), 1.016, accuracy: 1e-12)
+        XCTAssertEqual(ease.rate(afterBars: 32), 1)
+        XCTAssertEqual(ease.rate(afterBars: 40), 1)
     }
 
-    func testGlideMovesTowardOriginalWhenNextLiesThatWay() {
-        XCTAssertEqual(self.step(128, next: 122), 127.975, accuracy: 1e-9)
-    }
-
-    func testGlideHoldsWhenNextLiesTheOtherWay() {
-        XCTAssertEqual(self.step(128, next: 130), 128)
-    }
-
-    func testGlideStopsAtOriginal() {
-        XCTAssertEqual(self.step(124.01, next: 120), 124)
-        XCTAssertEqual(self.step(124, next: 120), 124)
-    }
-
-    func testGlideUpward() {
-        XCTAssertEqual(self.step(120, next: 125), 120.025, accuracy: 1e-9)
-    }
-
-    func testGlideHoldsWithoutNext() {
-        XCTAssertEqual(self.step(128, next: nil), 128)
-    }
-
-    func testGlideOctaveNormalisesNext() {
-        XCTAssertEqual(self.step(128, next: 62), 127.975, accuracy: 1e-9)
+    func testEasesUp() {
+        XCTAssertEqual(TempoEase(startRate: 0.968, originalBPM: 128).rate(afterBars: 1), 0.969, accuracy: 1e-12)
     }
 }

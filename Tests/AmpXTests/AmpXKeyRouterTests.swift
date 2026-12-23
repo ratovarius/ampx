@@ -130,7 +130,8 @@ final class AmpXKeyRouterTests: XCTestCase {
         )
         XCTAssertEqual(
             AmpXKeyRouter.route(event: self.keyDown(keyCode: 123), context: context),
-            .global
+            .unhandled,
+            "a text field keeps its caret keys"
         )
     }
 

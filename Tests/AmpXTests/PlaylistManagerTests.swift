@@ -31,6 +31,79 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.mockPlayer.loadTrackCalls.count, 0)
     }
 
+    // MARK: - Play with nothing loaded
+
+    private final class PickerSpy: PlaylistManager {
+        var showFilePickerCallCount = 0
+
+        override func showFilePicker() {
+            self.showFilePickerCallCount += 1
+        }
+    }
+
+    private func makePickerSpy() -> PickerSpy {
+        PickerSpy(
+            audioPlayer: self.mockPlayer, restoreBookmarks: false, restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+    }
+
+    func testPlayWithAnEmptyPlaylistAsksForFiles() {
+        let manager = self.makePickerSpy()
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(manager.showFilePickerCallCount, 1)
+    }
+
+    func testPlayWithNoCurrentTrackPlaysTheFirst() {
+        let manager = self.makePickerSpy()
+        manager.nextInterceptor = {
+            XCTFail("Play is not Next: Automix must not mix here")
+            return true
+        }
+        manager.addTracks(self.makeTracks(2))
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        waitForMainQueue()
+        XCTAssertEqual(manager.currentIndex, 0)
+        XCTAssertEqual(self.mockPlayer.playCallCount, 1)
+        XCTAssertEqual(manager.showFilePickerCallCount, 0)
+    }
+
+    func testPlayWithNoCurrentTrackAndShufflePlaysOne() {
+        let manager = self.makePickerSpy()
+        manager.shuffleEnabled = true
+        manager.addTracks(self.makeTracks(2))
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertTrue([0, 1].contains(manager.currentIndex))
+    }
+
+    /// Also after the playlist was emptied by removing its tracks in the middle of an earlier order.
+    func testPlayWithShufflePlaysEveryTrackOnce() {
+        let manager = self.makePickerSpy()
+        manager.shuffleEnabled = true
+        for round in 1 ... 2 {
+            manager.addTracks(self.makeTracks(6))
+            XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+            var played = [manager.currentIndex]
+            for _ in 1 ..< 6 {
+                manager.advanceAfterTrackFinished()
+                played.append(manager.currentIndex)
+            }
+            XCTAssertEqual(Set(played), Set(0 ..< 6), "round \(round): \(played)")
+            manager.removeTracks(at: IndexSet(0 ..< 6))
+            XCTAssertEqual(manager.currentIndex, -1)
+        }
+    }
+
+    func testPlayLeavesACurrentOrActiveTrackAlone() {
+        let manager = self.makePickerSpy()
+        XCTAssertFalse(manager.startIfNothingLoaded(isActive: true), "the startup sound can still be paused")
+        manager.addTracks(self.makeTracks(2))
+        manager.playTrack(at: 1)
+        XCTAssertFalse(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(manager.currentIndex, 1)
+        XCTAssertEqual(manager.showFilePickerCallCount, 0)
+    }
+
     func testAddTracksDoesNotAutoPlay() {
         self.manager.addTracks(self.makeTracks(3))
         waitForMainQueue(after: 0.2)
@@ -48,7 +121,7 @@ final class PlaylistManagerTests: XCTestCase {
         }
 
         self.manager.tracks = [Track(title: "Trash Me", artist: "Artist", url: fileURL)]
-        XCTAssertTrue(self.manager.removeTrackFromDisk(at: 0, confirm: { _ in true }))
+        XCTAssertTrue(self.manager.removeTracksFromDisk(at: [0], confirm: { _ in true }))
 
         XCTAssertTrue(self.manager.tracks.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
@@ -693,5 +766,15 @@ final class PlaylistManagerTests: XCTestCase {
         let mark = PlaylistRowLayout.pairMarkRect(in: row)
         XCTAssertLessThanOrEqual(mark.maxX, PlaylistRowLayout.autoTagRect(in: row).minX)
         XCTAssertGreaterThan(mark.minX, PlaylistRowLayout.titleRect(in: row).minX)
+    }
+
+    func testAddAndPlayKeepsTheListAndStartsTheFirstNewTrack() {
+        self.manager.tracks = self.makeTracks(2)
+        let added = self.makeTracks(2)
+        self.manager.addAndPlay(added)
+        XCTAssertEqual(self.manager.tracks.count, 4)
+        XCTAssertEqual(self.manager.currentIndex, 2)
+        self.manager.addAndPlay([])
+        XCTAssertEqual(self.manager.currentIndex, 2)
     }
 }

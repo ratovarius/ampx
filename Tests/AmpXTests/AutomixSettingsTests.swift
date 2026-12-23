@@ -11,17 +11,10 @@ final class AutomixSettingsTests: XCTestCase {
     func testDefaultsMatchSpec() {
         let settings = AutomixSettings()
         XCTAssertFalse(settings.enabled)
-        XCTAssertEqual(settings.mixPoints, .introOutro)
-        XCTAssertEqual(settings.transition, .crossfade)
-        XCTAssertEqual(settings.lastPhraseBlendBars, 16)
-        XCTAssertEqual(settings.longestBlendBars, 32)
-        XCTAssertFalse(settings.glideBack)
-        XCTAssertEqual(settings.glideSpeed, 0.1)
+        XCTAssertEqual(settings.blendBars, 16)
+        XCTAssertEqual(settings.transition, .bassSwap)
         XCTAssertTrue(settings.continueWithMixesWell)
-        XCTAssertEqual(settings.pickFrom, .currentView)
-        XCTAssertEqual(AutomixSettings.lastPhraseBlendChoices, [8, 16, 32])
-        XCTAssertEqual(AutomixSettings.longestBlendChoices, [16, 32, 64])
-        XCTAssertEqual(AutomixSettings.glideSpeedChoices, [0.05, 0.1, 0.2])
+        XCTAssertEqual(AutomixSettings.blendChoices, [8, 16, 32])
     }
 
     func testSettingsRoundTripThroughDefaults() {
@@ -29,31 +22,25 @@ final class AutomixSettingsTests: XCTestCase {
         let store = AutomixSettingsStore(defaults: defaults)
         var changed = AutomixSettings()
         changed.enabled = true
-        changed.mixPoints = .lastPhrase
-        changed.transition = .bassSwap
-        changed.lastPhraseBlendBars = 32
-        changed.longestBlendBars = 64
-        changed.glideBack = true
-        changed.glideSpeed = 0.2
+        changed.blendBars = 32
+        changed.transition = .crossfade
         changed.continueWithMixesWell = false
-        changed.pickFrom = .wholeLibrary
         store.settings = changed
         XCTAssertEqual(AutomixSettingsStore(defaults: defaults).settings, changed)
+    }
+
+    func testOldSettingsStillLoad() {
+        let defaults = self.makeDefaults()
+        let stored = #"{"enabled":true,"blendBars":32,"transition":"crossfade","continueWithMixesWell":false,"pickFrom":"currentView"}"#
+        defaults.set(Data(stored.utf8), forKey: AutomixSettingsStore.settingsKey)
+        let settings = AutomixSettingsStore(defaults: defaults).settings
+        XCTAssertTrue(settings.enabled)
+        XCTAssertEqual(settings.blendBars, 32)
     }
 
     func testCorruptSettingsFallBackToDefaults() {
         let defaults = self.makeDefaults()
         defaults.set(Data("x".utf8), forKey: AutomixSettingsStore.settingsKey)
         XCTAssertEqual(AutomixSettingsStore(defaults: defaults).settings, AutomixSettings())
-    }
-
-    func testPickFilterRoundTrip() {
-        let defaults = self.makeDefaults()
-        var query = LibraryQuery()
-        query.search = "drumcode"
-        query.genres = [.text("Techno")]
-        query.bpmRange = 124 ... 130
-        AutomixSettingsStore(defaults: defaults).pickFilter = query
-        XCTAssertEqual(AutomixSettingsStore(defaults: defaults).pickFilter, query)
     }
 }

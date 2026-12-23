@@ -7,8 +7,8 @@ final class AmpXMenuCatalogTests: XCTestCase {
             AmpXMenuCatalog.FileItem.allCases.map(\.rawValue),
             [
                 "Add Files…",
-                "Add Folder…",
-                "Add Library Folder…",
+                "Add Folder to Playlist…",
+                "Add Folder to Library…",
                 "Load Playlist…",
                 "Save Playlist…",
                 "Export Playlist for rekordbox…",
@@ -20,17 +20,17 @@ final class AmpXMenuCatalogTests: XCTestCase {
         XCTAssertEqual(
             AmpXMenuCatalog.PlaybackItem.allCases.map(\.rawValue),
             [
+                "Play/Pause",
                 "Play",
                 "Pause",
                 "Stop",
                 "Previous Track",
                 "Next Track",
+                "Volume Up",
+                "Volume Down",
                 "Shuffle",
                 "Repeat",
-                "Automix",
-                "Automix Options",
-                "Rehearse Transitions",
-                "Rehearse Marked Only",
+                "Normalize Volume (ReplayGain)",
             ]
         )
     }
@@ -38,12 +38,8 @@ final class AmpXMenuCatalogTests: XCTestCase {
     func testViewPanelsMatchClassicChrome() {
         XCTAssertEqual(
             AmpXMenuCatalog.ViewPanel.allCases.map(\.rawValue),
-            ["Equalizer", "Playlist", "Visualizer", "Library"]
+            ["Equalizer", "Playlist", "Library", "Automix", "Decks", "Visualizer"]
         )
-    }
-
-    func testWindowItemDecks() {
-        XCTAssertEqual(AmpXMenuCatalog.WindowItem.decks.rawValue, "Decks")
     }
 
     func testFileShortcutsMatchClassicHotkeysWithoutCommand() {

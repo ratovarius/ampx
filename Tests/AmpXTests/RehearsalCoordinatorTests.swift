@@ -21,6 +21,10 @@ private final class MockRehearsalDeck: RehearsalDeckControlling {
         self.fileTime = time
     }
 
+    func setLiveRate(_ rate: Double) {
+        self.rate = rate
+    }
+
     func stop() {
         self.stopCount += 1
         self.isPlaying = false
@@ -50,7 +54,6 @@ final class RehearsalCoordinatorTests: XCTestCase {
         )
         self.settings = AutomixSettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         var settings = AutomixSettings()
-        settings.mixPoints = .lastPhrase
         settings.continueWithMixesWell = false
         self.settings.settings = settings
         self.switches = PassthroughSubject()
@@ -112,7 +115,7 @@ final class RehearsalCoordinatorTests: XCTestCase {
         let ab = try await self.plan(self.a, self.b)
         await self.blend(to: self.b, at: ab.incomingStart + ab.length / 2)
         XCTAssertEqual(self.deck.seeks.count, 1)
-        let resume = RehearsalPlan.resumeJump(ab, outgoingRate: 1, incomingRate: 1)
+        let resume = RehearsalPlan.resumeJump(ab, incomingRate: 1)
         self.deck.fileTime = resume - 0.1
         await self.rehearsal.tick()
         XCTAssertEqual(self.deck.seeks.count, 1)
@@ -123,6 +126,22 @@ final class RehearsalCoordinatorTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(self.rehearsal.caption).hasPrefix("2/2  B → C"))
     }
 
+    /// Automix takes a minute to bring B back to its own tempo; the jump skips that minute.
+    func testTheNextPairStartsAtTheTracksOwnTempo() async throws {
+        self.load([self.a, self.b, self.c])
+        self.rehearsal.start()
+        await self.rehearsal.tick()
+        let ab = try await self.plan(self.a, self.b)
+        await self.blend(to: self.b, at: ab.incomingStart + ab.length)
+        self.deck.rate = 1.05
+        self.deck.fileTime = 300
+        await self.rehearsal.tick()
+        let bc = try await self.plan(self.b, self.c)
+        XCTAssertEqual(self.deck.rate, 1)
+        XCTAssertEqual(self.deck.seeks.last ?? -1, bc.outgoingStart - 30, accuracy: 1e-9)
+        XCTAssertTrue(try XCTUnwrap(self.rehearsal.caption).hasSuffix("Bass Swap 16 bars"))
+    }
+
     /// Review Focus 5: the last track plays 15 s after the blend, then stops.
     func testLastTrackStopsAtTheResumePoint() async throws {
         self.load([self.a, self.b])
@@ -130,7 +149,7 @@ final class RehearsalCoordinatorTests: XCTestCase {
         await self.rehearsal.tick()
         let ab = try await self.plan(self.a, self.b)
         await self.blend(to: self.b, at: ab.incomingStart + ab.length)
-        self.deck.fileTime = RehearsalPlan.resumeJump(ab, outgoingRate: 1, incomingRate: 1)
+        self.deck.fileTime = RehearsalPlan.resumeJump(ab, incomingRate: 1)
         await self.rehearsal.tick()
         XCTAssertEqual(self.deck.stopCount, 1)
         XCTAssertFalse(self.rehearsal.isOn)
@@ -174,6 +193,31 @@ final class RehearsalCoordinatorTests: XCTestCase {
         await self.rehearsal.tick()
         let bc = try await self.plan(self.b, self.c)
         XCTAssertEqual(self.deck.seeks, [bc.outgoingStart - 30])
+    }
+
+    /// From the last track there is no pair left, so the rehearsal starts over instead of ending at once.
+    func testStartingOnTheLastTrackBeginsWithTheFirstPair() async throws {
+        self.load([self.a, self.b, self.c], current: 2)
+        self.rehearsal.start()
+        await self.rehearsal.tick()
+        XCTAssertTrue(self.rehearsal.isOn, "the last track still plays while the first one loads")
+        XCTAssertEqual(self.player.loadTrackCalls.last?.id, self.a.id)
+        self.deck.currentTrack = self.a
+        await self.rehearsal.tick()
+        XCTAssertTrue(try XCTUnwrap(self.rehearsal.caption).hasPrefix("1/2  A → B"))
+    }
+
+    func testMarkedOnlyStartsOverWhenTheMarkedPairsAreBehind() async throws {
+        self.load([self.a, self.b, self.c], current: 1)
+        self.playlist.setPairMark(.practise, forIncoming: self.b)
+        self.playlist.rehearseMarkedOnly = true
+        self.rehearsal.start()
+        await self.rehearsal.tick()
+        XCTAssertTrue(self.rehearsal.isOn)
+        XCTAssertEqual(self.player.loadTrackCalls.last?.id, self.a.id)
+        self.deck.currentTrack = self.a
+        await self.rehearsal.tick()
+        XCTAssertTrue(try XCTUnwrap(self.rehearsal.caption).hasPrefix("1/2  A → B"))
     }
 
     func testMarkedOnlyWithNothingMarkedStops() async {

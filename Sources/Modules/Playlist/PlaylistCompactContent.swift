@@ -37,11 +37,11 @@ final class PlaylistCompactContent: AmpXCompactModuleView {
         self.addSubview(self.readout)
         self.addSubview(self.listOptionsButton)
         self.listOptionsButton.icon = .menu
-        self.listOptionsButton.iconColor = skin.faceInk
+        self.listOptionsButton.iconColor = skin.faceAmber
         self.listOptionsButton.confinesHitTestingToBounds = true
         self.listOptionsButton.focusRingInset = 1
         self.listOptionsButton.accessibilityTitle = "List Options"
-        self.listOptionsButton.setAccessibilityElement(true)
+        self.listOptionsButton.toolTip = PlaylistFooterView.toolTips["LIST OPTS"]
         self.listOptionsButton.action = { [weak self] in
             guard let self else { return }
             self.listOptionsMenu.show(relativeTo: self.listOptionsButton)
@@ -139,7 +139,9 @@ private final class AmpXCompactPlaylistReadout: AmpXDrawingView {
             durationWidth: duration.measuredSize(skin: self.skin).width
         )
         let font = title.font(skin: self.skin)
-        let baseline = self.bounds.midY + (font.ascender + font.descender) / 2
+        // AppKit rounds the ascent up, which would draw the line that much too low.
+        let ascentRounding = font.ascender.rounded(.up) - font.ascender
+        let baseline = self.bounds.midY + font.capHeight / 2 - ascentRounding
         context.saveGState()
         context.clip(to: columns.title)
         title.draw(x: columns.title.minX, baseline: baseline, context: context, skin: self.skin)

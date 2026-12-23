@@ -4,6 +4,36 @@ import XCTest
 
 @MainActor
 final class AmpXCompactPlayerTests: XCTestCase {
+    func testTransportLightsFollowPlayPauseAndStop() throws {
+        let audio = AudioPlayer(installRemoteCommands: false)
+        let playlist = CompactPlaylistSpy(
+            audioPlayer: MockAudioPlayer(),
+            restoreBookmarks: false,
+            restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        let player = self.makePlayer(audio: audio, playlist: playlist)
+        let play = player.transportButtons[1]
+        let pause = player.transportButtons[2]
+        XCTAssertNil(play.iconColor)
+        XCTAssertFalse(play.isActive || pause.isActive)
+        audio.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 1)
+        XCTAssertTrue(play.isActive)
+        audio.duration = 60
+        audio.pause()
+        self.waitForMainQueue(until: { audio.isPaused }, timeout: 2)
+        XCTAssertFalse(play.isActive)
+        XCTAssertTrue(pause.isActive)
+        let clock = player.timeDisplay
+        let digits = try AmpXCompactCaptureSupport.capture(clock, scale: 2)
+        clock.tick(at: 0.6)
+        XCTAssertEqual(try AmpXCompactCaptureSupport.capture(clock, scale: 2), digits)
+        audio.stop()
+        self.waitForMainQueue(until: { !audio.isPaused }, timeout: 2)
+        XCTAssertFalse(play.isActive || pause.isActive)
+        withExtendedLifetime(player) {}
+    }
+
     func testFiveTransportButtonsCallOnlyTheirCorrespondingModelAction() {
         for index in 0 ..< 5 {
             let audio = CompactAudioSpy(installRemoteCommands: false)
@@ -13,6 +43,8 @@ final class AmpXCompactPlayerTests: XCTestCase {
                 restorePlaylist: false,
                 alertPresenter: SilentPlaylistAlertPresenter()
             )
+            playlist.tracks = [Track(title: "A", artist: "Artist")]
+            playlist.currentIndex = 0
             let player = self.makePlayer(audio: audio, playlist: playlist)
             player.transportButtons[index].action?()
             XCTAssertEqual(
@@ -20,6 +52,19 @@ final class AmpXCompactPlayerTests: XCTestCase {
                 (0 ..< 5).map { $0 == index ? 1 : 0 }
             )
         }
+    }
+
+    func testPlayWithAnEmptyPlaylistAsksForFiles() {
+        let audio = CompactAudioSpy(installRemoteCommands: false)
+        let playlist = CompactPlaylistSpy(
+            audioPlayer: MockAudioPlayer(),
+            restoreBookmarks: false,
+            restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        self.makePlayer(audio: audio, playlist: playlist).transportButtons[1].action?()
+        XCTAssertEqual(playlist.filePickerCount, 1)
+        XCTAssertEqual(audio.playCount, 0)
     }
 
     func testMeasuredControlsStayInsideTheirCellsAndCannotOverlapChrome() throws {
@@ -109,6 +154,11 @@ private final class CompactAudioSpy: AudioPlayer {
 private final class CompactPlaylistSpy: PlaylistManager {
     var previousCount = 0
     var nextCount = 0
+    var filePickerCount = 0
+    override func showFilePicker() {
+        self.filePickerCount += 1
+    }
+
     override func previous() {
         self.previousCount += 1
     }

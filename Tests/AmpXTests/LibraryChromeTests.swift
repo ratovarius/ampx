@@ -88,13 +88,64 @@ final class LibraryChromeTests: XCTestCase {
         XCTAssertEqual(toggles, 1)
     }
 
+    func testFooterShowsTheWholeScanStatusBesideItsKeys() {
+        let footer = LibraryFooterView(skin: self.skin)
+        footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 1000, height: 470)).footer
+        footer.update(
+            trackCount: 11204, totalDuration: 3_912_345,
+            progress: ScanProgress(rootID: UUID(), phase: .parsing, done: 1204, total: 11204),
+            missing: 42, showingMissing: false, rekordbox: .idle(lastSync: Date())
+        )
+        footer.layoutSubtreeIfNeeded()
+        XCTAssertEqual(footer.displayedStatus, "SCANNING 1,204 / 11,204")
+    }
+
+    func testEnqueueKeepsClearOfTheResizeGrip() {
+        let size = CGSize(width: 1000, height: 470)
+        let footer = LibraryFooterView(skin: self.skin)
+        footer.frame = LibraryModuleLayout.frames(size: size).footer
+        footer.layoutSubtreeIfNeeded()
+        let gripX = size.width + AmpXMetrics.playlistResizeGrip.minX
+        XCTAssertLessThanOrEqual(footer.frame.minX + footer.enqueueButton.frame.maxX, gripX)
+    }
+
+    func testRootsIsANavyMenuKey() {
+        let footer = LibraryFooterView(skin: self.skin)
+        XCTAssertEqual(footer.rootsButton.style, .bevel)
+        XCTAssertEqual(footer.rootsButton.icon, .dropdown)
+    }
+
     func testFooterEnqueue() {
         let footer = LibraryFooterView(skin: self.skin)
         var enqueued = 0
         footer.onEnqueue = { enqueued += 1 }
         footer.enqueueButton.action?()
         XCTAssertEqual(enqueued, 1)
-        XCTAssertEqual(footer.rootsButton.label, "ROOTS")
+    }
+
+    func testLibraryKeysAreInPlainWords() {
+        let footer = LibraryFooterView(skin: self.skin)
+        XCTAssertEqual(footer.rootsButton.label, "FOLDERS")
+        XCTAssertEqual(footer.enqueueButton.label, "ADD TO PLAYLIST")
+        XCTAssertEqual(LibraryMixesSidebarView(skin: self.skin).queueButton.label, "ADD TO PLAYLIST")
+    }
+
+    func testFooterKeysFitTheNarrowestLibrary() {
+        let footer = LibraryFooterView(skin: self.skin)
+        footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 470)).footer
+        footer.update(
+            trackCount: 11204, totalDuration: 3_912_345, progress: nil, missing: 42, showingMissing: false,
+            rekordbox: .idle(lastSync: Date())
+        )
+        footer.layoutSubtreeIfNeeded()
+        let keys = [footer.missingButton, footer.rekordboxButton, footer.rootsButton, footer.enqueueButton]
+        for (left, right) in zip(keys, keys.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(right.frame.minX - left.frame.maxX, 6)
+        }
+        for key in [footer.rootsButton, footer.enqueueButton] {
+            XCTAssertTrue(key.bounds.insetBy(dx: 6, dy: 0).contains(key.labelRect), key.label ?? "")
+        }
+        XCTAssertGreaterThanOrEqual(footer.rootsButton.resolvedIconRect.minX - footer.rootsButton.labelRect.maxX, 4)
     }
 
     private func mixRow(_ title: String, bpm: Double? = 128, camelot: String? = "8A") -> LibraryRow {
@@ -108,16 +159,18 @@ final class LibraryChromeTests: XCTestCase {
 
     func testSidebarPlaceholdersAndDisabledQueue() {
         let sidebar = LibraryMixesSidebarView(skin: self.skin)
-        XCTAssertEqual(sidebar.placeholderText, "No track")
+        XCTAssertEqual(sidebar.placeholderText, "Matches appear here")
         XCTAssertFalse(sidebar.queueButton.isEnabled)
-        XCTAssertEqual(sidebar.referenceText, "No track")
+        XCTAssertEqual(sidebar.referenceLines, ["Nothing playing"])
+        sidebar.followsSelection = true
+        XCTAssertEqual(sidebar.referenceLines, ["Nothing selected"])
         let row = LibraryRow(
             id: UUID(), rootID: UUID(), url: URL(fileURLWithPath: "/a.mp3"), title: "The Finishing", artist: "Stavroz",
             album: "", albumArtist: "", genre: nil, trackNumber: nil, duration: 1, fileSize: 1, bpm: 124, musicalKey: "8A",
             bitrate: 0, bitrateIsDerived: false, codec: "mp3", isAvailable: true, searchKey: ""
         )
         sidebar.updateReference(row)
-        XCTAssertEqual(sidebar.referenceText, "Stavroz – The Finishing · 124 BPM · 8A")
+        XCTAssertEqual(sidebar.referenceLines, ["Stavroz – The Finishing", "124 BPM · 8A"])
         XCTAssertEqual(sidebar.placeholderText, "This track has no BPM or key.", "no Camelot key")
         sidebar.updateReference(self.mixRow("ref"))
         sidebar.updateMatches(MixesWellResult(matches: [], chapter: []))
@@ -164,6 +217,9 @@ final class LibraryChromeTests: XCTestCase {
         var modes: [Bool] = []
         sidebar.onModeChange = { modes.append($0) }
         XCTAssertTrue(sidebar.playingButton.isActive)
+        for button in [sidebar.playingButton, sidebar.selectedButton] {
+            XCTAssertTrue(button.showsActiveIndicator && button.isToggle, "a lamp shows which one is on")
+        }
         sidebar.selectedButton.action?()
         XCTAssertTrue(sidebar.followsSelection)
         XCTAssertTrue(sidebar.selectedButton.isActive)

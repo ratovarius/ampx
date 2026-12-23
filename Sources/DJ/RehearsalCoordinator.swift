@@ -9,6 +9,7 @@ protocol RehearsalDeckControlling: AnyObject {
     var duration: TimeInterval { get }
     var isPlaying: Bool { get }
     func liveEffectiveState() -> (fileTime: Double, rate: Double)?
+    func setLiveRate(_ rate: Double)
     func seek(to time: TimeInterval)
     func stop()
 }
@@ -26,7 +27,7 @@ final class RehearsalCoordinator: ObservableObject {
     private enum Stage {
         case idle
         /// The pair is set up; Automix plays its blend.
-        case pair(incoming: Track, plan: MixPlan, outgoingRate: Double)
+        case pair(incoming: Track, plan: MixPlan)
         /// The blend switched to `live`; at `resumeAt` the next pair starts.
         case tail(live: Track, resumeAt: Double)
     }
@@ -63,6 +64,12 @@ final class RehearsalCoordinator: ObservableObject {
         }
     }
 
+    /// Whether the Playlist has a pair to rehearse.
+    var canStart: Bool {
+        self.playlist.rehearseMarkedOnly ? self.playlist.hasPairsToPractise : self.playlist.tracks.count > 1
+    }
+
+    /// Starts at the current track's pair, or over from the first pair when none is left from there.
     func start() {
         guard !self.isOn else { return }
         self.isOn = true
@@ -70,8 +77,13 @@ final class RehearsalCoordinator: ObservableObject {
         self.lastLiveID = nil
         self.switchedTo = nil
         self.settings.settings.enabled = true
-        if !self.deck.isPlaying, !self.playlist.tracks.isEmpty {
-            self.playlist.playTrack(at: max(self.playlist.currentIndex, 0))
+        let current = max(self.playlist.currentIndex, 0)
+        if self.canStart, let first = self.firstPairToStartOver(from: current) {
+            // The old track plays on until the first one has loaded; it has no pair to rehearse.
+            self.lastLiveID = self.deck.currentTrack?.id
+            self.playlist.playTrack(at: first)
+        } else if !self.deck.isPlaying, !self.playlist.tracks.isEmpty {
+            self.playlist.playTrack(at: current)
         }
     }
 
@@ -85,7 +97,7 @@ final class RehearsalCoordinator: ObservableObject {
     /// G / R: marks the pair being rehearsed, on its incoming track.
     func mark(_ mark: PairMark) {
         switch self.stage {
-        case let .pair(incoming, _, _):
+        case let .pair(incoming, _):
             self.playlist.setPairMark(mark, forIncoming: incoming)
         case let .tail(live, _):
             self.playlist.setPairMark(mark, forIncoming: live)
@@ -104,25 +116,25 @@ final class RehearsalCoordinator: ObservableObject {
 
         if live.id != self.lastLiveID {
             self.lastLiveID = live.id
-            if self.switchedTo == live.id, case let .pair(incoming, plan, outgoingRate) = self.stage, incoming.id == live.id {
+            if self.switchedTo == live.id, case let .pair(incoming, plan) = self.stage, incoming.id == live.id {
                 // Automix's blend brought this track in: let it play on to the tail.
                 self.switchedTo = nil
-                self.stage = .tail(live: live, resumeAt: RehearsalPlan.resumeJump(plan, outgoingRate: outgoingRate, incomingRate: state.rate))
+                self.stage = .tail(live: live, resumeAt: RehearsalPlan.resumeJump(plan, incomingRate: state.rate))
                 return
             }
             self.switchedTo = nil
             // Started any other way (start, Next, Previous, a double-click): rehearse its own pair.
-            await self.beginPair(live: live, rate: state.rate)
+            await self.beginPair(live: live)
             return
         }
 
         if case let .tail(tailTrack, resumeAt) = self.stage, tailTrack.id == live.id, state.fileTime >= resumeAt {
-            await self.beginPair(live: live, rate: state.rate, endsAfterTail: true)
+            await self.beginPair(live: live, endsAfterTail: true)
         }
     }
 
-    /// Sets up the pair (live → next), or with Rehearse Marked Only the next pair marked `•`.
-    private func beginPair(live: Track, rate: Double, endsAfterTail: Bool = false) async {
+    /// Sets up the pair (live → next), or with Only Pairs Marked to Practise the next pair marked `•`.
+    private func beginPair(live: Track, endsAfterTail: Bool = false) async {
         guard let index = self.playlist.tracks.firstIndex(where: { $0.id == live.id }) else {
             self.finish(stopPlayback: endsAfterTail)
             return
@@ -150,21 +162,31 @@ final class RehearsalCoordinator: ObservableObject {
         guard self.isOn, self.deck.currentTrack?.id == live.id else { return }
         guard let plan = MixPoints.plan(
             outgoing: outgoingData.track, incoming: incomingData.track,
-            outgoingRate: rate, outgoingPosition: 0, settings: self.settings.settings
+            outgoingRate: 1, outgoingPosition: 0, settings: self.settings.settings
         ) else {
             self.logger.info("No transition for \(live.title, privacy: .public) → \(incoming.title, privacy: .public)")
             self.finish(stopPlayback: endsAfterTail)
             return
         }
-        self.stage = .pair(incoming: incoming, plan: plan, outgoingRate: rate)
-        self.deck.seek(to: RehearsalPlan.leadInStart(plan, outgoingRate: rate))
+        self.stage = .pair(incoming: incoming, plan: plan)
+        // By the mix-out Automix has eased the track back to its own tempo; the jump skips that.
+        self.deck.setLiveRate(1)
+        self.deck.seek(to: RehearsalPlan.leadInStart(plan))
         self.caption = RehearsalPlan.caption(
             index: index + 1, count: max(self.playlist.tracks.count - 1, 1), a: live, b: incoming, plan: plan,
-            method: self.settings.settings.mixPoints, aGrid: outgoingData.track.grid,
+            aGrid: outgoingData.track.grid,
             aKey: outgoingData.row?.camelotKey, bKey: incomingData.row?.camelotKey,
             aBPM: outgoingData.track.grid?.localBPM(at: plan.outgoingStart) ?? outgoingData.row?.bpm,
             bBPM: incomingData.track.grid?.localBPM(at: plan.incomingStart) ?? incomingData.row?.bpm
         )
+    }
+
+    /// The first pair's index, if there is no pair left from `current`.
+    private func firstPairToStartOver(from current: Int) -> Int? {
+        let markedOnly = self.playlist.rehearseMarkedOnly
+        guard (markedOnly ? self.nextMarkedPair(from: current) : self.nextIndex(after: current)) == nil else { return nil }
+        let first = markedOnly ? self.nextMarkedPair(from: 0) : 0
+        return first == current ? nil : first
     }
 
     /// The Playlist's next track, unless it is an AUTO pick: a rehearsal ends with the Playlist the user made.

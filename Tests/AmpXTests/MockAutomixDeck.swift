@@ -1,4 +1,5 @@
 @testable import AmpX
+import Combine
 import Foundation
 
 /// The Automix surface of `AudioPlayer`, recorded.
@@ -7,7 +8,13 @@ final class MockAutomixDeck: AutomixDeckControlling {
     var currentTrack: Track?
     var duration: TimeInterval = 375
     var isPlaying = true
+    var isPaused = false
     var isBlending = false
+    let stateChanges = PassthroughSubject<Void, Never>()
+    var automixStateChanges: AnyPublisher<Void, Never> {
+        self.stateChanges.eraseToAnyPublisher()
+    }
+
     var onAutomixTrackChanged: (@MainActor @Sendable (Track) -> Void)?
     var onTransitionCancelled: (@MainActor @Sendable () -> Void)?
 
@@ -16,6 +23,9 @@ final class MockAutomixDeck: AutomixDeckControlling {
     var prepareSucceeds = true
     /// Like the real player: the prepare completion arrives on a later MainActor turn.
     var completesAsynchronously = false
+    /// Keeps a prepare unfinished until `finishPreparation()`.
+    var holdsPreparation = false
+    private var heldPreparation: (@MainActor @Sendable (Bool) -> Void)?
     private(set) var prepared: [PreparedTransition] = []
     private(set) var armed: [UUID] = []
     private(set) var cancelCount = 0
@@ -25,11 +35,18 @@ final class MockAutomixDeck: AutomixDeckControlling {
     func prepareTransition(_ prepared: PreparedTransition, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         self.prepared.append(prepared)
         let ok = self.prepareSucceeds
-        if self.completesAsynchronously {
+        if self.holdsPreparation {
+            self.heldPreparation = completion
+        } else if self.completesAsynchronously {
             Task { @MainActor in completion(ok) }
         } else {
             completion(ok)
         }
+    }
+
+    func finishPreparation() {
+        self.heldPreparation?(true)
+        self.heldPreparation = nil
     }
 
     func armTransition(token: UUID) {
@@ -60,7 +77,7 @@ final class MockAutomixDeck: AutomixDeckControlling {
 final class MockAutomixLibrary: AutomixLibrary, @unchecked Sendable {
     var tracks: [URL: (row: LibraryRow?, track: AutomixTrack)] = [:]
     var poolRows: [LibraryRow] = []
-    private(set) var poolRequests: [(PickPool, LibraryQuery?)] = []
+    private(set) var poolRequests = 0
     private(set) var trackRequests: [(URL, Double)] = []
     private(set) var registeredRoots: [UUID] = []
     /// Runs inside `pool` before it returns: what changes while the pool loads.
@@ -71,8 +88,8 @@ final class MockAutomixLibrary: AutomixLibrary, @unchecked Sendable {
         return self.tracks[url] ?? (nil, .unknown(duration: duration))
     }
 
-    func pool(_ pickFrom: PickPool, filter: LibraryQuery?) async -> [LibraryRow] {
-        self.poolRequests.append((pickFrom, filter))
+    func pool() async -> [LibraryRow] {
+        self.poolRequests += 1
         if let whilePoolLoads = self.whilePoolLoads {
             await whilePoolLoads()
         }

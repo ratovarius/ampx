@@ -6,49 +6,43 @@ import Foundation
 enum AmpXMenuCatalog {
     enum FileItem: String, CaseIterable {
         case addFiles = "Add Files…"
-        case addFolder = "Add Folder…"
-        case addLibraryFolder = "Add Library Folder…"
+        case addFolder = "Add Folder to Playlist…"
+        case addLibraryFolder = "Add Folder to Library…"
         case loadPlaylist = "Load Playlist…"
         case savePlaylist = "Save Playlist…"
         case exportForRekordbox = "Export Playlist for rekordbox…"
     }
 
     enum PlaybackItem: String, CaseIterable {
+        case playPause = "Play/Pause"
         case play = "Play"
         case pause = "Pause"
         case stop = "Stop"
         case previous = "Previous Track"
         case next = "Next Track"
+        case volumeUp = "Volume Up"
+        case volumeDown = "Volume Down"
         case shuffle = "Shuffle"
         case `repeat` = "Repeat"
-        case automix = "Automix"
-        case automixOptions = "Automix Options"
-        case rehearseTransitions = "Rehearse Transitions"
-        case rehearseMarkedOnly = "Rehearse Marked Only"
+        case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
 
-    /// Playback ▸ Automix Options (DJ mode spec Revision 2 § User-facing settings); values as the spec names them.
+    enum AutomixItem: String {
+        case enabled = "Automix On"
+        case mixNow = "Mix Now"
+        case continuation = "Auto-Add Tracks When the Playlist Ends"
+        case rehearseTransitions = "Rehearse Transitions"
+        case rehearseMarkedOnly = "Only Pairs Marked to Practise"
+        case markGood = "Mark as Good"
+        case markPractise = "Mark to Practise"
+    }
+
+    /// The Automix menu's settings (Automix sound spec § Settings); values as the spec names them.
     enum AutomixOption {
         /// Radio groups, in menu order, each under a section header.
         enum Group: String, CaseIterable {
-            case mixPoints = "Mix Points"
+            case blend = "Blend"
             case transition = "Transition"
-            case lastPhraseBlend = "Blend (Last Phrase)"
-            case longestBlend = "Longest Blend (Intro / Outro)"
-            case glideSpeed = "Glide Speed"
-            case pickFrom = "Pick From"
-        }
-
-        enum Toggle: String {
-            case glideBack = "Glide Back to Original Tempo"
-            case continuation = "Continue with MIXES WELL When the Playlist Ends"
-        }
-
-        static func title(_ method: MixPointMethod) -> String {
-            switch method {
-            case .lastPhrase: "Last Phrase"
-            case .introOutro: "Intro / Outro"
-            }
         }
 
         static func title(_ transition: TransitionStyle) -> String {
@@ -58,34 +52,31 @@ enum AmpXMenuCatalog {
             }
         }
 
-        static func title(_ pool: PickPool) -> String {
-            switch pool {
-            case .wholeLibrary: "Whole library"
-            case .currentView: "Current view"
-            }
-        }
-
         static func bars(_ count: Int) -> String {
             "\(count) Bars"
         }
-
-        static func glideSpeed(_ speed: Double) -> String {
-            "\(speed) BPM per 4 Bars"
-        }
-    }
-
-    /// Window menu items that open their own windows.
-    enum WindowItem: String {
-        /// The Practice Decks (⌘D).
-        case decks = "Decks"
     }
 
     enum ViewPanel: String, CaseIterable {
         case equalizer = "Equalizer"
         case playlist = "Playlist"
-        case visualizer = "Visualizer"
-        /// Its own window, listed under Window (⌘L) rather than View.
         case library = "Library"
+        case automix = "Automix"
+        /// The Practice Decks (⌘D).
+        case decks = "Decks"
+        case visualizer = "Visualizer"
+    }
+
+    enum ViewItem: String {
+        case remainingTime = "Show Remaining Time"
+    }
+
+    /// Key equivalents that have no printable character.
+    enum Key {
+        static let up = "\u{F700}"
+        static let down = "\u{F701}"
+        static let delete = "\u{8}"
+        static let enter = "\r"
     }
 
     /// File hotkeys: bare `L` / `⇧L` (no Command), matching `AmpXKeyRouter`.

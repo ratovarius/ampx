@@ -5,7 +5,7 @@ enum AmpXCompactMetrics {
     static let factor: CGFloat = 490 / 1361
     static let playerHeight: CGFloat = 84 * factor
     static let equalizerHeight: CGFloat = 84 * factor
-    static let playlistHeight: CGFloat = 76 * factor
+    static let playlistHeight: CGFloat = 84 * factor
 
     struct Chrome {
         let grip: CGRect
@@ -42,9 +42,12 @@ enum AmpXCompactMetrics {
         let listOptions: CGRect
     }
 
+    static let automixOnKey = CGRect(x: 92, y: 5.5, width: 46, height: 18)
+    static let automixStatus = CGRect(x: 145, y: 4.75, width: 286, height: 20)
+
     static func playlistLayout(width: CGFloat) -> PlaylistLayout {
         let extra = max(0, width - 490)
-        let referenceWell = self.source(262, 846 - 556, 923, 49)
+        let referenceWell = self.source(262, 294, 923, 49)
         return PlaylistLayout(
             chrome: self.chrome(moduleID: .playlist, width: width),
             well: CGRect(
@@ -53,7 +56,7 @@ enum AmpXCompactMetrics {
                 width: referenceWell.width + extra,
                 height: referenceWell.height
             ),
-            listOptions: self.source(1197, 845 - 556, 51, 49).offsetBy(dx: extra, dy: 0)
+            listOptions: self.source(1197, 293, 51, 49).offsetBy(dx: extra, dy: 0)
         )
     }
 
@@ -79,18 +82,17 @@ enum AmpXCompactMetrics {
     static func chrome(moduleID: AmpXModuleID, width: CGFloat = 490) -> Chrome {
         let offset = max(490, width) - 490
         let isPlayer = moduleID == .player
-        let dy: CGFloat = moduleID == .playlist ? -4 * self.factor : 0
         let trailingSeparator: CGFloat = isPlayer ? 1175 : (moduleID == .playlist ? 1250 : 1238)
         return Chrome(
-            grip: self.source(45, 293, 60, 54).offsetBy(dx: 0, dy: dy),
-            brand: self.source(123, 306, 97, 35).offsetBy(dx: 0, dy: dy),
+            grip: self.source(45, 293, 60, 54),
+            brand: self.source(123, 306, 97, 35),
             separators: [
-                self.source(254, 302, 6, 38).offsetBy(dx: 0, dy: dy),
-                self.source(trailingSeparator, 285, 7, moduleID == .playlist ? 61 : 69).offsetBy(dx: offset, dy: 0),
+                self.source(254, 302, 6, 38),
+                self.source(trailingSeparator, 285, 7, 69).offsetBy(dx: offset, dy: 0),
             ],
             minimize: isPlayer ? self.source(1200, 294, 50, 51) : nil,
-            expand: self.source(1263, 294, 51, 51).offsetBy(dx: offset, dy: dy),
-            close: self.source(1325, 294, 50, 51).offsetBy(dx: offset, dy: dy)
+            expand: self.source(1263, 294, 51, 51).offsetBy(dx: offset, dy: 0),
+            close: self.source(1325, 294, 50, 51).offsetBy(dx: offset, dy: 0)
         )
     }
 

@@ -17,15 +17,16 @@ final class AmpXTrackTitleMarqueeTests: XCTestCase {
         XCTAssertTrue(layout.scrolls)
         XCTAssertEqual(layout.cycleLength, 330)
         XCTAssertEqual(layout.offset(elapsed: 0), 0)
-        XCTAssertEqual(layout.offset(elapsed: 1), AmpXMarqueeLayout.speed, accuracy: 0.001)
-        XCTAssertEqual(layout.offset(elapsed: 2), 2 * AmpXMarqueeLayout.speed, accuracy: 0.001)
+        XCTAssertEqual(layout.offset(elapsed: 2), 0, "The title holds still before it scrolls")
+        XCTAssertEqual(layout.offset(elapsed: 3), AmpXMarqueeLayout.speed, accuracy: 0.001)
+        XCTAssertEqual(layout.offset(elapsed: 4), 2 * AmpXMarqueeLayout.speed, accuracy: 0.001)
         let fullCycle = TimeInterval(330 / AmpXMarqueeLayout.speed)
-        XCTAssertEqual(layout.offset(elapsed: fullCycle + 1), AmpXMarqueeLayout.speed, accuracy: 0.001)
+        XCTAssertEqual(layout.offset(elapsed: 2 + fullCycle + 1), AmpXMarqueeLayout.speed, accuracy: 0.001)
     }
 
     func testSecondCopyFollowsTheSeparator() {
         let layout = AmpXMarqueeLayout(textWidth: 300, separatorWidth: 30, viewportWidth: 200)
-        let origins = layout.copyOrigins(elapsed: 1)
+        let origins = layout.copyOrigins(elapsed: 3)
         XCTAssertEqual(origins.count, 2)
         XCTAssertEqual(origins[0], -AmpXMarqueeLayout.speed, accuracy: 0.001)
         XCTAssertEqual(origins[1] - origins[0], 330, accuracy: 0.001)
@@ -63,6 +64,21 @@ final class AmpXTrackTitleMarqueeTests: XCTestCase {
 
         view.title = String(repeating: "Another long track title ", count: 4)
         XCTAssertEqual(view.elapsed, 0)
+    }
+
+    func testScrollingTitleFadesOnlyWhereItIsCut() throws {
+        let view = self.makeView()
+        view.title = String(repeating: "MMMMMMMM", count: 6)
+        func ink(_ columns: Range<Int>) throws -> CGFloat {
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: AmpXCompactCaptureSupport.capture(view, scale: 2)))
+            return columns.flatMap { x in (0 ..< bitmap.pixelsHigh).map { bitmap.colorAt(x: x, y: $0)?.alphaComponent ?? 0 } }.max() ?? 0
+        }
+        XCTAssertGreaterThan(try ink(8 ..< 20), 0.8, "The first letter is whole at rest")
+        XCTAssertLessThan(try ink(237 ..< 240), 0.3)
+        view.tick(at: 10)
+        view.tick(at: 14)
+        XCTAssertLessThan(try ink(0 ..< 3), 0.3)
+        XCTAssertGreaterThan(try ink(100 ..< 140), 0.8)
     }
 
     func testSuppressedScrollingHoldsTheTextStill() {

@@ -154,6 +154,44 @@ final class FFTSpectrumAnalyzerTests: XCTestCase {
         wait(for: [updateExpectation], timeout: 2.0)
     }
 
+    func testNeighbouringBassTonesLightDifferentBands() {
+        for sampleRate in [44100.0, 48000] {
+            let peaks = [65.0, 90, 115, 140, 170].map { frequency in
+                let samples = (0 ..< 4096).map { Float(sin(2 * .pi * frequency * Double($0) / sampleRate)) }
+                let bands = FFTSpectrumAnalyzer().analyze(self.makeBuffer(samples: samples, sampleRate: sampleRate))
+                return bands.firstIndex(of: bands.max() ?? 0) ?? -1
+            }
+            XCTAssertEqual(Set(peaks).count, peaks.count, "\(sampleRate) Hz: each tone needs its own band, got \(peaks)")
+            XCTAssertEqual(peaks, peaks.sorted())
+        }
+    }
+
+    /// Music loses level toward the treble; the meter makes up 3 dB of that per octave.
+    func testEqualTonesRiseThreeDecibelsPerOctave() {
+        let levels = [125.0, 1000, 8000].map { frequency in
+            let samples = (0 ..< 4096).map { 0.1 * Float(sin(2 * .pi * frequency * Double($0) / 44100)) }
+            return FFTSpectrumAnalyzer().analyze(self.makeBuffer(samples: samples)).max() ?? 0
+        }
+        let threeOctaves: Float = 9.0 / 72
+        XCTAssertEqual(levels[1] - levels[0], threeOctaves, accuracy: 0.03)
+        XCTAssertEqual(levels[2] - levels[1], threeOctaves, accuracy: 0.03)
+    }
+
+    func testLoudBassLeavesHeadroom() {
+        let samples = (0 ..< 4096).map { Float(sin(2 * .pi * 65 * Double($0) / 44100)) }
+        let peak = FFTSpectrumAnalyzer().analyze(self.makeBuffer(samples: samples)).max() ?? 1
+        XCTAssertLessThan(peak, 0.9)
+        XCTAssertGreaterThan(peak, 0.7)
+    }
+
+    func testRawBinsStayAt512WithTheDefaultAnalyzer() {
+        let analyzer = FFTSpectrumAnalyzer()
+        let count = SendableBox(0)
+        analyzer.onRawBins = { bins, _ in count.value = bins.count }
+        _ = analyzer.analyze(self.makeBuffer(samples: Array(repeating: 0.1, count: 4096)))
+        XCTAssertEqual(count.value, AudioFeatures.rawBinCount)
+    }
+
     private func makeStereoBuffer(left: [Float], right: [Float], sampleRate: Double = 44100) -> AVAudioPCMBuffer {
         guard left.count == right.count,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),

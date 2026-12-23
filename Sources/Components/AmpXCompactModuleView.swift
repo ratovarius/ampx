@@ -32,21 +32,23 @@ class AmpXCompactModuleView: AmpXModuleContent {
         self.setAccessibilityRole(.group)
         self.setAccessibilityLabel("\(moduleID.rawValue.capitalized) compact")
         for button in [self.expandButton, self.closeButton] + [self.minimizeButton].compactMap({ $0 }) {
-            button.setAccessibilityElement(true)
             button.confinesHitTestingToBounds = true
             button.focusRingInset = 1
             self.addSubview(button)
         }
         self.expandButton.icon = .expand
         self.expandButton.accessibilityTitle = "Expand \(moduleID.rawValue)"
+        self.expandButton.toolTip = "Expand"
         self.expandButton.action = { [weak self] in self?.onExpand?() }
         self.closeButton.icon = .close
         self.closeButton.iconColor = skin.faceInk
         self.closeButton.accessibilityTitle = "Close \(moduleID.rawValue)"
+        self.closeButton.toolTip = "Close"
         self.closeButton.action = { [weak self] in self?.onClose?() }
         self.minimizeButton?.icon = .minimize
         self.minimizeButton?.iconColor = skin.faceInk
         self.minimizeButton?.accessibilityTitle = "Minimize Player"
+        self.minimizeButton?.toolTip = "Minimize"
         self.minimizeButton?.action = { [weak self] in self?.onMinimize?() }
     }
 
@@ -106,14 +108,16 @@ class AmpXCompactModuleView: AmpXModuleContent {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let scale = self.window?.backingScaleFactor ?? 1
         self.skin.panelFrame(self.bounds, contentFrame: self.bounds.insetBy(dx: 2.5, dy: 2.5), in: context, backingScale: scale)
-        self.drawBrand(in: context)
-        let brand = self.chromeLayout.brand
-        let label = AmpXLabel(text: "AmpX", color: self.skin.text, fontSize: 14.5, weight: .semibold, tracking: 0.1)
-        context.saveGState()
-        context.translateBy(x: brand.minX, y: brand.maxY - 2.6)
-        context.concatenate(CGAffineTransform(a: 1, b: 0, c: -0.18, d: 1, tx: 0, ty: 0))
-        label.draw(x: 0, baseline: 0, context: context, skin: self.skin)
-        context.restoreGState()
+        let grip = self.chromeLayout.grip
+        AmpXIcon.brand.draw(
+            in: CGRect(x: grip.minX + 2, y: grip.midY - 7, width: 15.75, height: 14),
+            context: context,
+            skin: self.skin,
+            color: AmpXModuleHeaderView.brandColor
+        )
+        let label = AmpXLabel(text: "AmpX", color: self.skin.text, fontSize: 14.5, weight: .semibold, tracking: 0.45)
+        let baseline = grip.midY + label.font(skin: self.skin).capHeight / 2
+        label.draw(x: self.chromeLayout.brand.minX, baseline: baseline, context: context, skin: self.skin)
         for separator in self.chromeLayout.separators {
             self.drawSeparator(separator, in: context)
         }
@@ -124,22 +128,6 @@ class AmpXCompactModuleView: AmpXModuleContent {
         context.fill(rect)
         context.setFillColor(self.skin.borderHighlight.cgColor)
         context.fill(CGRect(x: rect.midX, y: rect.minY, width: 0.65, height: rect.height))
-    }
-
-    private func drawBrand(in context: CGContext) {
-        let dy = self.chromeLayout.brand.minY - AmpXCompactMetrics.source(123, 306, 97, 35).minY
-        let rect = AmpXCompactMetrics.source(53, 303, 43, 38).offsetBy(dx: 0, dy: dy)
-        let points: [CGPoint] = [
-            CGPoint(x: 0, y: 0.52), CGPoint(x: 0.15, y: 0.52), CGPoint(x: 0.29, y: 0.06),
-            CGPoint(x: 0.43, y: 0.06), CGPoint(x: 0.40, y: 0.66), CGPoint(x: 0.52, y: 0.66),
-            CGPoint(x: 0.58, y: 0.38), CGPoint(x: 0.65, y: 0.94), CGPoint(x: 0.80, y: 0.94),
-            CGPoint(x: 0.84, y: 0.51), CGPoint(x: 1, y: 0.51),
-        ].map { CGPoint(x: rect.minX + $0.x * rect.width, y: rect.minY + $0.y * rect.height) }
-        context.setStrokeColor(self.skin.yellow.cgColor)
-        context.setLineWidth(0.95)
-        context.setLineJoin(.miter)
-        context.addLines(between: points)
-        context.strokePath()
     }
 
     override func mouseDown(with event: NSEvent) {

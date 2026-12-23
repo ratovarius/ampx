@@ -81,7 +81,7 @@ actor LibraryEngine {
         return engine
     }
 
-    /// Opens unconditionally — for L2's first "Add Library Folder…".
+    /// Opens unconditionally — for L2's first "Add Folder to Library…".
     static func open(_ configuration: LibraryEngineConfiguration) async throws -> LibraryEngine {
         let container = try LibraryContainerFactory.make(url: configuration.storeURL)
         let store = LibraryStore(modelContainer: container, dependencies: configuration.storeDependencies(configuration.startupFlag))

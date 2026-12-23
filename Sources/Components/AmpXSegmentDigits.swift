@@ -49,8 +49,18 @@ struct AmpXSegmentDigits {
         return cells.reversed()
     }
 
+    /// Faint unlit segments behind the digits, at least `88:88`, like a real display.
+    func drawUnlit(behind text: String, in rect: CGRect, context: CGContext) {
+        let digits = text.count < 5 ? "88:88" : String(text.map { $0.isNumber ? "8" : $0 })
+        self.draw(digits, in: rect, color: self.skin.green.withAlphaComponent(0.09), context: context)
+    }
+
     func draw(_ text: String, in rect: CGRect, context: CGContext) {
-        context.setFillColor(self.skin.green.cgColor)
+        self.draw(text, in: rect, color: self.skin.green, context: context)
+    }
+
+    private func draw(_ text: String, in rect: CGRect, color: NSColor, context: CGContext) {
+        context.setFillColor(color.cgColor)
         for cell in Self.cells(for: text, in: rect, metrics: self.metrics) {
             switch cell.character {
             case ":":

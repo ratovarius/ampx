@@ -85,6 +85,7 @@ final class AmpXMiniVisualizerPerformanceTests: XCTestCase {
         well.tick(at: 1)
         XCTAssertGreaterThan(renderer.statistics.submittedFrames, 0)
         let surface = try XCTUnwrap(well.subviews.compactMap { $0 as? MTKView }.first)
+        XCTAssertFalse(surface.isHidden)
         let previousDrawable = try XCTUnwrap(surface.currentDrawable).drawableID
         well.tick(at: 1.02)
         let nextDrawable = try XCTUnwrap(surface.currentDrawable).drawableID
@@ -169,6 +170,8 @@ final class AmpXMiniVisualizerPerformanceTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertTrue(well.isContinuousRenderingPaused)
+        let surface = try XCTUnwrap(well.subviews.compactMap { $0 as? MTKView }.first)
+        XCTAssertTrue(surface.isHidden)
         let parkedSubmissions = renderer.statistics.submittedFrames
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertEqual(renderer.statistics.submittedFrames, parkedSubmissions)

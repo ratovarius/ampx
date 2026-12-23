@@ -152,11 +152,13 @@ final class DecksContentView: NSView {
         self.panel.frame = CGRect(x: 0, y: stripHeight, width: self.bounds.width, height: panelHeight)
     }
 
-    /// Console keys go to the panel before the menu sees them: bare L and ⇧L are also File-menu shortcuts.
+    /// Plain keys never reach the menu: L adds files there, and B would start the main player, which pauses the decks.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control])
-        if flags.isEmpty, event.type == .keyDown, DecksKeyMap.action(keyCode: event.keyCode) != nil {
-            self.panel.keyDown(with: event)
+        if flags.isEmpty, event.type == .keyDown {
+            if DecksKeyMap.action(keyCode: event.keyCode) != nil {
+                self.panel.keyDown(with: event)
+            }
             return true
         }
         return super.performKeyEquivalent(with: event)

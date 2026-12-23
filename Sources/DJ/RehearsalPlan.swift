@@ -7,20 +7,20 @@ enum RehearsalPlan {
     /// Playback heard after the blend ends.
     static let tail = 15.0
 
-    /// Where A starts playing: 30 s of playback before the mix-out, at A's rate.
-    static func leadInStart(_ plan: MixPlan, outgoingRate: Double) -> Double {
-        max(0, plan.outgoingStart - self.leadIn * outgoingRate)
+    /// Where A starts playing: 30 s before the mix-out. A plays at its own tempo.
+    static func leadInStart(_ plan: MixPlan) -> Double {
+        max(0, plan.outgoingStart - self.leadIn)
     }
 
     /// B's file time 15 s of playback after the blend ends.
-    static func resumeJump(_ plan: MixPlan, outgoingRate: Double, incomingRate: Double) -> Double {
-        plan.incomingStart + (plan.length / max(outgoingRate, 0.000_1)) * incomingRate + self.tail * incomingRate
+    static func resumeJump(_ plan: MixPlan, incomingRate: Double) -> Double {
+        plan.incomingStart + (plan.length + self.tail) * incomingRate
     }
 
-    /// `3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Intro/Outro 32 bars`; parts without data
+    /// `3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Bass Swap 32 bars`; parts without data
     /// are left out, and a track without a grid shows the mix-out as a time.
     static func caption(
-        index: Int, count: Int, a: Track, b: Track, plan: MixPlan, method: MixPointMethod,
+        index: Int, count: Int, a: Track, b: Track, plan: MixPlan,
         aGrid: MixGrid?, aKey: String?, bKey: String?, aBPM: Double?, bBPM: Double?
     ) -> String {
         var parts: [String] = []
@@ -40,8 +40,8 @@ enum RehearsalPlan {
         switch plan.kind {
         case .crossfade:
             parts.append(String(format: "Crossfade %g s", MixPoints.crossfadeLength))
-        case .beatmatched:
-            parts.append("\(method == .introOutro ? "Intro/Outro" : "Last Phrase") \(plan.blendBars) bars")
+        case let .beatmatched(_, transition):
+            parts.append("\(AmpXMenuCatalog.AutomixOption.title(transition)) \(plan.blendBars) bars")
         }
         return "\(index)/\(count)  \(a.title) → \(b.title)  " + parts.joined(separator: " · ")
     }

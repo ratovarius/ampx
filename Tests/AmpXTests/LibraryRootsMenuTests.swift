@@ -1,7 +1,7 @@
 @testable import AmpX
 import XCTest
 
-/// ROOTS ▾ menu (Library Module spec § Behaviour).
+/// FOLDERS ▾ menu (Library Module spec § Behaviour).
 @MainActor
 final class LibraryRootsMenuTests: XCTestCase {
     private func root(_ path: String, available: Bool = true, unreadable: Int = 0) -> LibraryRootSnapshot {

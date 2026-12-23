@@ -31,8 +31,15 @@ struct LibraryDecksTrackSource: DecksTrackSource {
         guard let url = track.url else { return DeckTrackInfo(bpm: nil, camelotKey: nil, grid: nil, cues: []) }
         let (row, automixTrack) = await self.library.track(url: url, duration: track.duration)
         if let row {
-            let cues = (try? await self.store.cues(rowID: row.id)).flatMap { $0 }.flatMap(RekordboxCues.unpack) ?? []
-            return DeckTrackInfo(bpm: row.bpm, camelotKey: row.camelotKey, grid: automixTrack.grid, cues: cues)
+            let cues = await (try? self.store.cues(rowID: row.id)).flatMap(\.self).flatMap(RekordboxCues.unpack) ?? []
+            // The grid comes already moved.
+            let padding = EncoderPadding.seconds(for: url)
+            return DeckTrackInfo(
+                bpm: row.bpm,
+                camelotKey: row.camelotKey,
+                grid: automixTrack.grid,
+                cues: cues.map { $0.movedEarlier(by: padding) }
+            )
         }
         return await TagDecksTrackSource().info(for: track)
     }

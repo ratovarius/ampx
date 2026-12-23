@@ -8,6 +8,8 @@ enum AmpXWindowChrome {
         window.styleMask = [.borderless, .resizable, .miniaturizable]
         window.collectionBehavior = []
         window.toolbar = nil
+        // Menus opened from the module follow the window: dark, whatever the system appearance.
+        window.appearance = NSAppearance(named: .darkAqua)
 
         self.hideNativeButtons(in: window)
 

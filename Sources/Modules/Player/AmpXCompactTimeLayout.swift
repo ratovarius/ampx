@@ -2,11 +2,11 @@ import AppKit
 
 enum AmpXCompactTimeLayout {
     static func text(current: TimeInterval, duration: TimeInterval, remaining: Bool, hasLoadedTrack: Bool) -> String {
-        guard hasLoadedTrack, current.isFinite, current < Double(Int.max) else { return "00:00" }
+        guard hasLoadedTrack, current.isFinite, current < Double(Int.max) else { return "0:00" }
         let elapsed = max(0, current)
         let seconds: Double
         if remaining {
-            guard duration.isFinite, duration > 0, duration < Double(Int.max) else { return "00:00" }
+            guard duration.isFinite, duration > 0, duration < Double(Int.max) else { return "0:00" }
             seconds = max(0, duration - elapsed)
         } else {
             seconds = elapsed
@@ -15,8 +15,9 @@ enum AmpXCompactTimeLayout {
         // Interpolation preserves 64-bit hour counts; C's %d would truncate large durations.
         let hours = total / 3600
         let minutes = total / 60 % 60
-        let tail = String(format: "%02d:%02d", minutes, total % 60)
-        let body = hours > 0 ? "\(hours):\(tail)" : tail
+        let body = hours > 0
+            ? "\(hours):" + String(format: "%02d:%02d", minutes, total % 60)
+            : String(format: "%d:%02d", minutes, total % 60)
         return remaining ? "-" + body : body
     }
 

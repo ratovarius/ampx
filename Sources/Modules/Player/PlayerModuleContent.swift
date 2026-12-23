@@ -18,6 +18,7 @@ struct PlayerReferencePresentation: Equatable {
     var position: Double
     var equalizerOpen: Bool
     var playlistOpen: Bool
+    var libraryOpen = false
     var shuffleEnabled: Bool
     var repeatEnabled: Bool
 }
@@ -45,10 +46,14 @@ final class PlayerModuleContent: AmpXModuleContent {
     private let positionBar: PositionBarView
     private let eqToggle: AmpXButton
     private let plToggle: AmpXButton
+    private let libToggle: AmpXButton
+    let automixLight: AutomixLightView
     private var transportButtons: [AmpXButton] = []
     private var cancellables = Set<AnyCancellable>()
+    private var automixSubscription: AnyCancellable?
 
     private var isPlaying = false
+    private var isPaused = false
     private var trackTitle = ""
     /// Rehearse Transitions' caption; replaces the title while set.
     var rehearsalCaption: String? {
@@ -84,6 +89,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.positionBar = PositionBarView(skin: skin)
         self.eqToggle = AmpXButton(skin: skin)
         self.plToggle = AmpXButton(skin: skin)
+        self.libToggle = AmpXButton(skin: skin)
+        self.automixLight = AutomixLightView(skin: skin)
         super.init(skin: skin)
         self.configureControls()
         self.bindModels()
@@ -95,12 +102,20 @@ final class PlayerModuleContent: AmpXModuleContent {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func updateModuleToggleStates(eqOpen: Bool, plOpen: Bool) {
+    func updateModuleToggleStates(eqOpen: Bool, plOpen: Bool, libraryOpen: Bool) {
         self.eqToggle.isActive = eqOpen
         self.plToggle.isActive = plOpen
+        self.libToggle.isActive = libraryOpen
+    }
+
+    /// Follows Automix's switch with the light beside the channel labels.
+    func followAutomix(_ settings: AutomixSettingsStore?) {
+        self.automixSubscription = settings?.$settings.sink { [weak automixLight] in automixLight?.isOn = $0.enabled }
     }
 
     private func configureControls() {
+        self.automixLight.action = { [weak self] in self?.onToggleModule(.automix) }
+        self.addSubview(self.automixLight)
         self.timeDisplay.audioPlayer = self.audioPlayer
         self.positionBar.audioPlayer = self.audioPlayer
 
@@ -111,6 +126,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.spectrumWell.onSettingsChanged = { [weak presentationState] settings in
             presentationState?.setVisualizerSettings(settings)
         }
+        self.spectrumWell.toolTip = "Click: next style. Double-click: large visualizer. Right-click: options."
         self.spectrumWell.onDoubleClick = { [weak self] in
             self?.onToggleModule(.enthea)
         }
@@ -121,13 +137,13 @@ final class PlayerModuleContent: AmpXModuleContent {
             slider.thumbCrossOffset = AmpXMetrics.playerSliderThumbOffset
         }
         self.volumeSlider.artwork = .pill(.volume)
-        self.volumeSlider.accessibilityTitle = "Volume"
+        self.volumeSlider.describeAsVolume()
         self.volumeSlider.onChange = { [weak audioPlayer] value in
             audioPlayer?.setVolume(Float(value))
         }
 
         self.balanceSlider.artwork = .pill(.balance)
-        self.balanceSlider.accessibilityTitle = "Balance"
+        self.balanceSlider.describeAsBalance()
         self.balanceSlider.onChange = { [weak audioPlayer] value in
             audioPlayer?.setBalance(Float(value * 2 - 1))
         }
@@ -136,26 +152,9 @@ final class PlayerModuleContent: AmpXModuleContent {
             audioPlayer?.seek(to: seconds)
         }
 
-        self.configureToggle(
-            self.eqToggle,
-            label: "EQ",
-            title: "Equalizer",
-            indicator: AmpXMetrics.playerEQIndicator,
-            labelInk: AmpXMetrics.playerEQLabelInk
-        )
-        self.eqToggle.action = { [weak self] in
-            self?.onToggleModule(.equalizer)
-        }
-        self.configureToggle(
-            self.plToggle,
-            label: "PL",
-            title: "Playlist",
-            indicator: AmpXMetrics.playerPLIndicator,
-            labelInk: AmpXMetrics.playerPLLabelInk
-        )
-        self.plToggle.action = { [weak self] in
-            self?.onToggleModule(.playlist)
-        }
+        self.configureToggle(self.eqToggle, label: "EQ", module: .equalizer)
+        self.configureToggle(self.plToggle, label: "PL", module: .playlist)
+        self.configureToggle(self.libToggle, label: "LIB", module: .library)
 
         self.configureTransportButtons()
 
@@ -168,6 +167,7 @@ final class PlayerModuleContent: AmpXModuleContent {
             self.positionBar,
             self.eqToggle,
             self.plToggle,
+            self.libToggle,
         ] {
             addSubview(control)
         }
@@ -191,15 +191,17 @@ final class PlayerModuleContent: AmpXModuleContent {
                 button.showsActiveIndicator = true
                 button.indicatorRect = AmpXMetrics.playerShuffleIndicator
                 button.accessibilityTitle = "Shuffle"
+                button.toolTip = "Shuffle (S)"
+                button.isToggle = true
                 button.action = { [weak self] in
                     guard let self else { return }
                     self.playlistManager.shuffleEnabled.toggle()
                 }
             } else if index == 8 {
-                button.style = .menu
                 button.icon = .menu
-                button.iconColor = skin.text
+                button.iconColor = skin.faceAmber
                 button.accessibilityTitle = "Menu"
+                button.toolTip = "Menu"
                 button.action = { [weak self] in
                     guard let self, let button = self.transportButtons[safe: 8] else { return }
                     self.menuAction?(button)
@@ -207,6 +209,8 @@ final class PlayerModuleContent: AmpXModuleContent {
             } else if let icon = transportIcons[index] {
                 button.icon = icon
                 button.accessibilityTitle = self.transportLabel(for: icon)
+                button.toolTip = AmpXTransportActions.toolTip(for: icon)
+                button.isToggle = icon == .repeat
                 button.action = self.transportAction(for: icon)
             }
             self.transportButtons.append(button)
@@ -214,19 +218,16 @@ final class PlayerModuleContent: AmpXModuleContent {
         }
     }
 
-    private func configureToggle(
-        _ button: AmpXButton,
-        label: String,
-        title: String,
-        indicator: CGRect,
-        labelInk: CGPoint
-    ) {
+    private func configureToggle(_ button: AmpXButton, label: String, module: AmpXModuleID) {
         button.label = label
         button.applyKeyLabelStyle()
-        button.labelBaselineOrigin = self.labelOrigin(label, ink: labelInk)
+        button.labelBaselineOrigin = self.labelOrigin(label, ink: AmpXMetrics.playerToggleLabelInk)
         button.showsActiveIndicator = true
-        button.indicatorRect = indicator
-        button.accessibilityTitle = title
+        button.indicatorRect = AmpXMetrics.playerToggleIndicator
+        button.accessibilityTitle = module.title
+        button.toolTip = "Show or hide the \(module.title)"
+        button.isToggle = true
+        button.action = { [weak self] in self?.onToggleModule(module) }
     }
 
     /// Label origin that puts the key label's ink left edge at `ink.x`, on the `ink.y` baseline.
@@ -237,6 +238,15 @@ final class PlayerModuleContent: AmpXModuleContent {
     }
 
     private func bindModels() {
+        self.audioPlayer.$isPaused.removeDuplicates().sink { [weak self] paused in
+            self?.transportButtons[safe: 2]?.isActive = paused
+            self?.isPaused = paused
+            self?.needsDisplay = true
+        }.store(in: &self.cancellables)
+        self.audioPlayer.$isBlending
+            .removeDuplicates()
+            .sink { [weak automixLight] in automixLight?.isMixing = $0 }
+            .store(in: &self.cancellables)
         self.audioPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isPlaying in
@@ -335,7 +345,9 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.trackTitleView.isScrollingSuppressed = reference != nil
         self.eqToggle.displayActiveOverride = reference?.equalizerOpen
         self.plToggle.displayActiveOverride = reference?.playlistOpen
+        self.libToggle.displayActiveOverride = reference?.libraryOpen
         self.transportButtons[safe: 1]?.displayActiveOverride = reference?.isPlaying
+        self.transportButtons[safe: 2]?.displayActiveOverride = reference == nil ? nil : false
         self.transportButtons[safe: 6]?.displayActiveOverride = reference?.shuffleEnabled
         self.transportButtons[safe: 7]?.displayActiveOverride = reference?.repeatEnabled
         needsDisplay = true
@@ -414,6 +426,7 @@ final class PlayerModuleContent: AmpXModuleContent {
             y: Self.trackTitleOrigin.y - titleFrame.minY
         )
         self.timeDisplay.frame = Self.timerViewFrame
+        self.automixLight.frame = AmpXMetrics.playerAutomixKey
         self.volumeSlider.frame = AmpXMetrics.playerVolume
         self.volumeSlider.trackSize = CGSize(width: AmpXMetrics.playerVolume.width, height: AmpXMetrics.playerSliderTrackHeight)
         self.balanceSlider.frame = AmpXMetrics.playerBalance
@@ -421,6 +434,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.positionBar.frame = AmpXMetrics.playerPosition
         self.eqToggle.frame = AmpXMetrics.playerEQToggle
         self.plToggle.frame = AmpXMetrics.playerPLToggle
+        self.libToggle.frame = AmpXMetrics.playerLIBToggle
         for (index, frame) in AmpXMetrics.playerTransport.enumerated() where index < self.transportButtons.count {
             transportButtons[index].frame = frame
         }
@@ -432,6 +446,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
 
+        self.drawChassis(in: context)
+        self.drawSliderGuides(in: context)
         skin.displayWell(AmpXMetrics.playerDisplayWell, in: context, backingScale: backingScale)
         skin.dotGrid(AmpXMetrics.playerDisplayInterior, in: context)
         skin.displayWell(AmpXMetrics.playerTrackWell, in: context, backingScale: backingScale)
@@ -440,6 +456,8 @@ final class PlayerModuleContent: AmpXModuleContent {
 
         if self.referencePresentation?.isPlaying ?? self.isPlaying {
             AmpXIcon.play.draw(in: Self.playGlyphFrame, context: context, skin: skin, color: skin.green)
+        } else if self.referencePresentation == nil, self.isPaused {
+            AmpXIcon.pause.draw(in: Self.playGlyphFrame, context: context, skin: skin, color: skin.green)
         }
 
         // The track title is drawn by `trackTitleView`.
@@ -501,7 +519,7 @@ extension PlayerModuleContent {
     /// Single-line metadata layout. Numeric readouts center in their wells and shrink only when a
     /// value is wider than the well; channel labels are right-aligned to the reference ink.
     static func metadataLayout(bitrate: String, sampleRate: String, skin: any AmpXSkin = ClassicModernSkin()) -> PlayerMetadataLayout {
-        let baseline: CGFloat = 64.5
+        let baseline = AmpXMetrics.playerBitrateWell.minY + 17.25
 
         func item(
             _ role: PlayerMetadataLayout.Role,
@@ -540,7 +558,8 @@ extension PlayerModuleContent {
 
 struct PlayerMetadataLayout {
     enum Role {
-        case bitrate, kbps, sampleRate, kHz, mono, stereo
+        case bitrate, kbps, sampleRate, kHz
+        case mono, stereo
     }
 
     struct Item {

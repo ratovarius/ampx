@@ -1,40 +1,106 @@
 # Using AmpX
 
-AmpX opens as one window with three stacked modules: **Player**, **Equalizer** and **Playlist**.
+AmpX opens as three windows docked together: **Player**, **Equalizer** and **Playlist**.
 
 ## Add music
 
-- **File → Add Files…** (`L`) or **Add Folder…** (`⇧L`); folders are scanned recursively
-- Drag files or folders onto the playlist
+- Drag files, folders or M3U playlists onto the Player or the Playlist
+- **File → Add Files…** (`L`) or **Add Folder to Playlist…** (`⇧L`); folders are scanned recursively
+- In the Finder, **Open With → AmpX** adds the files and plays the first one
 - The eject button on the player
+- Press Play: with an empty playlist it asks for files, otherwise it starts the playlist
 - **File → Load Playlist… / Save Playlist…** for M3U files
 
 Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
-## Modules
+## Windows
 
-- **Move:** drag a module by the logo at the left of its title bar. Drop it inside the stack to reorder it, or outside to detach it into its own window. Drag it back to re-dock it.
-- **Title bar buttons:** minimize (player only), collapse/expand, close.
-- **Show/hide:** the **EQ** and **PL** buttons on the player, or the **View** menu.
-- **Window menu:** move up/down (`⌥⌘↑` / `⌥⌘↓`), detach/re-dock (`⌥⌘D`), collapse (`⌥⌘C`).
+- **Move:** drag a window by its title bar. It snaps to other windows and to the screen's edges. Dragging the Player moves every window docked to it.
+- **Title bar buttons:** minimize (Player only; it takes the other windows with it), collapse/expand, close.
+- **Show/hide:** the **EQ**, **PL**, **LIB** (library) and `automix` buttons on the player, the player's menu button, or the **View** menu.
+- **Window menu:** minimize (`⌘M`), collapse or expand the focused window (`⌥⌘C`), close (`⌘W`), show all windows.
 
 ## Player
 
 - Transport buttons, seek bar, volume and balance, **Shuffle** and **Repeat**
-- **Mini visualizer:** click to cycle through modes. Right-click to choose a mode or color palette.
+- **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags.
+- **Mini visualizer:** click to cycle through modes, double-click for the large visualizer. Right-click to choose a mode or color palette.
 
 ## Equalizer
 
 - 10 bands (60 Hz to 16 kHz) plus preamp, ±12 dB
-- **ON** enables the EQ. **PRESETS** has built-in presets, **Load EQF…** and **Reset**.
+- **ON** enables the EQ. **PRESETS** has built-in presets, **Save Preset…**, **Load EQF…** and **Reset**.
 
 ## Playlist
 
 - Double-click or `Return` plays a track. Click, `⇧`-click and `⌘`-click to select.
-- Footer menus: **ADD**, **REM** (remove/crop/clear), **SEL**, **MISC** (sort, reverse, randomize, file info), **LIST OPTS** (new/save/load).
+- Footer menus: **ADD**, **REM** (remove/crop/clear), **SEL**, **MISC** (sort, reverse, randomize, get info), **LIST OPTS** (new/save/load playlist).
 - Drag the bottom-right corner to resize.
 
+## Library
+
+Shows all the music in the folders you choose, to search and filter. Open it with **LIB** on the player (`⌘L`), then add a folder with **FOLDERS → Add Folder…**.
+
+- Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
+- Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
+
+## Automix
+
+Automix plays the playlist as one continuous set: it matches tempos, lines up the beats and blends the tracks.
+
+1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder.
+2. Add that folder with **File → Add Folder to Library…**, or **ADD FOLDER…** in the Automix window. Optional: **FOLDERS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
+3. Fill the playlist, open **View → Automix** and press **ON**.
+
+`automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
+
+**The window.** Without rekordbox data it shows these steps while Automix is off or nothing plays. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
+
+**The keys** are also in the **Automix** menu.
+
+- **ON:** Automix on or off. A mix that has started finishes.
+- **8 · 16 · 32:** how many bars a blend lasts.
+- **BASS SWAP:** only one track's bass plays at a time. **CROSSFADE** fades everything together.
+- **AUTO-ADD:** when the playlist ends, adds a track with a matching key and a close tempo, from the same genre if there is one.
+- **MIX NOW:** starts the next mix at the next bar, within about 4 seconds.
+
+New settings apply to the next mix, unless it is under 5 seconds away.
+
+**Orange means a plain 6-second crossfade.** The line says why:
+
+| It says | Meaning | What to do |
+|---|---|---|
+| NOT IN THE LIBRARY | AmpX only knows the beats of library tracks | Add its folder to the library |
+| MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **FOLDERS → your folder → Relocate…** in the library |
+| HAS NO BEAT GRID | rekordbox hasn't analyzed it, or the export is too old | Analyze it and export again |
+| CHANGES TEMPO | Its tempo varies too much to match | Nothing |
+| IS A DJ SET | Genre `Sets & Mixes`, or over 30 minutes long | Correct a wrong genre |
+| TEMPO TOO FAR | More than 6% apart | Play a track with a tempo in between |
+| IS TOO SHORT | No room for a blend | Try fewer bars |
+| TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
+
+### Rehearse a set
+
+**Automix → Rehearse Transitions** plays only the transitions of the playlist, with Automix's own blends: 30 seconds before each mix, the blend and 15 seconds after, then the next pair. It turns Automix on and starts at the playing track, or at the first pair if none is left. The player's title shows the pair, the bar where the mix starts, the keys, the tempos and the blend.
+
+- `G` marks the transition as good (`✓`), `R` marks it to practise (`•`). The mark shows on the incoming track's row. During a rehearsal `R` doesn't switch Repeat.
+- `Z` / `B` jump to the previous / next pair.
+- **Automix → Only Pairs Marked to Practise** skips the rest. It is available once a pair is marked `•`.
+- Choose **Rehearse Transitions** again to stop. Automix stays on.
+
+## Decks
+
+**View → Decks** (`⌘D`) opens a two-deck console laid out like the DDJ-FLX4, to practise mixing by hand. Opening it pauses the player. `⌘W` closes it.
+
+- **Load:** `↑` / `↓` choose a track of the playlist; `Tab` loads it into deck 1, `\` into deck 2. A playing deck can't be loaded.
+- **Mouse:** drag knobs, faders and the jog wheels. `⌥`-click a knob to reset it.
+- **OUTPUTS** on the screen chooses the main and headphones outputs.
+- Hold `⌥` to see each control's key. **Help → Keyboard Shortcuts** lists them all.
+- Beat lines, **BEAT SYNC** and rekordbox's hot cues need tracks from the library (see Automix, steps 1 and 2).
+
 ## Keyboard shortcuts
+
+Also in the app: **Help → Keyboard Shortcuts**.
 
 | Key | Action |
 |---|---|
@@ -48,8 +114,10 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 | `↑` / `↓` | Volume |
 | `L` / `⇧L` | Add files / add folder |
 | `⌘O` / `⌘S` | Load / save playlist |
-| `⌥3` | File info (selected track in the playlist, otherwise the current track) |
+| `⌘L` / `⌘F` | Show or hide the library / find in it |
+| `⌥3` | Get info (selected track in the playlist, otherwise the current track) |
 | `⌘T` | Elapsed / remaining time |
+| `⌘D` | Open the Decks |
 
 With the playlist focused:
 
@@ -64,7 +132,7 @@ With the playlist focused:
 | `⌘⇧1` / `⌘⇧2` / `⌘⇧3` | Sort by title / file name / path |
 | `⌘R` / `⌘⇧R` | Reverse / randomize |
 
-Right-click a playlist row for Play, Get Info, Remove from Playlist and Remove from Disk.
+Right-click a playlist row for Play, Get Info, Show in Finder, Remove from Playlist and Move to Trash.
 
 ## Troubleshooting
 

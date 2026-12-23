@@ -9,13 +9,12 @@ final class RehearsalPlanTests: XCTestCase {
     }
 
     func testLeadInStart() {
-        XCTAssertEqual(RehearsalPlan.leadInStart(self.plan(), outgoingRate: 1), 170, accuracy: 1e-9)
-        XCTAssertEqual(RehearsalPlan.leadInStart(self.plan(), outgoingRate: 1.05), 168.5, accuracy: 1e-9)
-        XCTAssertEqual(RehearsalPlan.leadInStart(self.plan(out: 20), outgoingRate: 1), 0)
+        XCTAssertEqual(RehearsalPlan.leadInStart(self.plan()), 170, accuracy: 1e-9)
+        XCTAssertEqual(RehearsalPlan.leadInStart(self.plan(out: 20)), 0)
     }
 
     func testResumeJump() {
-        XCTAssertEqual(RehearsalPlan.resumeJump(self.plan(), outgoingRate: 1, incomingRate: 1.02), 10 + 32 * 1.02 + 15.3, accuracy: 1e-9)
+        XCTAssertEqual(RehearsalPlan.resumeJump(self.plan(), incomingRate: 1.02), 10 + 32 * 1.02 + 15.3, accuracy: 1e-9)
     }
 
     func testCaption() throws {
@@ -23,17 +22,17 @@ final class RehearsalPlanTests: XCTestCase {
         let caption = RehearsalPlan.caption(
             index: 3, count: 19,
             a: Track(title: "A", artist: "X"), b: Track(title: "B", artist: "Y"),
-            plan: self.plan(out: 216.8), method: .introOutro,
+            plan: self.plan(.beatmatched(rate: 1, transition: .bassSwap), out: 216.8),
             aGrid: grid, aKey: "8A", bKey: "9A", aBPM: 124, bBPM: 125.5
         )
-        XCTAssertEqual(caption, "3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Intro/Outro 32 bars")
+        XCTAssertEqual(caption, "3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Bass Swap 32 bars")
     }
 
     func testCrossfadeCaptionWithoutData() {
         let caption = RehearsalPlan.caption(
             index: 1, count: 2,
             a: Track(title: "A", artist: "X"), b: Track(title: "B", artist: "Y"),
-            plan: self.plan(.crossfade, out: 194, length: 6, bars: 0), method: .lastPhrase,
+            plan: self.plan(.crossfade, out: 194, length: 6, bars: 0),
             aGrid: nil, aKey: nil, bKey: nil, aBPM: nil, bBPM: nil
         )
         XCTAssertEqual(caption, "1/2  A → B  out 3:14 · Crossfade 6 s")

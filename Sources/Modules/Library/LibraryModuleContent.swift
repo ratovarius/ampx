@@ -73,7 +73,7 @@ final class LibraryModuleContent: AmpXModuleContent {
     let resizeHandle: PlaylistResizeHandleView
     let reportView: LibraryRekordboxReportView
     let tagSummaryView: LibraryTagSummaryView
-    private let emptyButton: AmpXButton
+    let emptyButton: AmpXButton
     private(set) var rekordboxState = RekordboxSyncState(status: .hidden, sources: [])
     private var rekordboxTask: Task<Void, Never>?
 
@@ -91,6 +91,7 @@ final class LibraryModuleContent: AmpXModuleContent {
 
     private let controller: LibraryController?
     private let playlist: PlaylistManager?
+    var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
     private let audioPlayer: AudioPlayer?
     private let panels: LibraryPanelPresenting
     private let defaults: UserDefaults
@@ -99,9 +100,8 @@ final class LibraryModuleContent: AmpXModuleContent {
     private var playerObservation: AnyCancellable?
     private var automixObservation: AnyCancellable?
 
-    /// Automix's settings and live tempo, set by the host once Automix exists. Each filter change writes the
-    /// settings' pick filter (Current view); attaching does not, so the saved filter outlives the unfiltered window
-    /// that opens at launch. The PLAYING reference matches against the live tempo.
+    /// Automix's settings and live tempo, set by the host once Automix exists. The PLAYING reference matches against
+    /// the live tempo.
     var automix: LibraryAutomixLink? {
         didSet {
             self.automixObservation = self.automix?.tempoChanges
@@ -342,7 +342,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.reportView.isHidden = false
     }
 
-    /// ROOTS ▸ Allow Access to rekordbox Analysis…: a folder panel at `~/Library/Pioneer/rekordbox`.
+    /// FOLDERS ▸ Allow Access to rekordbox Analysis…: a folder panel at `~/Library/Pioneer/rekordbox`.
     func allowRekordboxAnalysis() async {
         guard let folder = await self.panels.chooseFolder(
             title: "Choose the rekordbox Folder", directory: RekordboxAnalysisAccess.suggestedFolder
@@ -367,7 +367,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.injectedTagWriter ?? self.controller?.engine?.tagWriter
     }
 
-    /// ROOTS ▸ Keep rekordbox Data in File Tags. Turning it on shows the summary first; turning it off is immediate.
+    /// FOLDERS ▸ Keep rekordbox Data in File Tags. Turning it on shows the summary first; turning it off is immediate.
     func toggleTagWriting() async {
         guard let writer = self.tagWriter else { return }
         if writer.isEnabled {
@@ -377,7 +377,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         await self.confirmTagWrite(rowIDs: nil, writer: writer) { writer.setEnabled(true) }
     }
 
-    /// ROOTS ▸ Write rekordbox Tags to Selected Tracks: the same summary, for the selection only; the setting stays.
+    /// FOLDERS ▸ Write rekordbox Tags to Selected Tracks: the same summary, for the selection only; the setting stays.
     func writeTagsForSelection() async {
         let ids = self.table.selection.ids
         guard let writer = self.tagWriter, !ids.isEmpty else { return }
@@ -460,12 +460,12 @@ final class LibraryModuleContent: AmpXModuleContent {
             self.applyFilter()
         }
         self.table.onSelectionChange = { [weak self] selection in
-            self?.syncSelectionToModel(selection)
-            self?.updateSidebarReference()
+            self?.selectionChanged(selection)
         }
         self.table.onActivate = { [weak self] id in
             self?.startTask { await $0.model?.enqueue(append: false, clickedID: id) }
         }
+        self.table.makeRowMenu = { [weak self] row in self?.rowMenu(for: row) ?? NSMenu() }
         self.table.onDragBegan = { [weak self] rows in self?.registerRoots(of: rows) }
         self.sidebar.onQueue = { [weak self] row in self?.startTask { await $0.model?.append([row]) } }
         self.sidebar.onModeChange = { [weak self] followsSelection in
@@ -483,7 +483,6 @@ final class LibraryModuleContent: AmpXModuleContent {
         let query = self.filter.query
         self.table.sort = (query.sort, query.ascending)
         self.model?.setQuery(query)
-        self.automix?.settings.pickFilter = query
         self.updateFooter()
     }
 
@@ -492,6 +491,14 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.preferences.sort = query.sort
         self.preferences.ascending = query.ascending
         self.preferences.save(self.defaults)
+    }
+
+    /// The user changed the selection, by mouse, keyboard or VoiceOver.
+    private func selectionChanged(_ selection: LibrarySelection) {
+        self.syncSelectionToModel(selection)
+        if self.sidebar.followsSelection {
+            self.updateSidebarReference()
+        }
     }
 
     private func syncSelectionToModel(_ selection: LibrarySelection) {
@@ -520,7 +527,35 @@ final class LibraryModuleContent: AmpXModuleContent {
         var selection = self.table.selection
         selection.selectAll(order: self.table.rows.map(\.id))
         self.table.selection = selection
-        self.syncSelectionToModel(selection)
+        self.selectionChanged(selection)
+    }
+
+    /// Edit > Select All, through the responder chain.
+    override func selectAll(_: Any?) {
+        self.selectAllRows()
+    }
+
+    func rowMenu(for row: LibraryRow) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let selected = self.table.selection.ids
+        let canPlay = self.table.rows.contains { selected.contains($0.id) && $0.isAvailable }
+        let play = ClosureMenuItem(title: "Play Now") { [weak self] in self?.startTask { await $0.model?.playNow() } }
+        let add = ClosureMenuItem(title: "Add to Playlist") { [weak self] in
+            self?.startTask { await $0.enqueueSelection(append: true) }
+        }
+        add.keyEquivalent = AmpXMenuCatalog.Key.enter
+        let info = ClosureMenuItem(title: "Get Info") { [weak self] in
+            self?.registerRoots(of: [row])
+            self?.playlist?.presentTrackInfo(for: row.makeTrack())
+        }
+        let finder = ClosureMenuItem(title: "Show in Finder") { [weak self] in self?.revealInFinder([row.url]) }
+        play.isEnabled = canPlay
+        add.isEnabled = canPlay
+        info.isEnabled = row.isAvailable
+        finder.isEnabled = row.isAvailable
+        menu.items = [play, add, .separator(), info, finder]
+        return menu
     }
 
     func enqueueSelection(append: Bool) async {
@@ -587,7 +622,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         self.table.selection = selection
         self.table.scrollToFocused()
-        self.syncSelectionToModel(selection)
+        self.selectionChanged(selection)
         return true
     }
 
@@ -613,7 +648,7 @@ final class LibraryModuleContent: AmpXModuleContent {
     }
 
     func addFolder() async {
-        guard let controller = self.controller, let url = await self.panels.chooseFolder(title: "Add Library Folder") else { return }
+        guard let controller = self.controller, let url = await self.panels.chooseFolder(title: "Add Folder to Library") else { return }
         do {
             let engine = try await controller.ensureEngine()
             _ = try await engine.addRoot(url: url)
@@ -667,7 +702,8 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.table.frame = frames.table
         self.sidebar.frame = frames.sidebar
         self.footer.frame = frames.footer
-        self.emptyButton.frame = CGRect(x: frames.table.midX - 70, y: frames.table.midY + 8, width: 140, height: 28)
+        let rows = self.table.rowsViewport.offsetBy(dx: frames.table.minX, dy: frames.table.minY)
+        self.emptyButton.frame = CGRect(x: rows.midX - 70, y: rows.midY + 4, width: 140, height: 28)
         self.reportView.frame = frames.table
         self.tagSummaryView.frame = frames.table
         self.resizeHandle.frame = bounds

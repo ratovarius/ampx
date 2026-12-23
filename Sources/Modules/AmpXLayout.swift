@@ -44,6 +44,7 @@ enum AmpXLayout {
     /// below the Player, Playlist flush below the Equalizer, ENTHEA flush right of the Player.
     /// Closed modules get a frame too, so reopening one has somewhere to go. The Library goes below the
     /// stack when `visibleFrame` has room, else right of the stack, else centred (never over the screen edge).
+    /// Automix goes left of the Player, else below the stack.
     static func defaultFrames(
         state: AmpXModuleState,
         playlistViewportHeight: CGFloat,
@@ -77,7 +78,20 @@ enum AmpXLayout {
             stack: [.player, .equalizer, .playlist].compactMap { frames[$0] },
             visibleFrame: visibleFrame
         )
+        frames[.automix] = self.defaultAutomixFrame(
+            size: size(.automix),
+            stack: [.player, .equalizer, .playlist].compactMap { frames[$0] },
+            visibleFrame: visibleFrame
+        )
         return frames
+    }
+
+    /// Flush left of the Player, else flush below the stack, moved up onto the screen when it is too short.
+    private static func defaultAutomixFrame(size: CGSize, stack: [CGRect], visibleFrame: CGRect?) -> CGRect {
+        let bounds = stack.reduce(CGRect.null) { $0.union($1) }
+        let left = CGRect(x: bounds.minX - size.width, y: bounds.maxY - size.height, width: size.width, height: size.height)
+        guard let visible = visibleFrame, !visible.contains(left) else { return left }
+        return CGRect(x: bounds.minX, y: max(bounds.minY - size.height, visible.minY), width: size.width, height: size.height)
     }
 
     static func defaultLibraryFrame(size: CGSize, stack: [CGRect], visibleFrame: CGRect?) -> CGRect {
@@ -117,7 +131,7 @@ enum AmpXLayout {
         if state.collapsed.contains(moduleID) {
             switch moduleID {
             case .player: return AmpXCompactMetrics.playerHeight
-            case .equalizer: return AmpXCompactMetrics.equalizerHeight
+            case .equalizer, .automix: return AmpXCompactMetrics.equalizerHeight
             case .playlist: return AmpXCompactMetrics.playlistHeight
             case .enthea, .library: return AmpXMetrics.headerHeight
             }
@@ -134,6 +148,8 @@ enum AmpXLayout {
             return AmpXMetrics.entheaHeight
         case .library:
             return max(AmpXMetrics.minimumLibrarySize.height, librarySize.height)
+        case .automix:
+            return AmpXMetrics.automixHeight
         }
     }
 }

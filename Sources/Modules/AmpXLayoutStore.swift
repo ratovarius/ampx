@@ -70,7 +70,8 @@ final class AmpXLayoutStore {
     }
 
     fileprivate static func normalizedLayout(from dto: AmpXLayoutV2DTO, screen: NSScreen) -> AmpXSavedLayout {
-        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, libraryOpen: dto.libraryOpen)
+        let opened: [AmpXModuleID] = (dto.libraryOpen == true ? [.library] : []) + (dto.automixOpen == true ? [.automix] : [])
+        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, opened: opened)
         let (viewport, width) = self.boundedPlaylistSize(
             viewportHeight: self.validatedPlaylistViewportHeight(dto.playlistViewportHeight),
             width: self.validatedPlaylistWidth(dto.playlistWidth),
@@ -85,6 +86,17 @@ final class AmpXLayoutStore {
             guard let id = AmpXModuleID(rawValue: rawID), let frame = frameDTO.cgRect, self.isValidFrame(frame) else { continue }
             saved[id] = frame
         }
+        // Older expanded stacks can retain the former 226 pt EQ spacing after a resize.
+        if dto.stackGeometryVersion == nil, state.collapsed.isDisjoint(with: [.player, .equalizer, .playlist]),
+           !state.closed.contains(.equalizer), !state.closed.contains(.playlist),
+           let player = saved[.player], let eq = saved[.equalizer], let playlist = saved[.playlist],
+           player.minX == eq.minX, eq.minX == playlist.minX, player.minY == eq.maxY,
+           eq.maxY - playlist.maxY == 226, eq.height == 226 || eq.height == AmpXMetrics.equalizerHeight.rounded()
+        {
+            let height = AmpXMetrics.equalizerHeight.rounded()
+            saved[.equalizer] = CGRect(x: eq.minX, y: eq.maxY - height, width: eq.width, height: height)
+            saved[.playlist] = playlist.offsetBy(dx: 0, dy: eq.maxY - height - playlist.maxY)
+        }
         // Modules without a saved frame fall back to the default arrangement around the Player.
         let anchor = saved[.player].map { CGPoint(x: $0.minX, y: $0.maxY) }
             ?? AmpXLayout.defaultAnchor(visibleFrame: screen.visibleFrame)
@@ -96,7 +108,9 @@ final class AmpXLayoutStore {
             anchorTopLeft: anchor,
             visibleFrame: screen.visibleFrame
         )
-        let frames = self.clampedClustersToVisibleFrame(fallback.merging(saved) { _, stored in stored }, screen: screen)
+        let frames = self.clampedClustersToVisibleFrame(
+            fallback.merging(saved) { _, stored in stored }, closed: state.closed, screen: screen
+        )
 
         return AmpXSavedLayout(
             state: state, frames: frames, playlistViewportHeight: viewport, playlistWidth: width, librarySize: librarySize
@@ -106,7 +120,7 @@ final class AmpXLayoutStore {
     /// V1 kept one stack window; its frames can't map onto separate windows, so the default
     /// arrangement is anchored at the old stack's top-left instead.
     fileprivate static func migratedLayout(from dto: AmpXLayoutV1DTO, screen: NSScreen) -> AmpXSavedLayout {
-        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, libraryOpen: nil)
+        let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, opened: [])
         let (viewport, width) = self.boundedPlaylistSize(
             viewportHeight: self.validatedPlaylistViewportHeight(dto.playlistViewportHeight),
             width: self.validatedPlaylistWidth(dto.playlistWidth),
@@ -128,16 +142,18 @@ final class AmpXLayoutStore {
         )
     }
 
-    /// Payloads written before the Library existed have no `libraryOpen`: the Library stays closed.
-    private static func normalizedState(collapsed: [String], closed: [String], libraryOpen: Bool?) -> AmpXModuleState {
+    /// Payloads written before the Library or Automix existed don't say they were open: they stay closed.
+    private static func normalizedState(collapsed: [String], closed: [String], opened: [AmpXModuleID]) -> AmpXModuleState {
         var state = AmpXModuleState()
         state.collapsed = self.normalizedIDSet(collapsed)
         state.closed = self.normalizedIDSet(closed)
         state.closed.remove(.player)
-        if libraryOpen == true {
-            state.closed.remove(.library)
-        } else {
-            state.closed.insert(.library)
+        for id in [AmpXModuleID.library, .automix] {
+            if opened.contains(id) {
+                state.closed.remove(id)
+            } else {
+                state.closed.insert(id)
+            }
         }
         return state
     }
@@ -184,9 +200,14 @@ final class AmpXLayoutStore {
     /// Moves each docked cluster onto the visible frame with one translation, so windows saved on
     /// a larger or disconnected display reopen still docked. A cluster bigger than the visible
     /// frame falls back to clamping each window on its own.
-    static func clampedClustersToVisibleFrame(_ frames: [AmpXModuleID: CGRect], screen: NSScreen) -> [AmpXModuleID: CGRect] {
+    /// A closed Library or Automix window, often still where it was first placed, must not make its cluster too big for the
+    /// screen: it follows the cluster and is clamped alone.
+    static func clampedClustersToVisibleFrame(
+        _ frames: [AmpXModuleID: CGRect], closed: Set<AmpXModuleID>, screen: NSScreen
+    ) -> [AmpXModuleID: CGRect] {
         let visible = screen.visibleFrame
-        var remaining = frames
+        let followers = closed.intersection([.library, .automix])
+        var remaining = frames.filter { !followers.contains($0.key) }
         var clamped: [AmpXModuleID: CGRect] = [:]
         for id in AmpXModuleID.allCases where remaining[id] != nil {
             let members = AmpXSnapGeometry.connected(from: id, frames: remaining)
@@ -203,6 +224,14 @@ final class AmpXLayoutStore {
             for (member, frame) in members {
                 clamped[member] = frame.offsetBy(dx: dx, dy: dy)
             }
+        }
+        for id in followers {
+            guard var frame = frames[id] else { continue }
+            let neighbours = AmpXSnapGeometry.connected(from: id, frames: frames).subtracting(followers)
+            if let leader = AmpXModuleID.allCases.first(where: neighbours.contains), let old = frames[leader], let new = clamped[leader] {
+                frame = frame.offsetBy(dx: new.minX - old.minX, dy: new.minY - old.minY)
+            }
+            clamped[id] = self.clampedToVisibleFrame(frame, screen: screen)
         }
         return clamped
     }
@@ -258,6 +287,7 @@ final class AmpXLayoutStore {
 
 private struct AmpXLayoutV2DTO: Codable {
     let version: Int
+    let stackGeometryVersion: Int?
     let collapsed: [String]
     let closed: [String]
     let frames: [String: AmpXFrameDTO]?
@@ -267,9 +297,12 @@ private struct AmpXLayoutV2DTO: Codable {
     let libraryOpen: Bool?
     let libraryWidth: Double?
     let libraryHeight: Double?
+    /// Absent in payloads written before the Automix window existed.
+    let automixOpen: Bool?
 
     init(layout: AmpXSavedLayout) {
         self.version = 2
+        self.stackGeometryVersion = 1
         self.collapsed = layout.state.collapsed.map(\.rawValue).sorted()
         self.closed = layout.state.closed.map(\.rawValue).sorted()
         self.frames = Dictionary(uniqueKeysWithValues: layout.frames.map { ($0.key.rawValue, AmpXFrameDTO($0.value)) })
@@ -278,6 +311,7 @@ private struct AmpXLayoutV2DTO: Codable {
         self.libraryOpen = !layout.state.closed.contains(.library)
         self.libraryWidth = Double(layout.librarySize.width)
         self.libraryHeight = Double(layout.librarySize.height)
+        self.automixOpen = !layout.state.closed.contains(.automix)
     }
 }
 

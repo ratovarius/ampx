@@ -14,7 +14,8 @@ import AVFoundation
 /// serial audio queue. `@unchecked Sendable` reflects that single-queue discipline.
 final class AudioGraph: @unchecked Sendable {
     let engine: AVAudioEngine
-    private let singleSource: AVAudioPlayerNode?
+    /// The given node; the first deck's player in two-deck mode, where `source` follows the live deck.
+    private let singleSource: AVAudioPlayerNode
     /// The two decks in two-deck mode; empty for a single-source graph.
     let decks: [AudioDeck]
     /// Sums the decks in two-deck mode; nil for a single-source graph.
@@ -24,7 +25,7 @@ final class AudioGraph: @unchecked Sendable {
 
     /// The playing source: the given node, or the live deck's player in two-deck mode.
     var source: AVAudioPlayerNode {
-        self.decks.isEmpty ? self.singleSource! : self.decks[self.liveDeckIndex].player
+        self.liveDeck?.player ?? self.singleSource
     }
 
     var liveDeck: AudioDeck? {
@@ -61,8 +62,9 @@ final class AudioGraph: @unchecked Sendable {
 
     private init(twoDeckEngine engine: AVAudioEngine) {
         self.engine = engine
-        self.singleSource = nil
-        self.decks = [AudioDeck(), AudioDeck()]
+        let first = AudioDeck()
+        self.singleSource = first.player
+        self.decks = [first, AudioDeck()]
         let deckSum = AVAudioMixerNode()
         self.deckSum = deckSum
         engine.attach(deckSum)

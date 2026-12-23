@@ -6,6 +6,17 @@ final class AmpXModuleView: NSView {
     let header: AmpXModuleHeaderView
     let compactContent: AmpXCompactModuleView?
 
+    /// Takes music dropped anywhere on the window, collapsed or not; nil refuses everything.
+    var onDropFiles: (([URL]) -> Void)? {
+        didSet {
+            if self.onDropFiles == nil {
+                unregisterDraggedTypes()
+            } else {
+                registerForDraggedTypes([.fileURL])
+            }
+        }
+    }
+
     private(set) var presentation: AmpXHostPresentation = .normal
     private var savedNormalFrame: CGRect = .zero
 
@@ -27,7 +38,7 @@ final class AmpXModuleView: NSView {
             addSubview(compactContent)
         }
         setAccessibilityRole(.group)
-        setAccessibilityLabel(self.accessibilityModuleLabel(for: moduleID))
+        setAccessibilityLabel(moduleID.title)
         self.wireFocusTraversal()
     }
 
@@ -161,6 +172,7 @@ final class AmpXModuleView: NSView {
         let ownedFocus = responder.map { $0 === self || $0.isDescendant(of: self) } ?? false
         self.content.cancelInteractions()
         self.compactContent?.cancelInteractions()
+        self.header.isModuleCollapsed = collapsed
         if collapsed {
             self.content.setEffectivelyVisible(false)
             if let responder, responder.isDescendant(of: self.content) {
@@ -218,20 +230,28 @@ final class AmpXModuleView: NSView {
         }
     }
 
+    // MARK: - Dropped files
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Self.files(in: sender).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let files = Self.files(in: sender)
+        guard let onDropFiles = self.onDropFiles, !files.isEmpty else { return false }
+        onDropFiles(files)
+        return true
+    }
+
+    private static func files(in drag: NSDraggingInfo) -> [URL] {
+        let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return (urls ?? []).filter(PlaylistManager.canImport)
+    }
+
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         if self.isContentCollapsed, let compactContent {
             return compactContent.accessibilityCustomActions()
         }
         return self.header.accessibilityCustomActions()
-    }
-
-    private func accessibilityModuleLabel(for moduleID: AmpXModuleID) -> String {
-        switch moduleID {
-        case .player: "Player"
-        case .equalizer: "Equalizer"
-        case .playlist: "Playlist"
-        case .enthea: "ENTHEA"
-        case .library: "Library"
-        }
     }
 }

@@ -66,7 +66,7 @@ enum ReplayGainReader {
     private static func parse(items: [AVMetadataItem]) async -> ReplayGain {
         var result = ReplayGain()
         for item in items {
-            guard let key = self.tagKey(for: item),
+            guard let key = await self.tagKey(for: item),
                   let value = await self.stringValue(for: item)
             else { continue }
 
@@ -81,10 +81,12 @@ enum ReplayGainReader {
         return result
     }
 
-    /// The lowercased tag name. ID3 `TXXX` frames expose the description as the metadata key;
-    /// Vorbis comments expose the comment name directly. Both arrive via `key`/`identifier`.
-    private static func tagKey(for item: AVMetadataItem) -> String? {
+    /// The lowercased tag name. ID3 `TXXX` frames (MP3, AIFF, WAV) carry it in the `info` attribute;
+    /// Vorbis comments and iTunes items expose it via `key`/`identifier`.
+    private static func tagKey(for item: AVMetadataItem) async -> String? {
+        let info = await (try? item.load(.extraAttributes))?[.info] as? String
         let candidates: [String?] = [
+            info,
             item.key as? String,
             item.identifier?.rawValue,
             item.commonKey?.rawValue,

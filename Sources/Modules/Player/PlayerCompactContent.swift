@@ -28,15 +28,14 @@ final class PlayerCompactContent: AmpXCompactModuleView {
         let names = ["Previous", "Play", "Pause", "Stop", "Next"]
         for index in self.transportButtons.indices {
             let button = self.transportButtons[index]
-            button.setAccessibilityElement(true)
             button.icon = icons[index]
             button.accessibilityTitle = names[index]
+            button.toolTip = AmpXTransportActions.toolTip(for: icons[index])
             button.confinesHitTestingToBounds = true
             button.focusRingInset = 1
             button.action = AmpXTransportActions.make(for: icons[index], audioPlayer: audioPlayer, playlistManager: playlistManager)
             self.addSubview(button)
         }
-        self.transportButtons[1].iconColor = skin.green
         presentationState.$visualizerSettings
             .removeDuplicates()
             .sink { [weak spectrumWell] settings in spectrumWell?.settings = settings }
@@ -44,6 +43,9 @@ final class PlayerCompactContent: AmpXCompactModuleView {
         self.spectrumWell.onSettingsChanged = { [weak presentationState] settings in
             presentationState?.setVisualizerSettings(settings)
         }
+        audioPlayer.$isPaused.removeDuplicates().sink { [weak self] paused in
+            self?.transportButtons[2].isActive = paused
+        }.store(in: &self.cancellables)
         audioPlayer.$isPlaying.removeDuplicates().sink { [weak self] playing in
             self?.transportButtons[1].isActive = playing
             self?.spectrumWell.playbackStateDidChange(isPlaying: playing)

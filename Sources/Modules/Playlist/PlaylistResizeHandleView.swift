@@ -67,7 +67,7 @@ final class PlaylistResizeHandleView: NSView {
         case .right:
             return CGRect(x: bounds.maxX - strip, y: 0, width: strip, height: max(0, bounds.height - strip))
         case .corner:
-            return AmpXMetrics.playlistResizeGrip.offsetBy(dx: bounds.maxX, dy: bounds.maxY)
+            return self.gripRect.union(CGRect(x: bounds.maxX - strip, y: bounds.maxY - strip, width: strip, height: strip))
         }
     }
 
@@ -76,7 +76,7 @@ final class PlaylistResizeHandleView: NSView {
     }
 
     var gripRect: CGRect {
-        self.hitRect(for: .corner)
+        AmpXMetrics.playlistResizeGrip.offsetBy(dx: bounds.maxX, dy: bounds.maxY)
     }
 
     /// Corner first: it overlaps the ends of both strips.
@@ -193,7 +193,7 @@ final class PlaylistResizeHandleView: NSView {
         context.setLineWidth(1)
         context.setLineCap(.square)
         for index in 0 ..< 3 {
-            let inset = CGFloat(index) * 3.5 + 1
+            let inset = CGFloat(index) * 4 + 5
             let start = CGPoint(x: grip.maxX - inset, y: grip.maxY - 1)
             let end = CGPoint(x: grip.maxX - 1, y: grip.maxY - inset)
             context.setStrokeColor(self.skin.borderDark.cgColor)

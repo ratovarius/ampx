@@ -38,10 +38,31 @@ final class LibraryColumnsTests: XCTestCase {
         XCTAssertEqual(time.width, LibraryColumn.time.minimumWidth, accuracy: 0.5)
     }
 
-    func testFramesShrinkProportionallyBelowMinimums() {
-        let frames = LibraryColumnSet.default.frames(width: 394)
-        XCTAssertEqual(frames.last.map(\.1.maxX) ?? 0, 394, accuracy: 0.5)
-        XCTAssertTrue(frames.allSatisfy { $0.1.width > 0 })
+    func testArtistAndTitleShrinkBelowTheirMinimums() {
+        let frames = LibraryColumnSet.default.frames(width: 200)
+        XCTAssertEqual(frames.map(\.0), [.artist, .title])
+        XCTAssertEqual(frames.last.map(\.1.maxX) ?? 0, 200, accuracy: 0.5)
+    }
+
+    func testNarrowTableHidesTheLeastImportantColumns() {
+        let columns = LibraryColumnSet.default
+        let every = columns.visible.reduce(0) { $0 + $1.minimumWidth }
+        XCTAssertEqual(columns.frames(width: every).map(\.0), columns.visible)
+        XCTAssertEqual(columns.frames(width: every - 1).map(\.0), columns.visible.filter { $0 != .format })
+        for width in stride(from: every, through: 300, by: -10) {
+            let frames = columns.frames(width: width)
+            XCTAssertTrue(frames.allSatisfy { $0.1.width >= $0.0.minimumWidth - 0.5 }, "\(width)")
+            XCTAssertEqual(frames.last.map(\.1.maxX) ?? 0, width, accuracy: 0.5)
+        }
+    }
+
+    @MainActor
+    func testColumnTitlesFitBesideTheSortArrow() {
+        for column in LibraryColumn.allCases {
+            let title = LibraryTrackTableView.textWidth(column.title, skin: ClassicModernSkin())
+            let arrow = column.sortColumn == nil ? 0 : LibraryTrackTableView.sortArrowSpace
+            XCTAssertLessThanOrEqual(title + arrow + LibraryTrackTableView.cellInset * 2, column.minimumWidth, "\(column)")
+        }
     }
 
     func testSortColumnMapping() {
@@ -53,12 +74,29 @@ final class LibraryColumnsTests: XCTestCase {
         XCTAssertEqual(LibraryColumn.column(for: .genre), .genre)
     }
 
-    func testDefaultColumnsFillMinimumWindowTable() {
-        let table = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 420)).table
-        let frames = LibraryColumnSet.default.frames(width: table.width)
-        XCTAssertEqual(frames.map(\.0), LibraryColumnSet.default.visible)
-        XCTAssertEqual(frames.last.map(\.1.maxX) ?? 0, table.width, accuracy: 0.5)
-        XCTAssertTrue(frames.allSatisfy { $0.1.width > 0 })
+    @MainActor
+    private func columnsShown(_ columns: LibraryColumnSet, windowWidth: CGFloat) -> [LibraryColumn] {
+        let table = LibraryTrackTableView(skin: ClassicModernSkin())
+        table.frame = LibraryModuleLayout.frames(size: CGSize(width: windowWidth, height: 470)).table
+        table.columns = columns
+        return table.columnFrames().map(\.0)
+    }
+
+    @MainActor
+    func testColumnsFollowTheWindowWidth() {
+        let columns = LibraryColumnSet.default
+        XCTAssertEqual(self.columnsShown(columns, windowWidth: 910), [.artist, .title, .time, .bpm, .camelot])
+        XCTAssertEqual(self.columnsShown(columns, windowWidth: 1000), [.artist, .title, .genre, .time, .bpm, .camelot])
+        XCTAssertEqual(self.columnsShown(columns, windowWidth: 1240), columns.visible)
+    }
+
+    @MainActor
+    func testAColumnTurnedOnByHandIsShownAtTheDefaultWidth() {
+        for column in LibraryColumn.textColumns.union([.number]) {
+            var columns = LibraryColumnSet.default
+            columns.toggle(column)
+            XCTAssertTrue(self.columnsShown(columns, windowWidth: 1000).contains(column), "\(column)")
+        }
     }
 
     func testStoredL2SetGainsCamelotAfterKey() throws {

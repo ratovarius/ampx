@@ -1,4 +1,5 @@
 @testable import AmpX
+import AVFoundation
 import XCTest
 
 /// Widened `TrackMetadataLoader.Metadata` (spec: "Metadata extraction"), driven by the L1 gate matrix:
@@ -42,6 +43,13 @@ final class TrackMetadataLoaderTests: XCTestCase {
             XCTAssertGreaterThan(metadata.bitrate, 0, name)
             XCTAssertFalse(metadata.readFailed, name)
         }
+    }
+
+    func testOpusPlaylistDurationMatchesPlaybackFrames() async throws {
+        let url = try self.fixture("tagged.opus")
+        let file = try AVAudioFile(forReading: url)
+        let track = await Track.load(from: url)
+        XCTAssertEqual(track.duration, Double(file.length) / file.fileFormat.sampleRate, accuracy: 0.0001)
     }
 
     func testReportedBitrateIsNotDerived() async throws {

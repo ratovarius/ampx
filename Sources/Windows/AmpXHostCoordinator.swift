@@ -26,6 +26,19 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             }
         }
     }
+
+    /// The Automix window's setup steps ask for a library folder.
+    var onAddLibraryFolder: (() -> Void)?
+
+    /// What the Automix window shows and controls; set by the application once Automix exists.
+    var automix: AutomixCoordinator? {
+        didSet {
+            (self.moduleViews[.automix]?.content as? AutomixModuleContent)?.coordinator = self.automix
+            (self.moduleViews[.automix]?.compactContent as? AutomixCompactContent)?.coordinator = self.automix
+            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.followAutomix(self.automix?.settings)
+            self.automix?.isShown = self.isOpen(.automix)
+        }
+    }
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.
@@ -104,6 +117,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
 
     /// Shows every open module window at its saved frame (launch and Dock reopen).
     func showAll() {
+        if let player = self.window(for: .player), player.isMiniaturized {
+            player.deminiaturize(nil)
+        }
         for id in AmpXModuleID.allCases where self.isOpen(id) {
             self.showWindow(for: id)
         }
@@ -212,6 +228,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         case .toggleCollapse:
             self.setCollapsed(self.focusedModuleID, !self.state.collapsed.contains(self.focusedModuleID))
         }
+    }
+
+    var showsRemainingTime: Bool {
+        self.playerPresentationState.showRemainingTime
     }
 
     func performPlayerCommand(_ command: AmpXPlayerCommand) {
@@ -424,10 +444,12 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 : AmpXEffectiveVisibility.windowInputs(collapsed: collapsed, closed: closed, window: self.window(for: moduleID))
             moduleView.applyPresentationVisibility(inputs.presentationVisibility(hasCompactPresentation: moduleView.compactContent != nil))
         }
+        self.automix?.isShown = self.isOpen(.automix)
         if let playerContent = self.moduleViews[.player]?.content as? PlayerModuleContent {
             playerContent.updateModuleToggleStates(
                 eqOpen: !self.state.closed.contains(.equalizer),
-                plOpen: !self.state.closed.contains(.playlist)
+                plOpen: !self.state.closed.contains(.playlist),
+                libraryOpen: !self.state.closed.contains(.library)
             )
         }
     }
@@ -522,12 +544,17 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 } else {
                     nil
                 }
+            case .automix:
+                AutomixCompactContent(skin: self.skin, audioPlayer: self.audioPlayer)
             default:
                 nil
             }
             let view = AmpXModuleView(moduleID: moduleID, content: content, skin: skin, compactContent: compact)
             view.setContentCollapsed(self.state.collapsed.contains(moduleID))
             self.wireHeader(for: view)
+            if moduleID == .player || moduleID == .playlist {
+                view.onDropFiles = { [weak self] in self?.playlistManager.importDroppedURLs($0) }
+            }
             self.moduleViews[moduleID] = view
         }
         if !self.state.closed.contains(.enthea) {
@@ -560,6 +587,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             )
         case .library:
             self.makeLibraryContent()
+        case .automix:
+            self.makeAutomixContent()
         }
     }
 
@@ -572,6 +601,15 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)
         }
+        return content
+    }
+
+    private func makeAutomixContent() -> AutomixModuleContent {
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+        if let libraryController = self.libraryController {
+            content.follow(export: libraryController.$hasRekordboxExport.eraseToAnyPublisher())
+        }
+        content.onAddLibraryFolder = { [weak self] in self?.onAddLibraryFolder?() }
         return content
     }
 

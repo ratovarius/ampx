@@ -18,6 +18,32 @@ final class AmpXLayoutStoreTests: XCTestCase {
         AmpXLayoutStore(defaults: defaults, screen: self.screen)
     }
 
+    func testOnlyLegacyAlignedStackClosesTwoPointGap() throws {
+        let (defaults, name) = self.isolatedDefaults()
+        defer { self.cleanup(name) }
+        let store = self.store(defaults)
+        let original = AmpXLayoutStore.defaultLayout(for: self.screen)
+        for (dx, gap, oldEQ) in [(0, 2, false), (0, 2, true), (8, 2, false), (0, 6, false)] {
+            var layout = original
+            layout.frames[.playlist] = layout.frames[.playlist]?.offsetBy(dx: CGFloat(dx), dy: -CGFloat(gap))
+            if oldEQ {
+                layout.frames[.equalizer]?.origin.y -= 2
+                layout.frames[.equalizer]?.size.height += 2
+            }
+            store.save(layout)
+            XCTAssertEqual(store.load().frames[.playlist], layout.frames[.playlist])
+            let key = AmpXLayoutStore.storageKey
+            let data = try XCTUnwrap(defaults.data(forKey: key))
+            var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            legacy.removeValue(forKey: "stackGeometryVersion")
+            defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: key)
+            let expected = dx == 0 && gap == 2 ? original : layout
+            let restored = store.load()
+            XCTAssertEqual(restored.frames[.equalizer], expected.frames[.equalizer])
+            XCTAssertEqual(restored.frames[.playlist], expected.frames[.playlist])
+        }
+    }
+
     func testRoundTripPersistsAllFrames() {
         let (defaults, name) = self.isolatedDefaults()
         defer { cleanup(name) }
@@ -143,10 +169,59 @@ final class AmpXLayoutStoreTests: XCTestCase {
         XCTAssertEqual(player.minX, 200)
         XCTAssertEqual(player.maxY, 900)
         XCTAssertEqual(loaded.state.collapsed, [.equalizer])
-        XCTAssertEqual(loaded.state.closed, [.library], "V1 predates the Library, which stays closed")
+        XCTAssertEqual(loaded.state.closed, [.library, .automix], "V1 predates both windows, which stay closed")
         XCTAssertEqual(loaded.playlistViewportHeight, 240)
         XCTAssertEqual(loaded.playlistWidth, 600)
         XCTAssertEqual(loaded.frames[.equalizer]?.maxY, player.minY)
+    }
+
+    func testLayoutBeforeAutomixKeepsItClosed() {
+        let (defaults, name) = self.isolatedDefaults()
+        defer { cleanup(name) }
+
+        let json = """
+        {"version": 2, "collapsed": [], "closed": [], "libraryOpen": true,
+         "frames": {}, "playlistViewportHeight": 180, "playlistWidth": 490}
+        """
+        defaults.set(Data(json.utf8), forKey: AmpXLayoutStore.storageKey)
+        XCTAssertEqual(self.store(defaults).load().state.closed, [.automix])
+    }
+
+    /// The stack was docked on a display that is gone, and Automix's first frame would dock below it.
+    func testClosedWindowsDoNotBreakUpAnOffscreenStack() throws {
+        let (defaults, name) = self.isolatedDefaults()
+        defer { cleanup(name) }
+
+        let laptop = AmpXLayoutStore(defaults: defaults, screen: AmpXTestScreen.laptop)
+        let visible = AmpXTestScreen.laptop.visibleFrame
+        var layout = AmpXLayoutStore.defaultLayout(for: AmpXTestScreen.laptop)
+        let player = try XCTUnwrap(layout.frames[.player])
+        layout.frames = layout.frames.filter { [.player, .equalizer, .playlist].contains($0.key) }
+            .mapValues { $0.offsetBy(dx: visible.maxX + 300 - player.minX, dy: visible.maxY + 400 - player.maxY) }
+        layout.state.closed.insert(.equalizer)
+        laptop.save(layout)
+
+        let frames = laptop.load().frames
+        let stack = try [AmpXModuleID.player, .equalizer, .playlist].map { try XCTUnwrap(frames[$0]) }
+        XCTAssertEqual(stack[1].maxY, stack[0].minY, "a closed window stays docked where it was")
+        XCTAssertEqual(stack[2].maxY, stack[1].minY)
+        for frame in frames.values {
+            XCTAssertTrue(visible.contains(frame), "\(frame)")
+        }
+    }
+
+    func testAutomixOpenRoundTrips() {
+        let (defaults, name) = self.isolatedDefaults()
+        defer { cleanup(name) }
+
+        for open in [true, false] {
+            var layout = AmpXLayoutStore.defaultLayout(for: self.screen)
+            if open {
+                layout.state.reopen(.automix)
+            }
+            self.store(defaults).save(layout)
+            XCTAssertEqual(self.store(defaults).load().state.closed.contains(.automix), !open)
+        }
     }
 
     func testCorruptDataReturnsDefault() {
@@ -168,7 +243,7 @@ final class AmpXLayoutStoreTests: XCTestCase {
         defaults.set(Data(json.utf8), forKey: AmpXLayoutStore.storageKey)
 
         let loaded = self.store(defaults).load()
-        XCTAssertEqual(loaded.state.closed, [.equalizer, .library])
+        XCTAssertEqual(loaded.state.closed, [.equalizer, .library, .automix])
         XCTAssertTrue(loaded.state.collapsed.isEmpty)
         XCTAssertEqual(Set(loaded.frames.keys), Set(AmpXModuleID.allCases))
     }

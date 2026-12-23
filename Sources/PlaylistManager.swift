@@ -61,7 +61,14 @@ class PlaylistManager: ObservableObject {
     }
 
     private var playRequestGeneration = 0
-    private var isRestoringState = false
+    /// While added files are being read; they join the playlist together at the end.
+    @Published private(set) var isAddingTracks = false
+    private var importsInProgress = 0 {
+        didSet { self.isAddingTracks = self.importsInProgress > 0 }
+    }
+
+    /// While the saved playlist loads at launch.
+    @Published private(set) var isRestoringState = false
 
     // Shuffle management
     private var shuffledIndices: [Int] = []
@@ -123,6 +130,14 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// Keeps the list and plays the first of the added tracks.
+    func addAndPlay(_ newTracks: [Track]) {
+        guard !newTracks.isEmpty else { return }
+        let first = self.tracks.count
+        self.addTracks(newTracks)
+        self.playTrack(at: first)
+    }
+
     func removeTrack(at index: Int) {
         guard index >= 0, index < self.tracks.count else { return }
         self.recordRemovedAuto([self.tracks[index]])
@@ -148,54 +163,63 @@ class PlaylistManager: ObservableObject {
 
     func presentTrackInfo(at index: Int) {
         guard index >= 0, index < self.tracks.count else { return }
-        let track = self.tracks[index]
+        self.presentTrackInfo(for: self.tracks[index])
+    }
+
+    func presentTrackInfo(for track: Track) {
         guard let url = track.url else { return }
-
         _ = self.bookmarkStore.ensureAccess(for: url)
-
-        let alert = NSAlert()
-        alert.messageText = "\(track.artist) — \(track.title)"
-        alert.informativeText = TrackInfoFormatter.summary(for: track)
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        self.alertPresenter.presentInfo(
+            title: "\(track.artist) — \(track.title)", message: TrackInfoFormatter.summary(for: track)
+        )
     }
 
+    /// Moves the tracks' files to the Trash after one confirmation and removes the trashed ones from the list.
     @discardableResult
-    func removeTrackFromDisk(at index: Int, confirm: ((URL) -> Bool)? = nil) -> Bool {
-        guard index >= 0, index < self.tracks.count else { return false }
-        let track = self.tracks[index]
-        guard let url = track.url else { return false }
+    func removeTracksFromDisk(at indices: IndexSet, confirm: (([URL]) -> Bool)? = nil) -> Bool {
+        var files: [URL] = []
+        for index in indices where index < self.tracks.count {
+            if let url = self.tracks[index].url, !files.contains(url) {
+                files.append(url)
+            }
+        }
+        guard !files.isEmpty else { return false }
 
-        guard self.bookmarkStore.ensureAccess(for: url) else {
+        if let locked = files.first(where: { !self.bookmarkStore.ensureAccess(for: $0) }) {
             self.showFileActionError(
-                title: "Cannot Remove File",
-                message: "AmpX does not have permission to modify this file. Re-add it from its folder to grant access."
+                title: "Cannot Move to Trash",
+                message: "AmpX does not have permission to modify “\(locked.lastPathComponent)”. "
+                    + "Re-add it from its folder to grant access."
             )
             return false
         }
+        guard confirm?(files) ?? Self.confirmTrash(for: files) else { return false }
 
-        let shouldTrash = confirm?(url) ?? Self.confirmTrash(for: url)
-        guard shouldTrash else { return false }
-
+        var trashed = Set<URL>()
         do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            self.removeTrack(at: index)
-            return true
+            for url in files {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                trashed.insert(url)
+            }
         } catch {
-            playlistLogger.error("Failed to trash \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            self.showFileActionError(
-                title: "Could Not Move to Trash",
-                message: error.localizedDescription
-            )
-            return false
+            playlistLogger.error("Failed to trash a file: \(error.localizedDescription, privacy: .public)")
+            self.showFileActionError(title: "Could Not Move to Trash", message: error.localizedDescription)
         }
+        self.removeTracks(at: indices.filteredIndexSet { index in
+            index < self.tracks.count && self.tracks[index].url.map(trashed.contains) == true
+        })
+        return !trashed.isEmpty
     }
 
-    private static func confirmTrash(for url: URL) -> Bool {
+    private static func confirmTrash(for files: [URL]) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Move to Trash?"
-        alert.informativeText = "“\(url.lastPathComponent)” will be moved to the Trash and removed from the playlist."
+        if files.count == 1, let file = files.first {
+            alert.messageText = "Move to Trash?"
+            alert.informativeText = "“\(file.lastPathComponent)” will be moved to the Trash and removed from the playlist."
+        } else {
+            alert.messageText = "Move \(files.count) Files to Trash?"
+            alert.informativeText = "They will be moved to the Trash and removed from the playlist."
+        }
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Move to Trash")
         alert.addButton(withTitle: "Cancel")
@@ -391,6 +415,25 @@ class PlaylistManager: ObservableObject {
         self.advance(forward: true, wrap: true)
     }
 
+    /// Play when no track is current: starts the Playlist, or asks for files when it is empty and none are being added.
+    /// True when Play is dealt with.
+    func startIfNothingLoaded(isActive: Bool) -> Bool {
+        guard !isActive, self.currentIndex < 0, !self.isRestoringState else { return false }
+        if self.tracks.isEmpty {
+            if !self.isAddingTracks {
+                self.showFilePicker()
+            }
+            return true
+        }
+        if self.shuffleEnabled {
+            // No track is current, so the order starts with one that hasn't played: step onto it, not past it.
+            self.generateShuffledIndices()
+            self.shuffleCurrentIndex = -1
+        }
+        self.advance(forward: true, wrap: true)
+        return true
+    }
+
     func previous() {
         self.advance(forward: false, wrap: self.repeatEnabled)
     }
@@ -568,6 +611,11 @@ class PlaylistManager: ObservableObject {
         track.url.flatMap { self.pairMarks[$0.standardizedFileURL.path] }
     }
 
+    /// Whether any track is marked `.practise` as the incoming one of a pair.
+    var hasPairsToPractise: Bool {
+        self.tracks.dropFirst().contains { self.pairMark(forIncoming: $0) == .practise }
+    }
+
     func setPairMark(_ mark: PairMark?, forIncoming track: Track) {
         guard let path = track.url?.standardizedFileURL.path else { return }
         self.pairMarks[path] = mark
@@ -743,6 +791,12 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// A folder, an M3U playlist or a supported audio file.
+    static func canImport(_ url: URL) -> Bool {
+        M3UParser.isSupportedAudioExtension(url.pathExtension) || M3UParser.isM3UExtension(url.pathExtension)
+            || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
     func importDroppedURL(_ url: URL) {
         let ext = url.pathExtension
 
@@ -767,12 +821,7 @@ class PlaylistManager: ObservableObject {
     }
 
     private func addTrackFromURL(_ url: URL) {
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let track = await Track.load(from: url)
-            await MainActor.run {
-                self?.addTrack(track)
-            }
-        }
+        self.importTracksInBackground { await [Track.load(from: url)] }
     }
 
     /// Add Files panel types: the single audio extension set plus `m3u`, so the panel and folder import agree.
@@ -789,11 +838,19 @@ class PlaylistManager: ObservableObject {
 
         panel.begin { [weak self] response in
             guard let self, response == .OK else { return }
-            self.importPickedURLs(panel.urls)
+            self.importPickedURLs(panel.urls) { [weak self] in self?.addTracks($0) }
         }
     }
 
-    private func importPickedURLs(_ urls: [URL]) {
+    /// Finder's Open With: adds the files and plays the first of them.
+    func openFiles(_ urls: [URL]) {
+        let supported = urls.filter {
+            M3UParser.isM3UExtension($0.pathExtension) || M3UParser.isSupportedAudioExtension($0.pathExtension)
+        }
+        self.importPickedURLs(supported) { [weak self] in self?.addAndPlay($0) }
+    }
+
+    private func importPickedURLs(_ urls: [URL], completion: @escaping @MainActor @Sendable ([Track]) -> Void) {
         for url in urls {
             if M3UParser.isM3UExtension(url.pathExtension) {
                 self.fileService.bookmarkM3UResources(for: url)
@@ -802,8 +859,7 @@ class PlaylistManager: ObservableObject {
             }
         }
 
-        let fileService = self.fileService
-        Task.detached(priority: .userInitiated) { [weak self] in
+        self.importTracksInBackground({ [fileService] in
             var newTracks: [Track] = []
             for url in urls {
                 if M3UParser.isM3UExtension(url.pathExtension) {
@@ -814,10 +870,8 @@ class PlaylistManager: ObservableObject {
                     await newTracks.append(Track.load(from: url))
                 }
             }
-            await MainActor.run {
-                self?.addTracks(newTracks)
-            }
-        }
+            return newTracks
+        }, completion: completion)
     }
 
     func loadM3UPlaylist(from url: URL) async -> [Track]? {
@@ -881,6 +935,8 @@ class PlaylistManager: ObservableObject {
     }
 
     func replacePlaylist(fromM3U url: URL) async {
+        self.importsInProgress += 1
+        defer { self.importsInProgress -= 1 }
         self.fileService.bookmarkM3UResources(for: url)
         let loaded = await self.fileService.loadM3UPlaylist(from: url) ?? []
         self.clearPlaylist()
@@ -914,11 +970,20 @@ class PlaylistManager: ObservableObject {
         }
     }
 
-    private func importTracksInBackground(_ loadTracks: @escaping @Sendable () async -> [Track]?) {
+    /// `completion` gets what was loaded, if anything; without one the tracks are added.
+    private func importTracksInBackground(
+        _ loadTracks: @escaping @Sendable () async -> [Track]?,
+        completion: (@MainActor @Sendable ([Track]) -> Void)? = nil
+    ) {
+        self.importsInProgress += 1
         Task.detached(priority: .userInitiated) {
-            guard let tracks = await loadTracks(), !tracks.isEmpty else { return }
+            let tracks = await loadTracks() ?? []
             await MainActor.run { [weak self] in
-                self?.addTracks(tracks)
+                guard let self else { return }
+                if !tracks.isEmpty {
+                    (completion ?? self.addTracks)(tracks)
+                }
+                self.importsInProgress -= 1
             }
         }
     }

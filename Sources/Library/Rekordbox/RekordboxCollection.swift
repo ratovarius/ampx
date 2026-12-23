@@ -15,6 +15,16 @@ struct RekordboxCue: Equatable, Sendable {
     let start: Double
     let end: Double?
     let name: String
+
+    func movedEarlier(by seconds: Double) -> RekordboxCue {
+        RekordboxCue(
+            number: self.number,
+            type: self.type,
+            start: max(0, self.start - seconds),
+            end: self.end.map { max(0, $0 - seconds) },
+            name: self.name
+        )
+    }
 }
 
 /// One `COLLECTION/TRACK` of a rekordbox export, with every field optional except the path.

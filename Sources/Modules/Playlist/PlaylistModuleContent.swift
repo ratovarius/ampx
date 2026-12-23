@@ -12,6 +12,7 @@ struct PlaylistReferencePresentation: Equatable {
     var rows: [Row]
     var selectedIndex: Int?
     var currentIndex: Int?
+    var summaryText: String
     var elapsedTotalText: String
     var remainingText: String
 }
@@ -22,6 +23,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
     private let keyboardAdapter: PlaylistKeyboardAdapter
     let listOptionsMenu: PlaylistListOptionsMenu
     private let rowsView: PlaylistRowsView
+    let emptyView: PlaylistEmptyView
     private let footerView: PlaylistFooterView
     private let scrollbar: AmpXScrollbar
 
@@ -33,10 +35,9 @@ final class PlaylistModuleContent: AmpXModuleContent {
     var referencePresentation: PlaylistReferencePresentation? {
         didSet {
             self.rowsView.reference = self.referencePresentation
-            self.footerView.setReferenceReadouts(
-                elapsedTotal: self.referencePresentation?.elapsedTotalText,
-                remaining: self.referencePresentation?.remainingText
-            )
+            self.footerView.reference = self.referencePresentation
+            self.updatePlaybackIndicator()
+            self.updateEmptyView(tracks: self.manager.tracks, isRestoring: self.manager.isRestoringState, isAdding: self.manager.isAddingTracks)
         }
     }
 
@@ -62,6 +63,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.keyboardAdapter = PlaylistKeyboardAdapter(manager: manager)
         self.listOptionsMenu = PlaylistListOptionsMenu(manager: manager, keyboardAdapter: self.keyboardAdapter)
         self.rowsView = PlaylistRowsView(skin: skin)
+        self.emptyView = PlaylistEmptyView(skin: skin)
         self.footerView = PlaylistFooterView(
             skin: skin,
             manager: manager,
@@ -91,7 +93,6 @@ final class PlaylistModuleContent: AmpXModuleContent {
 
     override func setEffectivelyVisible(_ visible: Bool) {
         super.setEffectivelyVisible(visible)
-        self.footerView.setEffectivelyVisible(visible)
         guard visible != self.playlistIsActive else { return }
         self.playlistIsActive = visible
         if visible {
@@ -106,6 +107,11 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.scrollbar.viewportLength = self.rowViewportHeight
         self.layoutControls()
         needsDisplay = true
+    }
+
+    /// Edit > Select All, through the responder chain.
+    override func selectAll(_: Any?) {
+        self.keyboardAdapter.selectAll()
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -140,7 +146,11 @@ final class PlaylistModuleContent: AmpXModuleContent {
             self?.setScrollOffset(offset)
         }
 
+        self.emptyView.addFilesKey.action = { [weak manager] in manager?.showFilePicker() }
+        self.emptyView.addFolderKey.action = { [weak manager] in manager?.showFolderPicker() }
+
         addSubview(self.rowsView)
+        addSubview(self.emptyView)
         addSubview(self.footerView)
         addSubview(self.scrollbar)
         // Last, so the bottom strip and grip win hit testing over the footer.
@@ -149,7 +159,34 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.layoutControls()
     }
 
+    private func updatePlaybackIndicator() {
+        let icon: AmpXIcon? = if let reference = self.referencePresentation {
+            reference.currentIndex == nil ? nil : .play
+        } else if self.audioPlayer.isPlaying {
+            .play
+        } else {
+            self.audioPlayer.isPaused ? .pause : nil
+        }
+        self.rowsView.playbackIcon = icon
+        self.footerView.setPlaybackIcon(icon)
+    }
+
+    private func updateEmptyView(tracks: [Track], isRestoring: Bool, isAdding: Bool) {
+        self.emptyView.isAdding = isAdding
+        self.emptyView.isHidden = !tracks.isEmpty || isRestoring || self.referencePresentation != nil
+    }
+
     private func bindModels() {
+        self.manager.$tracks.combineLatest(self.manager.$isRestoringState, self.manager.$isAddingTracks)
+            .sink { [weak self] in self?.updateEmptyView(tracks: $0, isRestoring: $1, isAdding: $2) }
+            .store(in: &self.cancellables)
+
+        self.audioPlayer.$isPlaying.combineLatest(self.audioPlayer.$isPaused)
+            .sink { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.updatePlaybackIndicator() }
+            }
+            .store(in: &self.cancellables)
+
         self.manager.$tracks
             .receive(on: DispatchQueue.main)
             .sink { [weak self] tracks in
@@ -254,6 +291,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
         let width = max(AmpXMetrics.minimumPlaylistWidth, bounds.width)
         let frames = Self.layout(viewportHeight: self.rowViewportHeight, width: width)
         self.rowsView.frame = frames.rows
+        self.emptyView.frame = frames.rows
         self.scrollbar.frame = frames.scrollbar
         self.footerView.frame = frames.footer
         self.resizeHandle.frame = CGRect(x: 0, y: 0, width: width, height: frames.footer.maxY)
@@ -263,6 +301,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
+        self.drawChassis(in: context)
         skin.displayWell(Self.rowsWellRect(for: self.rowsView.frame), in: context, backingScale: backingScale)
     }
 }
