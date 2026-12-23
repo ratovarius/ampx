@@ -85,7 +85,9 @@ final class HelpExploreTests: XCTestCase {
         XCTAssertEqual(self.view.selected.window, .player)
         XCTAssertEqual(self.view.selected.part, 0)
         let spot = try XCTUnwrap(self.view.spots.first { $0.accessibilityLabel() == "Previous" })
-        XCTAssertTrue(self.view.hitTest(self.view.superview!.convert(CGPoint(x: spot.bounds.midX, y: spot.bounds.midY), from: spot)) === spot)
+        let container = try XCTUnwrap(self.view.superview)
+        let point = container.convert(CGPoint(x: spot.bounds.midX, y: spot.bounds.midY), from: spot)
+        XCTAssertTrue(self.view.hitTest(point) === spot)
         XCTAssertTrue(spot.accessibilityPerformPress())
         XCTAssertEqual(self.view.selected.part, 3)
         XCTAssertEqual(self.view.title.stringValue, "Previous")
@@ -97,7 +99,7 @@ final class HelpExploreTests: XCTestCase {
     /// The clock lies inside the mini visualizer's area.
     func testTheSmallerOfTwoPartsWins() throws {
         let clock = try XCTUnwrap(self.view.spots.first { $0.accessibilityLabel() == "Clock" })
-        let point = self.view.superview!.convert(CGPoint(x: clock.bounds.midX, y: clock.bounds.midY), from: clock)
+        let point = try XCTUnwrap(self.view.superview?.convert(CGPoint(x: clock.bounds.midX, y: clock.bounds.midY), from: clock))
         XCTAssertTrue(self.view.hitTest(point) === clock)
     }
 

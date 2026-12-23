@@ -4,18 +4,22 @@ import AppKit
 final class HelpStartView: HelpChapterView {
     static let pictureFrame = CGRect(x: 0, y: 64, width: 770, height: 420)
     private static let infoWell = CGRect(x: 0, y: 494, width: 770, height: 92)
-    private static let steps: [(key: String, title: String, text: String)] = [
-        (
-            "Add your music", "Drag a folder of music onto the Playlist. Try it here.",
-            "You can also drop it on the Player, press ADD FILES…, or use a playlist file (M3U)."
+    private struct Step {
+        let key, title, text: String
+    }
+
+    private static let steps = [
+        Step(
+            key: "Add your music", title: "Drag a folder of music onto the Playlist. Try it here.",
+            text: "You can also drop it on the Player, press ADD FILES…, or use a playlist file (M3U)."
         ),
-        (
-            "Press Play", "Press ▶ on the Player, or the space bar.",
-            "With an empty Playlist, Play asks you for files. Double-click any track to play that one."
+        Step(
+            key: "Press Play", title: "Press ▶ on the Player, or the space bar.",
+            text: "With an empty Playlist, Play asks you for files. Double-click any track to play that one."
         ),
-        (
-            "Find the other windows", "EQ, PL, LIB and automix show and hide them. Try the keys.",
-            "Drag a window by its title bar. Windows snap together, and the Player carries the ones docked to it."
+        Step(
+            key: "Find the other windows", title: "EQ, PL, LIB and automix show and hide them. Try the keys.",
+            text: "Drag a window by its title bar. Windows snap together, and the Player carries the ones docked to it."
         ),
     ]
 

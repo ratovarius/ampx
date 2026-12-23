@@ -2,6 +2,8 @@
 
 AmpX opens as three windows docked together: **Player**, **Equalizer** and **Playlist**.
 
+New here? Press `⌘?` in the app (**Help → AmpX Help**): it explains every part of every window, with pictures to try.
+
 ## Add music
 
 - Drag files, folders or M3U playlists onto the Player or the Playlist
@@ -95,12 +97,12 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 - **Load:** `↑` / `↓` choose a track of the playlist; `Tab` loads it into deck 1, `\` into deck 2. A playing deck can't be loaded.
 - **Mouse:** drag knobs, faders and the jog wheels. `⌥`-click a knob to reset it.
 - **OUTPUTS** on the screen chooses the main and headphones outputs.
-- Hold `⌥` to see each control's key. **Help → Keyboard Shortcuts** lists them all.
+- Hold `⌥` to see each control's key. **Help → Keyboard Shortcuts** shows them on a keyboard you can try.
 - Beat lines, **BEAT SYNC** and rekordbox's hot cues need tracks from the library (see Automix, steps 1 and 2).
 
 ## Keyboard shortcuts
 
-Also in the app: **Help → Keyboard Shortcuts**.
+Also in the app, on a keyboard you can try: **Help → Keyboard Shortcuts**. Nothing you press there reaches the player.
 
 | Key | Action |
 |---|---|

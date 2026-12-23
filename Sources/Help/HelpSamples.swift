@@ -169,21 +169,27 @@ extension HelpSamples {
 
     nonisolated static let libraryRows: [LibraryRow] = {
         let root = UUID()
-        let songs: [(title: String, artist: String, album: String, genre: String, bpm: Double, key: String, seconds: Double)] = [
-            ("Night Drive", "Luna Vale", "City Lights", "House", 127, "8A", 372),
-            ("Paper Moons", "Luna Vale", "City Lights", "House", 125, "9A", 341),
-            ("Coastline", "Mar Azul", "Tides", "Deep House", 122, "7A", 405),
-            ("Undertow", "Mar Azul", "Tides", "Deep House", 123, "8A", 388),
-            ("First Train Home", "The Kites", "Platform 4", "Indie", 118, "5B", 244),
-            ("Red Umbrella", "The Kites", "Platform 4", "Indie", 112, "4A", 218),
-            ("Static Bloom", "Ferro", "Voltage", "Techno", 130, "8A", 421),
-            ("Night Shift", "Ferro", "Voltage", "Techno", 129, "9A", 399),
-            ("Slow Orbit", "Ada Finch", "Small Planets", "Ambient", 90, "3B", 512),
-            ("Night Swim", "Ada Finch", "Small Planets", "Ambient", 96, "2B", 366),
-            ("Golden Hour", "Rio Santos", "Terraza", "Soul", 104, "6B", 233),
-            ("Corner Table", "Rio Santos", "Terraza", "Soul", 98, "5A", 251),
-            ("Glasshouse", "Nova Park", "Atrium", "House", 126, "8B", 359),
-            ("Skyline", "Nova Park", "Atrium", "House", 128, "8A", 364),
+        struct Song {
+            let title, artist, album, genre: String
+            let bpm: Double
+            let key: String
+            let seconds: Double
+        }
+        let songs = [
+            Song(title: "Night Drive", artist: "Luna Vale", album: "City Lights", genre: "House", bpm: 127, key: "8A", seconds: 372),
+            Song(title: "Paper Moons", artist: "Luna Vale", album: "City Lights", genre: "House", bpm: 125, key: "9A", seconds: 341),
+            Song(title: "Coastline", artist: "Mar Azul", album: "Tides", genre: "Deep House", bpm: 122, key: "7A", seconds: 405),
+            Song(title: "Undertow", artist: "Mar Azul", album: "Tides", genre: "Deep House", bpm: 123, key: "8A", seconds: 388),
+            Song(title: "First Train Home", artist: "The Kites", album: "Platform 4", genre: "Indie", bpm: 118, key: "5B", seconds: 244),
+            Song(title: "Red Umbrella", artist: "The Kites", album: "Platform 4", genre: "Indie", bpm: 112, key: "4A", seconds: 218),
+            Song(title: "Static Bloom", artist: "Ferro", album: "Voltage", genre: "Techno", bpm: 130, key: "8A", seconds: 421),
+            Song(title: "Night Shift", artist: "Ferro", album: "Voltage", genre: "Techno", bpm: 129, key: "9A", seconds: 399),
+            Song(title: "Slow Orbit", artist: "Ada Finch", album: "Small Planets", genre: "Ambient", bpm: 90, key: "3B", seconds: 512),
+            Song(title: "Night Swim", artist: "Ada Finch", album: "Small Planets", genre: "Ambient", bpm: 96, key: "2B", seconds: 366),
+            Song(title: "Golden Hour", artist: "Rio Santos", album: "Terraza", genre: "Soul", bpm: 104, key: "6B", seconds: 233),
+            Song(title: "Corner Table", artist: "Rio Santos", album: "Terraza", genre: "Soul", bpm: 98, key: "5A", seconds: 251),
+            Song(title: "Glasshouse", artist: "Nova Park", album: "Atrium", genre: "House", bpm: 126, key: "8B", seconds: 359),
+            Song(title: "Skyline", artist: "Nova Park", album: "Atrium", genre: "House", bpm: 128, key: "8A", seconds: 364),
         ]
         return songs.map { song in
             LibraryRow(

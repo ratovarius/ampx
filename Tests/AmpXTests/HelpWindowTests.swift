@@ -170,6 +170,45 @@ final class HelpWindowTests: XCTestCase {
         XCTAssertFalse(last.isRunning)
     }
 
+    /// Help holds five sample windows and their made-up music: nothing of it may stay once it has closed.
+    func testClosingFreesEverything() throws {
+        var parts: [(name: String, object: () -> AnyObject?)] = []
+        func watch(_ name: String, _ object: AnyObject?) {
+            XCTAssertNotNil(object, name)
+            parts.append((name, { [weak object] in object }))
+        }
+        try autoreleasepool {
+            let help = try self.openHelp()
+            watch("window controller", help)
+            watch("window", help.window)
+            watch("content", help.content)
+            for chapter in HelpChapter.allCases {
+                help.show(chapter)
+                watch("\(chapter)", help.content.chapterView)
+            }
+            help.show(.start)
+            let start = try XCTUnwrap(help.content.chapterView as? HelpStartView)
+            for step in 0 ... 2 {
+                start.show(step: step)
+                watch("step \(step)", start.picture)
+            }
+            help.show(.explore)
+            let explore = try XCTUnwrap(help.content.chapterView as? HelpExploreView)
+            for id in HelpPart.windows {
+                explore.show(id, part: 0)
+                watch("\(id) picture", explore.subviews.compactMap { $0 as? HelpStageView }.first?.module)
+            }
+            explore.showMeKey.action?()
+            help.show(.automix)
+            watch("ticker", (help.content.chapterView as? HelpAutomixView)?.ticker)
+            help.close()
+        }
+        waitForMainQueue(until: { parts.allSatisfy { $0.object() == nil } })
+        for part in parts {
+            XCTAssertNil(part.object(), part.name)
+        }
+    }
+
     func testTheLabelsFitTheirKeys() throws {
         for key in try self.openHelp().content.chapterKeys {
             XCTAssertLessThan(key.labelRect.maxX, key.bounds.maxX - 8, key.label ?? "")

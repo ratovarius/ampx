@@ -24,7 +24,8 @@ struct HelpAnswer {
         ),
         HelpAnswer(
             question: "Tracks in the Library are marked missing",
-            answer: "Their drive or folder can’t be reached. Connect the drive, or choose FOLDERS ▸ your folder ▸ Relocate… if you moved it."
+            answer: "Their drive or folder can’t be reached. Connect the drive, or choose FOLDERS ▸ your folder ▸ Relocate… "
+                + "if you moved it."
         ),
         HelpAnswer(
             question: "Automix still asks for rekordbox data",
@@ -42,7 +43,8 @@ struct HelpAnswer {
             question: "MARKED MISSING", answer: "The file or its folder can’t be reached. Connect the drive, or relocate the folder."
         ),
         HelpAnswer(
-            question: "HAS NO BEAT GRID", answer: "rekordbox hasn’t analyzed the track, or the export is too old. Analyze it and export again."
+            question: "HAS NO BEAT GRID",
+            answer: "rekordbox hasn’t analyzed the track, or the export is too old. Analyze it and export again."
         ),
         HelpAnswer(question: "CHANGES TEMPO", answer: "Its speed varies too much to match. Nothing to do."),
         HelpAnswer(

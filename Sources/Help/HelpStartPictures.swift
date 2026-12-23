@@ -289,8 +289,8 @@ final class HelpWindowsPicture: HelpStartPicture {
     }
 }
 
-extension PlayerModuleContent {
-    fileprivate func key(labelled label: String) -> AmpXButton? {
+private extension PlayerModuleContent {
+    func key(labelled label: String) -> AmpXButton? {
         self.subviews.lazy.compactMap { $0 as? AmpXButton }.first { $0.accessibilityLabel() == label }
     }
 }

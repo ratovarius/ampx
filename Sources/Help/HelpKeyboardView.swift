@@ -49,7 +49,7 @@ final class HelpKeyboardView: HelpChapterView {
         let hintWidth = ceil(self.hint.attributedStringValue.size().width) + 4
         self.hint.place(x: 770 - 8 - hintWidth, y: 6, width: hintWidth)
         self.board.frame = CGRect(x: 0, y: 38, width: 770, height: 294)
-        self.board.keyViews.forEach { key in
+        for key in self.board.keyViews {
             key.press = { [weak self] in self?.press(key.key.keyCode) }
         }
         self.nothing.place(x: 14, y: Self.infoWell.minY + 40, width: 700)
