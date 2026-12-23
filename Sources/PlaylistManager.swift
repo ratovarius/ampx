@@ -408,6 +408,17 @@ class PlaylistManager: ObservableObject {
         self.advance(forward: true, wrap: true)
     }
 
+    /// Play when no track is current: starts the Playlist, or asks for files when it is empty. True when it did.
+    func startIfNothingLoaded(isActive: Bool) -> Bool {
+        guard !isActive, self.currentIndex < 0, !self.isRestoringState else { return false }
+        if self.tracks.isEmpty {
+            self.showFilePicker()
+        } else {
+            self.advance(forward: true, wrap: true)
+        }
+        return true
+    }
+
     func previous() {
         self.advance(forward: false, wrap: self.repeatEnabled)
     }

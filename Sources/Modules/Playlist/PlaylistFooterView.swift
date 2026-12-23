@@ -104,7 +104,7 @@ final class PlaylistFooterView: AmpXDrawingView {
             button.iconRect = AmpXMetrics.playlistFooterTransport[index].glyph
             button.accessibilityTitle = self.miniTransportLabel(for: icon)
             button.toolTip = AmpXTransportActions.toolTip(for: icon)
-            button.action = self.transportAction(for: icon)
+            button.action = AmpXTransportActions.make(for: icon, audioPlayer: self.audioPlayer, playlistManager: self.manager)
             self.miniTransportButtons.append(button)
             addSubview(button)
         }
@@ -202,23 +202,6 @@ final class PlaylistFooterView: AmpXDrawingView {
         case .stop: "Stop"
         case .next: "Next"
         default: "Transport"
-        }
-    }
-
-    private func transportAction(for icon: AmpXIcon) -> (() -> Void)? {
-        switch icon {
-        case .previous:
-            { [weak manager] in manager?.previous() }
-        case .play:
-            { [weak audioPlayer] in audioPlayer?.playOrResume() }
-        case .pause:
-            { [weak audioPlayer] in audioPlayer?.pause() }
-        case .stop:
-            { [weak audioPlayer] in audioPlayer?.stop() }
-        case .next:
-            { [weak manager] in manager?.next() }
-        default:
-            nil
         }
     }
 }

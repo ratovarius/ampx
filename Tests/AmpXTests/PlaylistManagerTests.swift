@@ -31,6 +31,61 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.mockPlayer.loadTrackCalls.count, 0)
     }
 
+    // MARK: - Play with nothing loaded
+
+    private final class PickerSpy: PlaylistManager {
+        var showFilePickerCallCount = 0
+
+        override func showFilePicker() {
+            self.showFilePickerCallCount += 1
+        }
+    }
+
+    private func makePickerSpy() -> PickerSpy {
+        PickerSpy(
+            audioPlayer: self.mockPlayer, restoreBookmarks: false, restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+    }
+
+    func testPlayWithAnEmptyPlaylistAsksForFiles() {
+        let manager = self.makePickerSpy()
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(manager.showFilePickerCallCount, 1)
+    }
+
+    func testPlayWithNoCurrentTrackPlaysTheFirst() {
+        let manager = self.makePickerSpy()
+        manager.nextInterceptor = {
+            XCTFail("Play is not Next: Automix must not mix here")
+            return true
+        }
+        manager.addTracks(self.makeTracks(2))
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        waitForMainQueue()
+        XCTAssertEqual(manager.currentIndex, 0)
+        XCTAssertEqual(self.mockPlayer.playCallCount, 1)
+        XCTAssertEqual(manager.showFilePickerCallCount, 0)
+    }
+
+    func testPlayWithNoCurrentTrackAndShufflePlaysOne() {
+        let manager = self.makePickerSpy()
+        manager.shuffleEnabled = true
+        manager.addTracks(self.makeTracks(2))
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertTrue([0, 1].contains(manager.currentIndex))
+    }
+
+    func testPlayLeavesACurrentOrActiveTrackAlone() {
+        let manager = self.makePickerSpy()
+        XCTAssertFalse(manager.startIfNothingLoaded(isActive: true), "the startup sound can still be paused")
+        manager.addTracks(self.makeTracks(2))
+        manager.playTrack(at: 1)
+        XCTAssertFalse(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(manager.currentIndex, 1)
+        XCTAssertEqual(manager.showFilePickerCallCount, 0)
+    }
+
     func testAddTracksDoesNotAutoPlay() {
         self.manager.addTracks(self.makeTracks(3))
         waitForMainQueue(after: 0.2)
