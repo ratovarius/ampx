@@ -40,6 +40,11 @@ enum PlaylistRowLayout {
         )
     }
 
+    /// The gap between rows nearest to `y` (from the top of the first row), as the index of the row below it.
+    static func dropIndex(y: CGFloat, count: Int) -> Int {
+        min(max(Int((y / self.rowHeight).rounded()), 0), count)
+    }
+
     static func rowRect(index: Int, width: CGFloat) -> CGRect {
         CGRect(
             x: 0,

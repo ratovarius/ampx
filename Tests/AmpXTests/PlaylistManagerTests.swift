@@ -269,6 +269,17 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.manager.currentIndex, 1)
     }
 
+    func testMoveTracksGathersTheRowsIntoOneBlockAndFollowsTheCurrentTrack() {
+        self.manager.tracks = self.makeTracks(6)
+        self.manager.currentIndex = 3
+        self.manager.moveTracks(at: [0, 3], to: 2)
+        XCTAssertEqual(self.manager.tracks.map(\.title), [1, 2, 0, 3, 4, 5].map { "Track \($0)" })
+        XCTAssertEqual(self.manager.currentIndex, 3)
+        self.manager.moveTracks(at: [2, 3], to: 99)
+        XCTAssertEqual(self.manager.tracks.map(\.title), [1, 2, 4, 5, 0, 3].map { "Track \($0)" })
+        XCTAssertEqual(self.manager.currentIndex, 5)
+    }
+
     func testPersistStateSavesTrackOrderAndModes() throws {
         let suiteName = "winamp-persist-\(UUID().uuidString)"
         let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

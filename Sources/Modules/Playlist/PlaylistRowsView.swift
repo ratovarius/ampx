@@ -18,6 +18,15 @@ final class PlaylistRowsView: AmpXControlView {
 
     var onScrollOffsetChange: ((CGFloat) -> Void)?
 
+    /// Files being dragged in would land before this row; drawn as a line.
+    private(set) var dropIndex: Int? {
+        didSet {
+            if self.dropIndex != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
     private var pressedIndex: Int?
     private var draggedTrackIndex: Int?
     private var dragStartPoint: NSPoint?
@@ -136,6 +145,11 @@ final class PlaylistRowsView: AmpXControlView {
             AmpXLabel(text: item.duration, color: durationColor, fontSize: size)
                 .draw(x: text.durationRect.minX, baseline: text.baseline, context: context, skin: skin)
         }
+        if let dropIndex, !rows.isEmpty {
+            let y = CGFloat(dropIndex) * PlaylistRowLayout.rowHeight - offset
+            context.setFillColor(skin.text.cgColor)
+            context.fill(CGRect(x: 0, y: min(max(y - 1, 0), bounds.height - 2), width: bounds.width, height: 2))
+        }
         context.restoreGState()
 
         drawFocusRing(in: context, backingScale: backingScale)
@@ -168,13 +182,25 @@ final class PlaylistRowsView: AmpXControlView {
 
         guard let from = draggedTrackIndex,
               let to = trackIndex(at: point),
-              from != to
+              from != to,
+              let manager, manager.tracks.indices.contains(from)
         else { return }
 
-        self.manager?.moveTrack(from: from, to: to)
-        self.draggedTrackIndex = to
-        pressedIndex = to
+        // Dragging a selected row takes the whole selection, with the dragged row under the pointer.
+        let rows = self.draggedRows(from: from)
+        let above = rows.count(in: 0 ..< from)
+        let start = min(max(to - above, 0), manager.tracks.count - rows.count)
+        manager.moveTracks(at: rows, to: start)
+        self.draggedTrackIndex = start + above
+        pressedIndex = self.draggedTrackIndex
         needsDisplay = true
+    }
+
+    private func draggedRows(from index: Int) -> IndexSet {
+        guard let manager, let selection = keyboardAdapter?.selection,
+              selection.selectedIDs.contains(manager.tracks[index].id)
+        else { return [index] }
+        return PlaylistChromeActions.selectedIndices(tracks: manager.tracks, selection: selection)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -300,12 +326,23 @@ final class PlaylistRowsView: AmpXControlView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [
+        self.draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [
             .urlReadingFileURLsOnly: true,
-        ]) ? .copy : []
+        ]) else { return [] }
+        self.dropIndex = self.dropIndex(at: convert(sender.draggingLocation, from: nil))
+        return .copy
+    }
+
+    override func draggingExited(_: NSDraggingInfo?) {
+        self.dropIndex = nil
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        self.dropIndex = nil
         guard let manager else { return false }
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [
@@ -313,7 +350,7 @@ final class PlaylistRowsView: AmpXControlView {
         ]) as? [URL], !urls.isEmpty
         else { return false }
 
-        manager.importDroppedURLs(urls)
+        manager.importDroppedURLs(urls, at: self.dropIndex(at: convert(sender.draggingLocation, from: nil)))
         return true
     }
 
@@ -342,6 +379,12 @@ final class PlaylistRowsView: AmpXControlView {
 
     private var contentLength: CGFloat {
         CGFloat(self.manager?.tracks.count ?? 0) * PlaylistRowLayout.rowHeight
+    }
+
+    /// Where a file drop at `point` lands; nil outside the rows.
+    private func dropIndex(at point: NSPoint) -> Int? {
+        guard let manager, bounds.contains(point) else { return nil }
+        return PlaylistRowLayout.dropIndex(y: point.y + self.scrollOffset, count: manager.tracks.count)
     }
 
     private func trackIndex(at point: NSPoint) -> Int? {

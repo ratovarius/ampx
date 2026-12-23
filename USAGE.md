@@ -5,7 +5,7 @@ AmpX opens as one window with three stacked modules: **Player**, **Equalizer** a
 ## Add music
 
 - **File → Add Files…** (`L`) or **Add Folder…** (`⇧L`); folders are scanned recursively
-- Drag files or folders onto the playlist
+- Drag files or folders onto the playlist. Dropped between two songs, they land there
 - In the Finder, **Open With → AmpX** adds the files and plays the first one
 - The eject button on the player
 - **File → Load Playlist… / Save Playlist…** for M3U files
@@ -33,6 +33,7 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 ## Playlist
 
 - Double-click or `Return` plays a track. Click, `⇧`-click and `⌘`-click to select.
+- Drag a track to move it. Dragging a selected track moves the whole selection.
 - Footer menus: **ADD**, **REM** (remove/crop/clear), **SEL**, **MISC** (sort, reverse, randomize, get info), **LIST OPTS** (new/save/load playlist).
 - Drag the bottom-right corner to resize.
 
