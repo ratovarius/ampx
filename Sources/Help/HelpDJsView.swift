@@ -32,7 +32,7 @@ final class HelpDJsView: HelpChapterView {
         ], keys: [self.showFoldersKey])
         self.addCard(1, "Automix", [
             "Plays the Playlist as one set: it matches speeds, lines up the beats and blends the tracks.",
-            "Press ON in its window. Without rekordbox data, tracks blend with a 6-second crossfade.",
+            "Without rekordbox data, tracks blend with a 6-second crossfade.",
         ], keys: [self.showAutomixKey, self.howKey])
         self.addCard(2, "Rehearse a set", [
             "Automix ▸ Rehearse Transitions plays only the mixes: 30 seconds before, the blend, and 15 seconds after. It turns Automix on.",

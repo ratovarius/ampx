@@ -13,7 +13,7 @@ final class PlaylistFooterView: AmpXDrawingView {
 
     private var footerButtonsViews: [AmpXButton] = []
     private var miniTransportButtons: [AmpXButton] = []
-    let summaryReadout: PlaylistReadout
+    private let summaryReadout: PlaylistReadout
     private let elapsedTotalReadout: PlaylistReadout
     private let remainingReadout: PlaylistReadout
     private var cancellables = Set<AnyCancellable>()
@@ -275,7 +275,7 @@ private final class PlaylistFooterMenuActions: NSObject {
 }
 
 @MainActor
-final class PlaylistReadout: AmpXDrawingView {
+private final class PlaylistReadout: AmpXDrawingView {
     var text = "" {
         didSet { needsDisplay = true }
     }

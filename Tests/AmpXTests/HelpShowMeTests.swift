@@ -47,7 +47,7 @@ final class HelpShowMeTests: XCTestCase {
         XCTAssertEqual(self.outlines().count, 1)
 
         self.hosts.setCollapsed(.playlist, true)
-        try self.help.showMe(.playlist, self.part("Add", .playlist))
+        try self.help.showMe(.playlist, self.part("Remove", .playlist))
         XCTAssertFalse(self.hosts.state.collapsed.contains(.playlist))
         XCTAssertEqual(self.outlines().count, 1, "the Library's is gone")
         XCTAssertTrue(self.outlines().first?.superview === self.hosts.moduleView(for: .playlist))
@@ -58,7 +58,7 @@ final class HelpShowMeTests: XCTestCase {
         let minimized = self.expectation(forNotification: NSWindow.didMiniaturizeNotification, object: window)
         window.miniaturize(nil)
         self.wait(for: [minimized], timeout: 5)
-        try self.help.showMe(.playlist, self.part("Add", .playlist))
+        try self.help.showMe(.playlist, self.part("Remove", .playlist))
         waitForMainQueue(until: { !window.isMiniaturized })
         XCTAssertFalse(window.isMiniaturized)
         XCTAssertEqual(self.hosts.window(for: .playlist)?.isVisible, true)

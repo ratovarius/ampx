@@ -24,7 +24,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
     let listOptionsMenu: PlaylistListOptionsMenu
     private let rowsView: PlaylistRowsView
     let emptyView: PlaylistEmptyView
-    let footerView: PlaylistFooterView
+    private let footerView: PlaylistFooterView
     private let scrollbar: AmpXScrollbar
 
     private var rowViewportHeight = AmpXMetrics.playlistRows.height

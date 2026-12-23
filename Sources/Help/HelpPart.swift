@@ -78,13 +78,8 @@ struct HelpPart {
         view.subviews.flatMap { [$0] + self.descendants(of: $0) }
     }
 
-    private static func titleBar(_ closing: String = "") -> HelpPart {
-        HelpPart(
-            "Title bar",
-            "Drag it to move the window. It snaps to the other windows and to the edges of the screen. "
-                + "Double-click it to collapse the window to a thin bar.\(closing)",
-            keys: "⌥ ⌘ C"
-        ) { module in
+    private static func titleBar() -> (AmpXModuleView) -> CGRect? {
+        { module in
             let header = module.header
             guard !header.isHidden else { return nil }
             let end = header.headerButtonLayout().map(\.frame.minX).min() ?? header.bounds.maxX
@@ -101,23 +96,10 @@ struct HelpPart {
                 + "The space bar plays and pauses.",
             keys: "X", labelled("Play")
         ),
-        HelpPart("Pause", "Stops the music where it is. Press again to go on.", keys: "C", labelled("Pause")),
-        HelpPart("Stop", "Stops and goes back to the start of the track.", keys: "V", labelled("Stop")),
-        HelpPart("Previous", "Plays the track before this one.", keys: "Z", labelled("Previous")),
-        HelpPart("Next", "Plays the next track. With Shuffle on, that is a random one.", keys: "B", labelled("Next")),
         HelpPart(
             "Add files", "Chooses music to add to the Playlist. Hold ⇧ with the key to add a whole folder.", keys: "L", labelled("Eject")
         ),
-        HelpPart("Shuffle", "Plays the Playlist in a random order.", keys: "S", labelled("Shuffle")),
-        HelpPart("Repeat", "Starts the Playlist again when it ends.", keys: "R", labelled("Repeat")),
         HelpPart("Menu", "Files, playback and every window in one menu.", labelled("Menu")),
-        HelpPart(
-            "Position", "Where you are in the track. Drag it to jump. The arrow keys move 5 seconds.", keys: "← →", labelled("Position")
-        ),
-        HelpPart(
-            "Volume", "Drag it, or scroll over it.", keys: "↑ ↓",
-            labelled("Volume", margins: NSEdgeInsets(top: 0, left: 21, bottom: 0, right: 2))
-        ),
         HelpPart("Balance", "Moves the sound to the left or right speaker. The marks show the middle.", labelled("Balance")),
         HelpPart(
             "EQ, PL and LIB",
@@ -134,14 +116,14 @@ struct HelpPart {
             labelled("Mini visualizer")
         ),
         HelpPart(
-            "Track title", "The track’s number in the Playlist, its artist, title and length. Long titles scroll.",
-            kind(TrackTitleMarqueeView.self)
+            "Title bar",
+            "Every window has one. Drag it to move the window: it snaps to the others and to the edges of the screen. "
+                + "Double-click it to collapse the window to a thin bar. Closing the Player quits AmpX.",
+            keys: "⌥ ⌘ C", titleBar()
         ),
-        titleBar(" Closing the Player quits AmpX."),
     ]
 
     private static let equalizer = [
-        HelpPart("On", "Turns the Equalizer on or off, so you can compare.", labelled("Equalizer on")),
         HelpPart(
             "Bands", "Each slider makes one range louder or quieter: bass on the left, treble on the right.",
             labelled(
@@ -154,11 +136,9 @@ struct HelpPart {
             labelled("Preamp", margins: NSEdgeInsets(top: 4.5, left: 15.5, bottom: 23.5, right: 59.5))
         ),
         HelpPart("Auto", "Lowers the preamp for you, so boosted bands don’t distort.", labelled("Equalizer auto")),
-        HelpPart("Curve", "The shape of the sound your sliders make.", kind(EQCurveView.self)),
         HelpPart(
             "Presets", "Ready-made settings. You can save your own, load Winamp’s EQF files, or reset.", labelled("Equalizer presets")
         ),
-        titleBar(),
     ]
 
     private static let playlist = [
@@ -166,24 +146,12 @@ struct HelpPart {
             "Tracks", "Double-click a track to play it. Hold ⇧ or ⌘ and click to select several. Drag music in from the Finder.",
             keys: "↩", labelled("Playlist tracks")
         ),
-        HelpPart("Add", "Adds files or a folder.", keys: "L", labelled("ADD")),
         HelpPart(
             "Remove", "Removes the selected tracks, everything else, or all of them. Your files stay on the disk.", keys: "⌫",
             labelled("REM")
         ),
-        HelpPart("Select", "Selects all tracks, none, or the other ones.", keys: "⌘ A", labelled("SEL")),
         HelpPart("Misc", "Sorts, reverses or mixes up the list, and shows a track’s details.", labelled("MISC")),
         HelpPart("List options", "Starts a new playlist, or saves and loads one.", keys: "⌘ S", labelled("LIST OPTS")),
-        HelpPart(
-            "Total", "How many tracks there are, and how long they last.",
-            area(PlaylistModuleContent.self) { [($0.footerView.summaryReadout, $0.footerView.summaryReadout.bounds)] }
-        ),
-        HelpPart("Playback keys", "The same keys as on the Player.", labelled("Previous", "Play", "Pause", "Stop", "Next")),
-        HelpPart(
-            "Resize corner", "Drag it to make the Playlist wider or taller.",
-            area(PlaylistModuleContent.self) { [($0.resizeHandle, $0.resizeHandle.hitRect(for: .corner))] }
-        ),
-        titleBar(),
     ]
 
     private static let library = [
@@ -192,7 +160,6 @@ struct HelpPart {
             "Start here: add the folders where your music is. AmpX finds everything inside, and new files too.",
             labelled("FOLDERS")
         ),
-        HelpPart("Search", "Type part of an artist, title or album.", keys: "⌘ F", labelled("Search library")),
         HelpPart(
             "Tracks", "Double-click to replace the Playlist and play. Click a column’s name to sort by it.", keys: "↩",
             labelled("Library tracks")
@@ -201,23 +168,16 @@ struct HelpPart {
             "Add to playlist", "Adds the selected tracks to the Playlist and keeps what is there.", keys: "⌘ ↩",
             area(LibraryModuleContent.self) { [($0.footer.enqueueButton, $0.footer.enqueueButton.bounds)] }
         ),
-        HelpPart("Genre", "Click a genre to see only its tracks.", labelled("GENRE")),
-        HelpPart("Artist", "Click an artist to see only their tracks.", labelled("ARTIST")),
         HelpPart(
             "BPM", "Shows only tracks between two speeds, in beats per minute.",
             labelled("Minimum BPM", "Maximum BPM", "Clear BPM range", margins: NSEdgeInsets(top: 0, left: 34.5, bottom: 0, right: 0))
         ),
-        HelpPart("Clear", "Clears the search and every filter.", labelled("CLEAR")),
         HelpPart(
             "Mixes well",
-            "Tracks with a matching key and a close tempo, for the track that is playing or selected. It needs rekordbox data.",
+            "Tracks with a matching key and a close tempo, for the track that is playing or selected. "
+                + "It needs each track’s BPM and key, from rekordbox or the file’s tags.",
             labelled("Mixes well")
         ),
-        HelpPart(
-            "Status", "How many tracks are listed, and whether AmpX is still reading your folders.",
-            area(LibraryModuleContent.self) { [($0.footer, $0.footer.statusRect)] }
-        ),
-        titleBar(),
     ]
 
     private static let automix = [
@@ -247,6 +207,5 @@ struct HelpPart {
             area(AutomixModuleContent.self) { [($0.statusView, AutomixStatusView.mixWell)] }
         ),
         HelpPart("Mix now", "Starts the next mix at the next bar.", labelled("Mix now")),
-        titleBar(),
     ]
 }

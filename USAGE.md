@@ -2,7 +2,7 @@
 
 AmpX opens as three windows docked together: **Player**, **Equalizer** and **Playlist**.
 
-New here? Press `⌘?` in the app (**Help → AmpX Help**): it explains every part of every window, with pictures to try.
+New here? Press `⌘?` in the app (**Help → AmpX Help**): it shows how each window works, with pictures to try.
 
 ## Add music
 
