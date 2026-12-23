@@ -8,6 +8,10 @@ final class AutomixStatusView: AutomixDisplayView {
         case compact
     }
 
+    /// The full style's two wells.
+    static let countdownWell = CGRect(x: 0, y: 0, width: 108, height: 46)
+    static let mixWell = CGRect(x: 114, y: 0, width: 236, height: 46)
+
     private(set) var readout: AutomixReadout?
     private let style: Style
 
@@ -43,11 +47,11 @@ final class AutomixStatusView: AutomixDisplayView {
         let scale = self.window?.backingScaleFactor ?? 2
         switch self.style {
         case .full:
-            self.skin.displayWell(CGRect(x: 0, y: 0, width: 108, height: 46), in: context, backingScale: scale)
+            self.skin.displayWell(Self.countdownWell, in: context, backingScale: scale)
             self.text(readout.label, x: 8, baseline: 11.5, size: 9, color: self.skin.textDim, in: context)
             self.drawTime(readout.seconds, in: CGRect(x: 8, y: 16, width: 92, height: 23), digit: 12.5, context: context)
 
-            self.skin.displayWell(CGRect(x: 114, y: 0, width: 236, height: 46), in: context, backingScale: scale)
+            self.skin.displayWell(Self.mixWell, in: context, backingScale: scale)
             self.text(readout.line, x: 122, baseline: 12, size: 11, color: self.skin.green, in: context)
             self.drawCells(readout, in: CGRect(x: 122, y: 17.5, width: 220, height: 9), context: context)
             let detail = readout.isWarning ? self.skin.orange : self.skin.textDim

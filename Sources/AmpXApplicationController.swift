@@ -397,7 +397,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     }
 
     private func openHelp(at chapter: HelpChapter?) {
-        let helpWindow = self.helpWindow ?? HelpWindowController(skin: self.hosts.skin)
+        let helpWindow = self.helpWindow ?? HelpWindowController(
+            skin: self.hosts.skin, audioPlayer: self.audioPlayer, playlistManager: self.playlistManager
+        )
         helpWindow.onClose = { [weak self] in
             self?.helpWindow = nil
         }
