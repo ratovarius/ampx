@@ -7,6 +7,8 @@ final class HelpFolderPicture: HelpStartPicture {
     let folder: HelpFolderView
     let dropOutline: HelpFrameView
     let playlist: PlaylistModuleContent?
+    /// The folder is about to go, and had the focus.
+    var onFocusedDrop: (() -> Void)?
     private let stage: HelpStageView
 
     init(samples: HelpSamples) {
@@ -42,6 +44,9 @@ final class HelpFolderPicture: HelpStartPicture {
     }
 
     private func fill() {
+        if self.window?.firstResponder === self.folder {
+            self.onFocusedDrop?()
+        }
         self.folder.isHidden = true
         self.dropOutline.isHidden = true
         self.playlist?.referencePresentation = HelpSamples.tracks

@@ -3,7 +3,7 @@ import Combine
 import XCTest
 
 @MainActor
-private final class MockRehearsalDeck: RehearsalDeckControlling {
+final class MockRehearsalDeck: RehearsalDeckControlling {
     var currentTrack: Track?
     var duration: TimeInterval = 375
     var isPlaying = true

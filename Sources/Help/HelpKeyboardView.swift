@@ -145,6 +145,7 @@ final class HelpKeyboardView: HelpChapterView {
     private func refresh() {
         for (key, scope) in zip(self.scopeKeys, HelpShortcut.Scope.allCases) {
             key.isActive = scope == self.scope
+            key.setAccessibilitySelected(scope == self.scope)
         }
         for view in self.board.keyViews {
             let code = view.key.keyCode

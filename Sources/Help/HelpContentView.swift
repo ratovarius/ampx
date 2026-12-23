@@ -65,6 +65,7 @@ final class HelpContentView: AmpXDrawingView {
         self.chapterView = view
         for (key, item) in zip(self.chapterKeys, HelpChapter.allCases) {
             key.isActive = item == chapter
+            key.setAccessibilitySelected(item == chapter)
         }
         view.begin()
     }
@@ -107,6 +108,11 @@ final class HelpContentView: AmpXDrawingView {
 
     // MARK: - Keys
 
+    /// Holds the focus until Tab gives it to a key.
+    override var acceptsFirstResponder: Bool {
+        true
+    }
+
     var focusOrder: [NSView] {
         self.chapterKeys + self.chapterView.focusViews + [self.closeKey]
     }
@@ -126,17 +132,14 @@ final class HelpContentView: AmpXDrawingView {
         case 48:
             self.moveFocus(by: event.modifierFlags.contains(.shift) ? -1 : 1)
         case 36, 76, 49:
-            if !event.isARepeat, let view = self.window?.firstResponder as? NSView, view.isDescendant(of: self) {
-                _ = view.accessibilityPerformPress()
+            // Only Help's own keys: the pictures hold the app's real ones.
+            if !event.isARepeat, let key = self.focusOrder.first(where: { $0 === self.window?.firstResponder }) {
+                _ = key.accessibilityPerformPress()
             }
         default:
             break
         }
         return true
-    }
-
-    override func flagsChanged(with event: NSEvent) {
-        self.chapterView.modifiersChanged(event.modifierFlags)
     }
 
     private func moveFocus(by offset: Int) {

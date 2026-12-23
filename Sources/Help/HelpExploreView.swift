@@ -74,6 +74,7 @@ final class HelpExploreView: HelpChapterView {
         self.selected = (window, part)
         for (key, id) in zip(self.windowKeys, HelpPart.windows) {
             key.isActive = id == window
+            key.setAccessibilitySelected(id == window)
         }
         for (index, spot) in self.spots.enumerated() {
             spot.setAccessibilitySelected(index == part)

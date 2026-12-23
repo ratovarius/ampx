@@ -54,6 +54,10 @@ final class PlayerModuleContent: AmpXModuleContent {
 
     private var isPlaying = false
     private var isPaused = false
+    private var isBlending = false {
+        didSet { self.refreshAutomixLight() }
+    }
+
     private var trackTitle = ""
     /// Rehearse Transitions' caption; replaces the title while set.
     var rehearsalCaption: String? {
@@ -63,6 +67,7 @@ final class PlayerModuleContent: AmpXModuleContent {
     private var displayedTitle: String {
         self.referencePresentation?.trackTitle ?? self.rehearsalCaption ?? self.trackTitle
     }
+
     private var bitrateText = "128"
     private var sampleRateText = "48"
     private var isMono = false
@@ -245,7 +250,7 @@ final class PlayerModuleContent: AmpXModuleContent {
         }.store(in: &self.cancellables)
         self.audioPlayer.$isBlending
             .removeDuplicates()
-            .sink { [weak automixLight] in automixLight?.isMixing = $0 }
+            .sink { [weak self] in self?.isBlending = $0 }
             .store(in: &self.cancellables)
         self.audioPlayer.$isPlaying
             .receive(on: DispatchQueue.main)
@@ -336,6 +341,7 @@ final class PlayerModuleContent: AmpXModuleContent {
 
     private func applyReferencePresentation() {
         let reference = self.referencePresentation
+        self.refreshAutomixLight()
         self.timeDisplay.referenceText = reference?.timeText
         self.spectrumWell.reference = reference.map { SpectrumWellView.Reference(levels: $0.spectrumLevels, peaks: $0.spectrumPeaks) }
         self.volumeSlider.displayValueOverride = reference?.volume
@@ -582,5 +588,12 @@ struct PlayerMetadataLayout {
 private extension Array {
     subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
+    }
+}
+
+private extension PlayerModuleContent {
+    /// Help's pictures show a Player of their own while the user's mix plays.
+    func refreshAutomixLight() {
+        self.automixLight.isMixing = self.isBlending && self.referencePresentation == nil
     }
 }

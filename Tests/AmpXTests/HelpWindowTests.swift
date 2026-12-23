@@ -101,7 +101,7 @@ final class HelpWindowTests: XCTestCase {
 
     // MARK: - Keys
 
-    /// Space, X, C, V, Z, B, S, R, L, G, the arrows and ⇧L, also while a rehearsal is on.
+    /// Space, X, C, V, Z, B, S, R, L, G, the arrows and ⇧L.
     func testPlainKeysNeverReachThePlayer() throws {
         let help = try self.openHelp()
         help.show(.problems)
@@ -125,6 +125,38 @@ final class HelpWindowTests: XCTestCase {
         XCTAssertEqual(help.content.chapter, .problems)
     }
 
+    /// G and R mark the pair being rehearsed from any window but Help.
+    func testARehearsalGetsNoKeysFromHelp() async throws {
+        let tracks = ["one", "two"].map { Track(title: $0, artist: "", duration: 375, url: URL(fileURLWithPath: "/tmp/\($0).mp3")) }
+        self.playlist.addTracks(tracks)
+        self.playlist.currentIndex = 0
+        let deck = MockRehearsalDeck()
+        deck.currentTrack = tracks[0]
+        let settings = try AutomixSettingsStore(defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
+        let rehearsal = RehearsalCoordinator(
+            settings: settings, playlist: self.playlist, deck: deck, blendSwitched: Empty().eraseToAnyPublisher(), library: { nil },
+            clock: .manual
+        )
+        rehearsal.start()
+        await rehearsal.tick()
+        XCTAssertNotNil(rehearsal.caption, "a pair is being rehearsed")
+        func press(_ code: UInt16, in window: NSWindow) throws {
+            _ = try AmpXKeyRouter.handle(
+                self.key(code), window: window, audioPlayer: self.player, playlistManager: self.playlist, entheaTheater: nil,
+                moduleCommandHandler: nil, rehearsal: rehearsal
+            )
+        }
+        let help = try self.openHelp()
+        let window = HelpKeyWindow()
+        help.window = window
+        try press(5, in: window)
+        try press(15, in: window)
+        XCTAssertNil(self.playlist.pairMark(forIncoming: tracks[1]))
+        XCTAssertFalse(self.playlist.repeatEnabled)
+        try press(5, in: HelpKeyWindow())
+        XCTAssertEqual(self.playlist.pairMark(forIncoming: tracks[1]), .good, "it would have been marked")
+    }
+
     func testCommandKeysStillReachTheMenu() throws {
         let help = try self.openHelp()
         XCTAssertFalse(try help.content.performKeyEquivalent(with: self.key(37, "l", flags: .command)))
@@ -138,6 +170,38 @@ final class HelpWindowTests: XCTestCase {
             XCTAssertTrue(try help.content.performKeyEquivalent(with: self.key(code)))
             XCTAssertEqual(help.content.chapter, chapter)
         }
+    }
+
+    func testHelpOpensWithNoKeyFocused() throws {
+        let help = try self.openHelp()
+        XCTAssertTrue(help.window?.initialFirstResponder === help.content)
+        XCTAssertTrue(help.window?.firstResponder === help.content)
+        XCTAssertTrue(try help.content.performKeyEquivalent(with: self.key(49)))
+        XCTAssertEqual(help.window?.isVisible, true)
+        XCTAssertTrue(try help.content.performKeyEquivalent(with: self.key(48, "\t")))
+        XCTAssertTrue(help.window?.firstResponder === help.content.chapterKeys[0])
+    }
+
+    /// The pictures hold the app's real keys.
+    func testAFocusedKeyInAPictureCantBePressed() throws {
+        let help = try self.openHelp()
+        func keys(in view: NSView) -> [AmpXButton] {
+            ((view as? AmpXButton).map { [$0] } ?? []) + view.subviews.flatMap(keys)
+        }
+        for id in [AmpXModuleID.player, .playlist] {
+            help.show(.explore)
+            let explore = try XCTUnwrap(help.content.chapterView as? HelpExploreView)
+            explore.show(id, part: 0)
+            let picture = try XCTUnwrap(explore.subviews.first { $0 is HelpStageView })
+            let play = try XCTUnwrap(keys(in: picture).first { $0.accessibilityLabel() == "Play" })
+            XCTAssertEqual(help.window?.makeFirstResponder(play), true)
+            for code in [UInt16(36), 49] {
+                XCTAssertTrue(try help.content.performKeyEquivalent(with: self.key(code)))
+            }
+        }
+        XCTAssertNil(self.player.testing_lastTransportAction)
+        XCTAssertEqual(self.playlistPlayer.playCallCount, 0)
+        XCTAssertEqual(self.playlist.pickerCount, 0)
     }
 
     func testTabWalksEveryKeyAndComesBack() throws {
@@ -162,6 +226,7 @@ final class HelpWindowTests: XCTestCase {
             help.content.chapterKeys[chapter.rawValue].action?()
             XCTAssertEqual(help.content.chapter, chapter)
             XCTAssertEqual(help.content.chapterKeys.map(\.isActive), HelpChapter.allCases.map { $0 == chapter })
+            XCTAssertEqual(help.content.chapterKeys.map { $0.isAccessibilitySelected() }, HelpChapter.allCases.map { $0 == chapter })
             XCTAssertEqual(help.content.subviews.count { $0 is HelpChapterView }, 1)
             XCTAssertTrue(help.content.chapterView.isRunning)
         }
