@@ -64,6 +64,12 @@ final class RehearsalCoordinator: ObservableObject {
         }
     }
 
+    /// Whether the Playlist has a pair to rehearse.
+    var canStart: Bool {
+        self.playlist.rehearseMarkedOnly ? self.playlist.hasPairsToPractise : self.playlist.tracks.count > 1
+    }
+
+    /// Starts at the current track's pair, or over from the first pair when none is left from there.
     func start() {
         guard !self.isOn else { return }
         self.isOn = true
@@ -71,8 +77,13 @@ final class RehearsalCoordinator: ObservableObject {
         self.lastLiveID = nil
         self.switchedTo = nil
         self.settings.settings.enabled = true
-        if !self.deck.isPlaying, !self.playlist.tracks.isEmpty {
-            self.playlist.playTrack(at: max(self.playlist.currentIndex, 0))
+        let current = max(self.playlist.currentIndex, 0)
+        if self.canStart, let first = self.firstPairToStartOver(from: current) {
+            // The old track plays on until the first one has loaded; it has no pair to rehearse.
+            self.lastLiveID = self.deck.currentTrack?.id
+            self.playlist.playTrack(at: first)
+        } else if !self.deck.isPlaying, !self.playlist.tracks.isEmpty {
+            self.playlist.playTrack(at: current)
         }
     }
 
@@ -122,7 +133,7 @@ final class RehearsalCoordinator: ObservableObject {
         }
     }
 
-    /// Sets up the pair (live → next), or with Rehearse Marked Only the next pair marked `•`.
+    /// Sets up the pair (live → next), or with Only Pairs Marked to Practise the next pair marked `•`.
     private func beginPair(live: Track, endsAfterTail: Bool = false) async {
         guard let index = self.playlist.tracks.firstIndex(where: { $0.id == live.id }) else {
             self.finish(stopPlayback: endsAfterTail)
@@ -168,6 +179,14 @@ final class RehearsalCoordinator: ObservableObject {
             aBPM: outgoingData.track.grid?.localBPM(at: plan.outgoingStart) ?? outgoingData.row?.bpm,
             bBPM: incomingData.track.grid?.localBPM(at: plan.incomingStart) ?? incomingData.row?.bpm
         )
+    }
+
+    /// The first pair's index, if there is no pair left from `current`.
+    private func firstPairToStartOver(from current: Int) -> Int? {
+        let markedOnly = self.playlist.rehearseMarkedOnly
+        guard (markedOnly ? self.nextMarkedPair(from: current) : self.nextIndex(after: current)) == nil else { return nil }
+        let first = markedOnly ? self.nextMarkedPair(from: 0) : 0
+        return first == current ? nil : first
     }
 
     /// The Playlist's next track, unless it is an AUTO pick: a rehearsal ends with the Playlist the user made.

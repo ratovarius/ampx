@@ -53,7 +53,7 @@ Automix plays the playlist as one continuous set: it matches tempos, lines up th
 
 **The window.** The playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
 
-**The keys** are also in the **Playback** menu.
+**The keys** are also in the **Automix** menu.
 
 - **ON:** Automix on or off. A mix that has started finishes.
 - **8 · 16 · 32:** how many bars a blend lasts.
@@ -75,6 +75,15 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 | TEMPO TOO FAR | More than 6% apart | Play a track with a tempo in between |
 | IS TOO SHORT | No room for a blend | Try fewer bars |
 | TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
+
+### Rehearse a set
+
+**Automix → Rehearse Transitions** plays only the transitions of the playlist, with Automix's own blends: 30 seconds before each mix, the blend and 15 seconds after, then the next pair. It turns Automix on and starts at the playing track, or at the first pair if none is left. The player's title shows the pair, the bar where the mix starts, the keys, the tempos and the blend.
+
+- `G` marks the transition as good (`✓`), `R` marks it to practise (`•`). The mark shows on the incoming track's row. During a rehearsal `R` doesn't switch Repeat.
+- `Z` / `B` jump to the previous / next pair.
+- **Automix → Only Pairs Marked to Practise** skips the rest. It is available once a pair is marked `•`.
+- Choose **Rehearse Transitions** again to stop. Automix stays on.
 
 ## Keyboard shortcuts
 

@@ -585,6 +585,11 @@ class PlaylistManager: ObservableObject {
         track.url.flatMap { self.pairMarks[$0.standardizedFileURL.path] }
     }
 
+    /// Whether any track is marked `.practise` as the incoming one of a pair.
+    var hasPairsToPractise: Bool {
+        self.tracks.dropFirst().contains { self.pairMark(forIncoming: $0) == .practise }
+    }
+
     func setPairMark(_ mark: PairMark?, forIncoming track: Track) {
         guard let path = track.url?.standardizedFileURL.path else { return }
         self.pairMarks[path] = mark
