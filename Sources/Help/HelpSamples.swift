@@ -31,7 +31,7 @@ final class HelpSamples {
     func window(_ id: AmpXModuleID, showing content: AmpXModuleContent) -> AmpXModuleView {
         let module = AmpXModuleView(moduleID: id, content: content, skin: self.skin)
         module.applyLayout(frame: CGRect(origin: .zero, size: Self.size(of: id)))
-        Self.stopMotion(in: module)
+        Self.makeInert(module)
         return module
     }
 
@@ -44,10 +44,11 @@ final class HelpSamples {
         }
     }
 
-    /// The real views animate while the user's own music plays; pictures don't.
-    private static func stopMotion(in view: NSView) {
+    /// The real views animate while the user's own music plays, and take files from the Finder. Pictures don't.
+    private static func makeInert(_ view: NSView) {
+        view.unregisterDraggedTypes()
         (view as? AmpXContinuousView)?.displayLinkFactory = { _, _, _ in nil }
-        view.subviews.forEach(self.stopMotion)
+        view.subviews.forEach(self.makeInert)
     }
 
     private func player() -> PlayerModuleContent {

@@ -71,6 +71,10 @@ final class HelpContentView: AmpXDrawingView {
 
     private func makeView(for chapter: HelpChapter) -> HelpChapterView {
         switch chapter {
+        case .start:
+            let view = HelpStartView(samples: self.samples)
+            view.onExplore = { [weak self] in self?.show(.explore) }
+            return view
         case .explore:
             let view = HelpExploreView(samples: self.samples)
             view.onShowMe = { [weak self] in self?.onShowMe?($0, $1) }
