@@ -1,29 +1,30 @@
 # Using AmpX
 
-AmpX opens as one window with three stacked modules: **Player**, **Equalizer** and **Playlist**.
+AmpX opens as three windows docked together: **Player**, **Equalizer** and **Playlist**.
 
 ## Add music
 
-- **File → Add Files…** (`L`) or **Add Folder…** (`⇧L`); folders are scanned recursively
-- Drag files or folders onto the playlist
+- Drag files, folders or M3U playlists onto the Player or the Playlist
+- **File → Add Files…** (`L`) or **Add Folder to Playlist…** (`⇧L`); folders are scanned recursively
 - In the Finder, **Open With → AmpX** adds the files and plays the first one
 - The eject button on the player
+- Press Play: with an empty playlist it asks for files, otherwise it starts the playlist
 - **File → Load Playlist… / Save Playlist…** for M3U files
 
 Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
-## Modules
+## Windows
 
-- **Move:** drag a module by the logo at the left of its title bar. Drop it inside the stack to reorder it, or outside to detach it into its own window. Drag it back to re-dock it.
-- **Title bar buttons:** minimize (player only), collapse/expand, close.
-- **Show/hide:** the **EQ** and **PL** buttons on the player, or the **View** menu.
-- **Window menu:** minimize (`⌘M`), collapse or expand the focused module (`⌥⌘C`), close (`⌘W`), show all windows.
+- **Move:** drag a window by its title bar. It snaps to other windows and to the screen's edges. Dragging the Player moves every window docked to it.
+- **Title bar buttons:** minimize (Player only; it takes the other windows with it), collapse/expand, close.
+- **Show/hide:** the **EQ**, **PL**, **LIB** (library) and `automix` buttons on the player, the player's menu button, or the **View** menu.
+- **Window menu:** minimize (`⌘M`), collapse or expand the focused window (`⌥⌘C`), close (`⌘W`), show all windows.
 
 ## Player
 
 - Transport buttons, seek bar, volume and balance, **Shuffle** and **Repeat**
 - **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags.
-- **Mini visualizer:** click to cycle through modes. Right-click to choose a mode or color palette.
+- **Mini visualizer:** click to cycle through modes, double-click for the large visualizer. Right-click to choose a mode or color palette.
 
 ## Equalizer
 
@@ -38,7 +39,9 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
 ## Library
 
-- Double-click or `Return` replaces the playlist and plays. `⌘↩` adds to the playlist instead.
+Shows all the music in the folders you choose, to search and filter. Open it with **LIB** on the player (`⌘L`), then add a folder with **FOLDERS → Add Folder…**.
+
+- Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
 
 ## Automix
@@ -46,12 +49,12 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 Automix plays the playlist as one continuous set: it matches tempos, lines up the beats and blends the tracks.
 
 1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder.
-2. Add that folder with **File → Add Library Folder…**. Optional: **ROOTS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
+2. Add that folder with **File → Add Folder to Library…**, or **ADD FOLDER…** in the Automix window. Optional: **FOLDERS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
 3. Fill the playlist, open **View → Automix** and press **ON**.
 
 `automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
 
-**The window.** The playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
+**The window.** Without rekordbox data it shows these steps while nothing is mixed. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
 
 **The keys** are also in the **Automix** menu.
 
@@ -68,7 +71,7 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 | It says | Meaning | What to do |
 |---|---|---|
 | NOT IN THE LIBRARY | AmpX only knows the beats of library tracks | Add its folder to the library |
-| MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **ROOTS → your folder → Relocate…** in the library |
+| MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **FOLDERS → your folder → Relocate…** in the library |
 | HAS NO BEAT GRID | rekordbox hasn't analyzed it, or the export is too old | Analyze it and export again |
 | CHANGES TEMPO | Its tempo varies too much to match | Nothing |
 | IS A DJ SET | Genre `Sets & Mixes`, or over 30 minutes long | Correct a wrong genre |
