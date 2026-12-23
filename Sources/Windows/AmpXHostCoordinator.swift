@@ -592,7 +592,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         let content = PlaylistModuleContent(
             skin: self.skin,
             manager: self.playlistManager,
-            audioPlayer: self.audioPlayer
+            audioPlayer: self.audioPlayer,
+            ratings: self.ratings
         )
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)

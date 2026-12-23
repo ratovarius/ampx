@@ -54,13 +54,15 @@ final class PlaylistModuleContent: AmpXModuleContent {
     init(
         skin: any AmpXSkin,
         manager: PlaylistManager,
-        audioPlayer: AudioPlayer
+        audioPlayer: AudioPlayer,
+        ratings: TrackRatings? = nil
     ) {
         self.manager = manager
         self.audioPlayer = audioPlayer
         self.keyboardAdapter = PlaylistKeyboardAdapter(manager: manager)
         self.listOptionsMenu = PlaylistListOptionsMenu(manager: manager, keyboardAdapter: self.keyboardAdapter)
         self.rowsView = PlaylistRowsView(skin: skin)
+        self.rowsView.ratings = ratings
         self.footerView = PlaylistFooterView(
             skin: skin,
             manager: manager,

@@ -12,8 +12,27 @@ final class PlaylistRowsView: AmpXControlView {
     weak var manager: PlaylistManager?
     weak var keyboardAdapter: PlaylistKeyboardAdapter?
 
+    /// Stars to show and click; nil shows none.
+    var ratings: TrackRatings? {
+        didSet {
+            self.ratings?.onChange.append { [weak self] in self?.needsDisplay = true }
+            needsDisplay = true
+        }
+    }
+
+    struct StarHit: Equatable {
+        let row: Int
+        let star: Int
+    }
+
+    private(set) var hoveredStar: StarHit?
+    private var pressedStar: StarHit?
+
     var scrollOffset: CGFloat = 0 {
-        didSet { needsDisplay = true }
+        didSet {
+            self.hoveredStar = nil
+            needsDisplay = true
+        }
     }
 
     var onScrollOffsetChange: ((CGFloat) -> Void)?
@@ -71,6 +90,8 @@ final class PlaylistRowsView: AmpXControlView {
         var isSelected: Bool
         var isCurrent: Bool
         var isAuto = false
+        /// nil: not a file, so it can't be rated.
+        var rating: Int?
     }
 
     private func displayRows() -> [DisplayRow] {
@@ -92,7 +113,8 @@ final class PlaylistRowsView: AmpXControlView {
                 duration: AmpXTimeFormatting.format(track.duration),
                 isSelected: selection.selectedIDs.contains(track.id),
                 isCurrent: index == manager.currentIndex,
-                isAuto: manager.autoTrackIDs.contains(track.id)
+                isAuto: manager.autoTrackIDs.contains(track.id),
+                rating: self.canRate(track) ? self.ratings?.stars(for: track.url) : nil
             )
         }
     }
@@ -106,6 +128,7 @@ final class PlaylistRowsView: AmpXControlView {
         let rows = self.displayRows()
         let offset = self.reference == nil ? self.scrollOffset : 0
         let range = PlaylistRowLayout.visibleRange(offset: offset, viewport: bounds.height, count: rows.count)
+        let hasStars = self.ratings != nil && self.reference == nil
 
         // Partially scrolled rows must not spill over the well lip (views don't clip by default on macOS 14+).
         context.saveGState()
@@ -121,7 +144,9 @@ final class PlaylistRowsView: AmpXControlView {
             }
 
             let color = PlaylistRowLayout.textColor(isSelected: item.isSelected, isCurrent: item.isCurrent, skin: skin)
-            let text = PlaylistRowLayout.textLayout(number: index + 1, title: item.title, duration: item.duration, in: row, skin: skin)
+            let text = PlaylistRowLayout.textLayout(
+                number: index + 1, title: item.title, duration: item.duration, in: row, hasStars: hasStars, skin: skin
+            )
             let size = AmpXMetrics.playlistRowFontSize
             let numberColor = item.isCurrent ? color : color.withAlphaComponent(0.66)
             let durationColor = item.isCurrent ? color : color.withAlphaComponent(0.82)
@@ -132,7 +157,7 @@ final class PlaylistRowsView: AmpXControlView {
                 .draw(x: text.numberRect.minX, baseline: text.baseline, context: context, skin: skin)
             var titleClip = text.titleRect
             if item.isAuto {
-                let tag = PlaylistRowLayout.autoTagRect(in: row)
+                let tag = PlaylistRowLayout.autoTagRect(in: row, hasStars: hasStars)
                 titleClip.size.width = max(0, min(titleClip.maxX, tag.minX - 4) - titleClip.minX)
                 AmpXLabel(text: PlaylistRowLayout.autoTag, color: skin.green, fontSize: size)
                     .draw(x: tag.minX, baseline: text.baseline, context: context, skin: skin)
@@ -142,6 +167,12 @@ final class PlaylistRowsView: AmpXControlView {
             AmpXLabel(text: item.title, color: color, fontSize: size)
                 .draw(x: text.titleRect.minX, baseline: text.baseline, context: context, skin: skin)
             context.restoreGState()
+            if let rating = item.rating {
+                AmpXStars.draw(
+                    rating: rating, hover: self.hoveredStar?.row == index ? self.hoveredStar?.star : nil,
+                    in: PlaylistRowLayout.starsRect(in: row), context: context, skin: skin
+                )
+            }
             AmpXLabel(text: item.duration, color: durationColor, fontSize: size)
                 .draw(x: text.durationRect.minX, baseline: text.baseline, context: context, skin: skin)
         }
@@ -158,19 +189,53 @@ final class PlaylistRowsView: AmpXControlView {
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
         let point = convert(event.locationInWindow, from: nil)
+        self.pressedStar = self.starHit(at: point)
+        guard self.pressedStar == nil else { return }
         self.pressedIndex = self.trackIndex(at: point)
         self.dragStartPoint = point
         self.draggedTrackIndex = nil
     }
 
     override func cancelInteraction() {
+        self.pressedStar = nil
         self.pressedIndex = nil
         self.draggedTrackIndex = nil
         self.dragStartPoint = nil
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        self.hover(self.starHit(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        self.hover(nil)
+    }
+
+    private func hover(_ hit: StarHit?) {
+        guard hit != self.hoveredStar else { return }
+        self.hoveredStar = hit
+        needsDisplay = true
+    }
+
+    private func canRate(_ track: Track) -> Bool {
+        track.url?.isFileURL ?? false
+    }
+
+    private func starHit(at point: NSPoint) -> StarHit? {
+        guard self.ratings != nil, let index = self.trackIndex(at: point), let manager, self.canRate(manager.tracks[index]) else { return nil }
+        let row = PlaylistRowLayout.rowRect(index: 0, width: bounds.width)
+        return AmpXStars.star(at: point.x, in: PlaylistRowLayout.starsRect(in: row)).map { StarHit(row: index, star: $0) }
+    }
+
+    /// Rates the pressed row when the pointer is still on the same star.
+    private func releaseStar(_ pressed: StarHit, at point: NSPoint) {
+        guard self.starHit(at: point) == pressed, let ratings, let url = self.manager?.tracks[pressed.row].url else { return }
+        ratings.rate(AmpXStars.result(clicking: pressed.star, current: ratings.stars(for: url)), urls: [url])
+    }
+
     override func mouseDragged(with event: NSEvent) {
-        guard isEnabled else { return }
+        guard isEnabled, self.pressedStar == nil else { return }
         let point = convert(event.locationInWindow, from: nil)
 
         if self.draggedTrackIndex == nil, let start = dragStartPoint, let pressedIndex {
@@ -205,6 +270,11 @@ final class PlaylistRowsView: AmpXControlView {
 
     override func mouseUp(with event: NSEvent) {
         guard isEnabled else { return }
+        if let pressedStar {
+            self.pressedStar = nil
+            self.releaseStar(pressedStar, at: convert(event.locationInWindow, from: nil))
+            return
+        }
         defer {
             pressedIndex = nil
             draggedTrackIndex = nil
@@ -259,10 +329,23 @@ final class PlaylistRowsView: AmpXControlView {
         add("Play", #selector(self.playFromMenu(_:)), key: AmpXMenuCatalog.Key.enter)
         add("Get Info", #selector(self.getInfoFromMenu(_:)), key: "3", .option)
         add("Show in Finder", #selector(self.showInFinderFromMenu(_:)))
+        if let ratings {
+            let urls = self.selectedOrRow(index).map { manager.tracks[$0] }.filter(self.canRate).compactMap(\.url)
+            let stars = Set(urls.map { ratings.stars(for: $0) })
+            let item = AmpXStars.menuItem(current: stars.count == 1 ? stars.first : nil) { ratings.rate($0, urls: urls) }
+            item.isEnabled = !urls.isEmpty
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         add("Remove from Playlist", #selector(self.removeFromPlaylistFromMenu(_:)), key: AmpXMenuCatalog.Key.delete)
         add("Move to Trash…", #selector(self.moveToTrashFromMenu(_:)))
         return menu
+    }
+
+    /// What a menu command acts on: the selection, or the clicked row where there is none.
+    private func selectedOrRow(_ index: Int) -> IndexSet {
+        guard let manager, let adapter = keyboardAdapter else { return [index] }
+        return PlaylistChromeActions.selectedIndices(tracks: manager.tracks, selection: adapter.selection)
     }
 
     private func menuTrackIndex(_ sender: NSMenuItem) -> Int? {
@@ -299,10 +382,7 @@ final class PlaylistRowsView: AmpXControlView {
     /// Trashes every selected row, like Remove from Playlist.
     @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
         guard let index = menuTrackIndex(sender), let manager else { return }
-        let indices = self.keyboardAdapter.map {
-            PlaylistChromeActions.selectedIndices(tracks: manager.tracks, selection: $0.selection)
-        } ?? IndexSet(integer: index)
-        guard manager.removeTracksFromDisk(at: indices, confirm: self.confirmDiskRemoval) else { return }
+        guard manager.removeTracksFromDisk(at: self.selectedOrRow(index), confirm: self.confirmDiskRemoval) else { return }
         if let adapter = keyboardAdapter {
             adapter.selection.prune(toValidIDs: Set(manager.tracks.map(\.id)))
             adapter.onSelectionChanged?()
@@ -368,7 +448,8 @@ final class PlaylistRowsView: AmpXControlView {
         )
         let visible = range.map { index in
             let track = tracks[index]
-            return "\(index + 1). \(track.artist) - \(track.title)"
+            let rating = self.ratings.map { ", \(AmpXStars.spoken($0.stars(for: track.url)))" } ?? ""
+            return "\(index + 1). \(track.artist) - \(track.title)\(rating)"
         }
         let selected = tracks.enumerated().compactMap { index, track -> String? in
             guard adapter.selection.selectedIDs.contains(track.id) else { return nil }

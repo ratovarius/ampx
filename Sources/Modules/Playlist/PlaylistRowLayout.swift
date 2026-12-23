@@ -54,12 +54,24 @@ enum PlaylistRowLayout {
         )
     }
 
-    static func titleRect(in row: CGRect) -> CGRect {
+    /// The stars, just left of the duration. Everything else to their left moves over.
+    @MainActor
+    static func starsRect(in row: CGRect) -> CGRect {
+        CGRect(x: self.durationRect(in: row).minX - 6 - AmpXStars.width, y: row.minY, width: AmpXStars.width, height: row.height)
+    }
+
+    @MainActor
+    private static func trailingEdge(in row: CGRect, hasStars: Bool) -> CGFloat {
+        (hasStars ? self.starsRect(in: row) : self.durationRect(in: row)).minX - 4
+    }
+
+    @MainActor
+    static func titleRect(in row: CGRect, hasStars: Bool = false) -> CGRect {
         let minX = row.minX + AmpXMetrics.playlistRowTitleX
         return CGRect(
             x: minX,
             y: row.minY,
-            width: max(0, self.durationRect(in: row).minX - 4 - minX),
+            width: max(0, self.trailingEdge(in: row, hasStars: hasStars) - minX),
             height: row.height
         )
     }
@@ -76,9 +88,11 @@ enum PlaylistRowLayout {
     static let autoTag = "AUTO"
     static let autoTagWidth: CGFloat = 26
 
-    /// Automix's `AUTO` mark, just left of the duration; the title is clipped before it.
-    static func autoTagRect(in row: CGRect) -> CGRect {
-        CGRect(x: self.durationRect(in: row).minX - 4 - self.autoTagWidth, y: row.minY, width: self.autoTagWidth, height: row.height)
+    /// Automix's `AUTO` mark, just left of the stars or the duration; the title is clipped before it.
+    @MainActor
+    static func autoTagRect(in row: CGRect, hasStars: Bool = false) -> CGRect {
+        let maxX = self.trailingEdge(in: row, hasStars: hasStars)
+        return CGRect(x: maxX - self.autoTagWidth, y: row.minY, width: self.autoTagWidth, height: row.height)
     }
 
     static func font(skin: any AmpXSkin) -> NSFont {
@@ -91,11 +105,13 @@ enum PlaylistRowLayout {
     }
 
     /// Numbers right-align to a fixed column; wide numbers push the title right instead of overlapping it.
+    @MainActor
     static func textLayout(
         number: Int,
         title _: String,
         duration: String,
         in row: CGRect,
+        hasStars: Bool = false,
         skin: any AmpXSkin = ClassicModernSkin()
     ) -> RowText {
         func width(_ text: String) -> CGFloat {
@@ -112,7 +128,7 @@ enum PlaylistRowLayout {
         let durationWidth = min(width(duration), column.width)
         let durationBox = CGRect(x: column.maxX - durationWidth, y: row.minY, width: durationWidth, height: row.height)
 
-        var titleBox = self.titleRect(in: row)
+        var titleBox = self.titleRect(in: row, hasStars: hasStars)
         let minimumTitleX = numberRect.maxX + 15
         if titleBox.minX < minimumTitleX {
             titleBox = CGRect(
