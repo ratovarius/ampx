@@ -197,6 +197,24 @@ enum AmpXKeyRouter {
         )
     }
 
+    /// Rehearse Transitions' marks: G (good) and R (practise), without modifiers, outside text fields.
+    static func rehearsalMark(for event: NSEvent, context: AmpXFocusContext) -> PairMark? {
+        guard !context.textResponderActive, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            return nil
+        }
+        switch event.keyCode {
+        case 5: return .good
+        case 15: return .practise
+        default: return nil
+        }
+    }
+
+    /// Windows that take the whole keyboard themselves: the Practice Decks map Z, X, C… to the console, and
+    /// Help keeps them from the player.
+    static func yieldsKeys(to window: NSWindow?) -> Bool {
+        window?.windowController is DecksWindowController || window?.windowController is HelpWindowController
+    }
+
     @discardableResult
     static func handle(
         _ event: NSEvent,
@@ -205,9 +223,15 @@ enum AmpXKeyRouter {
         playlistManager: PlaylistManager?,
         entheaTheater: AmpXEntheaTheaterHandling?,
         moduleCommandHandler: ((AmpXModuleCommand) -> Void)?,
-        playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil
+        playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil,
+        rehearsal: RehearsalCoordinator? = nil
     ) -> NSEvent? {
-        guard let window, window.isKeyWindow else { return event }
+        guard let window, window.isKeyWindow, !self.yieldsKeys(to: window) else { return event }
+
+        if let rehearsal, rehearsal.isOn, let mark = self.rehearsalMark(for: event, context: self.focusContext(from: window)) {
+            rehearsal.mark(mark)
+            return nil
+        }
 
         if let entheaTheater, entheaTheater.isInTheater {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -244,10 +268,10 @@ enum AmpXKeyRouter {
         return handled ? nil : event
     }
 
-    /// A global key without ⌘ or ⌃, which types a character or moves the caret in a text field.
+    /// A global key without ⌘ or ⌃ (or a rehearsal's G), which types a character or moves the caret in a text field.
     private static func isSingleKeyShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        return self.matchesGlobalKey(event, flags: flags, playlistFocused: false)
+        return self.matchesGlobalKey(event, flags: flags, playlistFocused: false) || (flags.isEmpty && event.keyCode == 5)
     }
 
     private static func matchesControlKey(_ key: UInt16, control: AmpXControlFocus) -> Bool {
@@ -565,6 +589,12 @@ enum AmpXKeyRouter {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let noMods = flags.isEmpty
         let key = event.keyCode
+
+        if noMods, key == 49 || key == 7,
+           AmpXTransportActions.startsPlaylist(audioPlayer: audioPlayer, playlistManager: playlistManager)
+        {
+            return true
+        }
 
         if noMods, key == 49 {
             audioPlayer?.togglePlayPause()

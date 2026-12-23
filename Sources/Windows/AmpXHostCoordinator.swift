@@ -8,7 +8,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private(set) var state: AmpXModuleState
     let isEntheaEnabled: Bool
     private let suspendedEntheaWasClosed: Bool?
-    private let skin: any AmpXSkin
+    let skin: any AmpXSkin
     private let layoutStore: AmpXLayoutStore
     private let screen: NSScreen
     /// A screen passed in explicitly (tests) pins geometry to it instead of the windows' live screen.
@@ -26,6 +26,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             }
         }
     }
+
+    /// The Automix window's setup steps ask for a library folder.
+    var onAddLibraryFolder: (() -> Void)?
+
     /// What the Automix window shows and controls; set by the application once Automix exists.
     var automix: AutomixCoordinator? {
         didSet {
@@ -204,6 +208,23 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         self.persistLayout()
     }
 
+    /// Brings a module's window to the front, opening, expanding or unminimizing it as needed.
+    @discardableResult
+    func reveal(_ id: AmpXModuleID) -> AmpXModuleView? {
+        // The other windows hide while the Player is minimized.
+        if let player = self.window(for: .player), player.isMiniaturized {
+            player.deminiaturize(nil)
+        }
+        if self.state.closed.contains(id) {
+            self.reopenModule(id)
+        }
+        if self.state.collapsed.contains(id) {
+            self.setCollapsed(id, false)
+        }
+        self.window(for: id)?.makeKeyAndOrderFront(nil)
+        return self.moduleView(for: id)
+    }
+
     /// Windowshade: the window keeps its top-left corner; windows attached below or to the right
     /// follow its edges.
     func setCollapsed(_ id: AmpXModuleID, _ value: Bool) {
@@ -240,11 +261,17 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     /// ⌘W: closes the key module window (the Player's quits). The theater window exits theater;
     /// any other key window just closes, so ⌘W there never falls through to quitting.
     func closeKeyModule() {
-        guard let keyWindow = NSApp.keyWindow else { return }
+        NSApp.keyWindow.map(self.close)
+    }
+
+    func close(_ keyWindow: NSWindow) {
         if let id = AmpXModuleID.allCases.first(where: { self.window(for: $0) === keyWindow }) {
             self.closeModule(id)
         } else if keyWindow === self.theaterController.window {
             self.theaterController.exit()
+        } else if let help = keyWindow.windowController as? HelpWindowController {
+            // `performClose` only beeps on a window without a close button.
+            help.close()
         } else {
             keyWindow.performClose(nil)
         }
@@ -444,7 +471,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         if let playerContent = self.moduleViews[.player]?.content as? PlayerModuleContent {
             playerContent.updateModuleToggleStates(
                 eqOpen: !self.state.closed.contains(.equalizer),
-                plOpen: !self.state.closed.contains(.playlist)
+                plOpen: !self.state.closed.contains(.playlist),
+                libraryOpen: !self.state.closed.contains(.library)
             )
         }
     }
@@ -547,6 +575,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             let view = AmpXModuleView(moduleID: moduleID, content: content, skin: skin, compactContent: compact)
             view.setContentCollapsed(self.state.collapsed.contains(moduleID))
             self.wireHeader(for: view)
+            if moduleID == .player || moduleID == .playlist {
+                view.onDropFiles = { [weak self] in self?.playlistManager.importDroppedURLs($0) }
+            }
             self.moduleViews[moduleID] = view
         }
         if !self.state.closed.contains(.enthea) {
@@ -580,7 +611,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         case .library:
             self.makeLibraryContent()
         case .automix:
-            AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+            self.makeAutomixContent()
         }
     }
 
@@ -593,6 +624,15 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)
         }
+        return content
+    }
+
+    private func makeAutomixContent() -> AutomixModuleContent {
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+        if let libraryController = self.libraryController {
+            content.follow(export: libraryController.$hasRekordboxExport.eraseToAnyPublisher())
+        }
+        content.onAddLibraryFolder = { [weak self] in self?.onAddLibraryFolder?() }
         return content
     }
 

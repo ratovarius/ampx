@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 
 @MainActor
@@ -7,16 +8,22 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let playlistManager: PlaylistManager
     let hosts: AmpXHostCoordinator
     let libraryController: LibraryController?
-    /// Automix settings (Playback ▸ Automix and Automix Options).
+    /// Automix settings (the Automix menu).
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
+    /// Plays only the Playlist's transitions while on (Automix ▸ Rehearse Transitions).
+    var rehearsal: RehearsalCoordinator?
+    private var rehearsalCaptionCancellable: AnyCancellable?
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
 
     private let playsStartupSound: Bool
     private var playbackCoordinationBound = false
-    private lazy var shortcutsWindow = AmpXShortcutsWindow()
+    /// The open DECKS window; released when it closes, so each opening starts a fresh console.
+    var decksWindow: DecksWindowController?
+    /// The open Help window; released when it closes.
+    var helpWindow: HelpWindowController?
 
     init(
         audioPlayer: AudioPlayer,
@@ -47,6 +54,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         }
         self.wirePlayerMenuButton()
         self.hosts.showAll()
+        #if DEBUG
+            // `./scripts/shoot.sh -- -AmpXOpenDecksAtLaunch YES` screenshots the DECKS window.
+            if UserDefaults.standard.bool(forKey: "AmpXOpenDecksAtLaunch") {
+                self.showDecks(nil)
+            }
+        #endif
         if let libraryController = self.libraryController {
             self.libraryStartTask = Task(priority: .utility) {
                 await libraryController.startIfConfigured()
@@ -55,6 +68,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     }
 
     func terminate() {
+        self.decksWindow?.close()
+        self.helpWindow?.close()
         self.hosts.flushLayoutPersistence()
         self.hosts.theaterController.handleApplicationTermination()
     }
@@ -80,7 +95,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(self.savePlaylist(_:)):
+        case #selector(self.savePlaylist(_:)), #selector(self.exportPlaylistForRekordbox(_:)):
             return !self.playlistManager.tracks.isEmpty
         case #selector(self.toggleShuffle(_:)):
             menuItem.state = self.playlistManager.shuffleEnabled ? .on : .off
@@ -92,6 +107,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
              #selector(self.toggleAutomixContinuation(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
+        case #selector(self.toggleRehearseTransitions(_:)):
+            menuItem.state = self.rehearsal?.isOn == true ? .on : .off
+            return self.rehearsal.map { $0.isOn || $0.canStart } ?? false
+        case #selector(self.toggleRehearseMarkedOnly(_:)):
+            menuItem.state = self.playlistManager.rehearseMarkedOnly ? .on : .off
+            return self.playlistManager.rehearseMarkedOnly || self.playlistManager.hasPairsToPractise
+        case #selector(self.markPairGood(_:)), #selector(self.markPairToPractise(_:)):
+            return self.rehearsal?.isOn ?? false
         case #selector(self.mixNow(_:)):
             return self.automix?.canMixNow ?? false
         case #selector(self.toggleEqualizer(_:)):
@@ -106,6 +129,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleAutomixWindow(_:)):
             menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
             return true
+        case #selector(self.showDecks(_:)):
+            menuItem.state = self.decksWindow == nil ? .off : .on
+            return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
             return self.hosts.isEntheaEnabled
@@ -116,12 +142,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.audioPlayer.volumeNormalizationEnabled ? .on : .off
             return true
         case #selector(self.minimize(_:)):
-            return self.hosts.window(for: .player)?.isVisible == true
+            return self.keyStandaloneWindow != nil || self.hosts.window(for: .player)?.isVisible == true
         case #selector(self.toggleCollapseModule(_:)):
             let module = self.hosts.focusedModuleID
             let verb = self.hosts.state.collapsed.contains(module) ? "Expand" : "Collapse"
             menuItem.title = "\(verb) \(module.title)"
-            return true
+            return self.keyStandaloneWindow == nil
         default:
             return true
         }
@@ -154,27 +180,26 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.playlistManager.saveM3UPlaylist()
     }
 
+    @objc func exportPlaylistForRekordbox(_: Any?) {
+        self.playlistManager.exportForRekordbox()
+    }
+
     // MARK: - Edit
 
     /// ⌘F from any window; with the Library focused, `AmpXKeyRouter` handles the key itself.
     @objc func findInLibrary(_: Any?) {
-        if self.hosts.state.closed.contains(.library) {
-            self.hosts.reopenModule(.library)
-        }
-        if self.hosts.state.collapsed.contains(.library) {
-            self.hosts.setCollapsed(.library, false)
-        }
-        self.hosts.window(for: .library)?.makeKeyAndOrderFront(nil)
-        (self.hosts.moduleView(for: .library)?.content as? LibraryModuleContent)?.focusSearch()
+        (self.hosts.reveal(.library)?.content as? LibraryModuleContent)?.focusSearch()
     }
 
     // MARK: - Playback
 
     @objc func togglePlayPause(_: Any?) {
+        guard !AmpXTransportActions.startsPlaylist(audioPlayer: self.audioPlayer, playlistManager: self.playlistManager) else { return }
         self.audioPlayer.togglePlayPause()
     }
 
     @objc func play(_: Any?) {
+        guard !AmpXTransportActions.startsPlaylist(audioPlayer: self.audioPlayer, playlistManager: self.playlistManager) else { return }
         self.audioPlayer.playOrRestart()
     }
 
@@ -218,7 +243,30 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.playlistManager.repeatEnabled.toggle()
     }
 
-    // MARK: - Automix (Playback ▸ Automix, Automix Options)
+    // MARK: - Automix
+
+    // MARK: - Rehearse Transitions
+
+    @objc func toggleRehearseTransitions(_: Any?) {
+        guard let rehearsal = self.rehearsal else { return }
+        if rehearsal.isOn {
+            rehearsal.stop()
+        } else {
+            rehearsal.start()
+        }
+    }
+
+    @objc func toggleRehearseMarkedOnly(_: Any?) {
+        self.playlistManager.rehearseMarkedOnly.toggle()
+    }
+
+    @objc func markPairGood(_: Any?) {
+        self.rehearsal?.mark(.good)
+    }
+
+    @objc func markPairToPractise(_: Any?) {
+        self.rehearsal?.mark(.practise)
+    }
 
     @objc func toggleAutomix(_: Any?) {
         self.automixSettings.settings.enabled.toggle()
@@ -277,16 +325,47 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.toggleModule(.library)
     }
 
-    /// The window only: Playback ▸ Automix turns Automix itself on.
+    /// View ▸ Decks: opens the Practice Decks, or brings them forward. It never closes them: that would drop a practice mix.
+    @objc func showDecks(_: Any?) {
+        if let decksWindow = self.decksWindow {
+            decksWindow.showWindow(nil)
+            return
+        }
+        let source: DecksTrackSource = self.libraryController?.engine.map { LibraryDecksTrackSource(engine: $0) } ?? TagDecksTrackSource()
+        let controller = DecksController(playlist: self.playlistManager, source: source, engine: DecksAudioEngine())
+        let outputs = DecksOutputSession(hardware: DecksOutputDevices()) { [engine = controller.engine] device, routing in
+            if routing == .twoDevices {
+                try await engine.prepareTwoDevices()
+            }
+            try engine.setOutput(device: device, routing: routing)
+        }
+        let decksWindow = DecksWindowController(controller: controller, mainPlayer: self.audioPlayer, outputs: outputs)
+        decksWindow.onClose = { [weak self] in
+            self?.decksWindow = nil
+        }
+        self.decksWindow = decksWindow
+        decksWindow.showWindow(nil)
+    }
+
+    /// The window only: Automix ▸ Automix On turns Automix itself on.
     @objc func toggleAutomixWindow(_: Any?) {
         self.toggleModule(.automix)
     }
 
     // MARK: - Window
 
-    /// Same as the Player's own button: the other windows hide with it.
+    /// Same as the Player's own button: the other windows hide with it. DECKS and Help minimize on their own.
     @objc func minimize(_: Any?) {
+        if let window = self.keyStandaloneWindow {
+            window.miniaturize(nil)
+            return
+        }
         self.hosts.handlePlayerHeaderMinimize()
+    }
+
+    /// DECKS or Help, when it is the key window; the other windows are docked modules.
+    private var keyStandaloneWindow: NSWindow? {
+        [self.decksWindow?.window, self.helpWindow?.window].compactMap(\.self).first(where: \.isKeyWindow)
     }
 
     @objc func showAllWindows(_: Any?) {
@@ -302,8 +381,26 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.hosts.closeKeyModule()
     }
 
+    // MARK: - Help
+
+    /// Opens Help, or brings it forward at its open chapter.
+    @objc func showHelp(_: Any?) {
+        self.openHelp(at: nil)
+    }
+
+    private func openHelp(at chapter: HelpChapter?) {
+        let helpWindow = self.helpWindow ?? HelpWindowController(
+            hosts: self.hosts, audioPlayer: self.audioPlayer, playlistManager: self.playlistManager
+        )
+        helpWindow.onClose = { [weak self] in
+            self?.helpWindow = nil
+        }
+        self.helpWindow = helpWindow
+        helpWindow.show(chapter)
+    }
+
     @objc func showKeyboardShortcuts(_: Any?) {
-        self.shortcutsWindow.show()
+        self.openHelp(at: .keyboard)
     }
 
     @objc func popUpPlayerMenu(from sender: Any?) {
@@ -335,6 +432,21 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             clock: Self.isRunningUnderTest ? .manual : .live
         )
         self.hosts.automix = self.automix
+        self.hosts.onAddLibraryFolder = { [weak self] in self?.addLibraryFolder(nil) }
+        if let automix = self.automix {
+            let rehearsal = RehearsalCoordinator(
+                settings: self.automixSettings,
+                playlist: self.playlistManager,
+                deck: self.audioPlayer,
+                blendSwitched: automix.blendSwitched.eraseToAnyPublisher(),
+                library: { libraryController?.engine.map { LibraryEngineAutomixLibrary(engine: $0) } },
+                clock: Self.isRunningUnderTest ? .manual : .live
+            )
+            self.rehearsal = rehearsal
+            self.rehearsalCaptionCancellable = rehearsal.$caption.sink { [weak self] caption in
+                (self?.hosts.moduleView(for: .player)?.content as? PlayerModuleContent)?.rehearsalCaption = caption
+            }
+        }
         if let automix = self.automix {
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,

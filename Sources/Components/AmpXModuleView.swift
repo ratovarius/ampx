@@ -6,6 +6,17 @@ final class AmpXModuleView: NSView {
     let header: AmpXModuleHeaderView
     let compactContent: AmpXCompactModuleView?
 
+    /// Takes music dropped anywhere on the window, collapsed or not; nil refuses everything.
+    var onDropFiles: (([URL]) -> Void)? {
+        didSet {
+            if self.onDropFiles == nil {
+                unregisterDraggedTypes()
+            } else {
+                registerForDraggedTypes([.fileURL])
+            }
+        }
+    }
+
     private(set) var presentation: AmpXHostPresentation = .normal
     private var savedNormalFrame: CGRect = .zero
 
@@ -217,6 +228,24 @@ final class AmpXModuleView: NSView {
         for index in views.indices {
             views[index].nextKeyView = views[(index + 1) % views.count]
         }
+    }
+
+    // MARK: - Dropped files
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Self.files(in: sender).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let files = Self.files(in: sender)
+        guard let onDropFiles = self.onDropFiles, !files.isEmpty else { return false }
+        onDropFiles(files)
+        return true
+    }
+
+    private static func files(in drag: NSDraggingInfo) -> [URL] {
+        let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return (urls ?? []).filter(PlaylistManager.canImport)
     }
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {

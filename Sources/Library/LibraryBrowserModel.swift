@@ -119,7 +119,7 @@ final class LibraryBrowserModel: ObservableObject {
         self.playlist.addAndPlay(tracks)
     }
 
-    /// Appends rows (MIXES WELL's + QUEUE) with the same availability re-check and bookmark registration as
+    /// Appends rows (MIXES WELL's ADD TO PLAYLIST) with the same availability re-check and bookmark registration as
     /// `enqueue`; beeps when none is available.
     func append(_ rows: [LibraryRow]) async {
         guard let tracks = await self.playableTracks(rows) else { return }

@@ -6,10 +6,11 @@ import Foundation
 enum AmpXMenuCatalog {
     enum FileItem: String, CaseIterable {
         case addFiles = "Add Files…"
-        case addFolder = "Add Folder…"
-        case addLibraryFolder = "Add Library Folder…"
+        case addFolder = "Add Folder to Playlist…"
+        case addLibraryFolder = "Add Folder to Library…"
         case loadPlaylist = "Load Playlist…"
         case savePlaylist = "Save Playlist…"
+        case exportForRekordbox = "Export Playlist for rekordbox…"
     }
 
     enum PlaybackItem: String, CaseIterable {
@@ -23,23 +24,25 @@ enum AmpXMenuCatalog {
         case volumeDown = "Volume Down"
         case shuffle = "Shuffle"
         case `repeat` = "Repeat"
-        case automix = "Automix"
-        case automixOptions = "Automix Options"
-        case mixNow = "Mix Now"
-        case remainingTime = "Show Remaining Time"
         case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
 
-    /// Playback ▸ Automix Options (Automix sound spec § Settings); values as the spec names them.
+    enum AutomixItem: String {
+        case enabled = "Automix On"
+        case mixNow = "Mix Now"
+        case continuation = "Auto-Add Tracks When the Playlist Ends"
+        case rehearseTransitions = "Rehearse Transitions"
+        case rehearseMarkedOnly = "Only Pairs Marked to Practise"
+        case markGood = "Mark as Good"
+        case markPractise = "Mark to Practise"
+    }
+
+    /// The Automix menu's settings (Automix sound spec § Settings); values as the spec names them.
     enum AutomixOption {
         /// Radio groups, in menu order, each under a section header.
         enum Group: String, CaseIterable {
             case blend = "Blend"
             case transition = "Transition"
-        }
-
-        enum Toggle: String {
-            case continuation = "Auto-Add Tracks When the Playlist Ends"
         }
 
         static func title(_ transition: TransitionStyle) -> String {
@@ -59,7 +62,13 @@ enum AmpXMenuCatalog {
         case playlist = "Playlist"
         case library = "Library"
         case automix = "Automix"
+        /// The Practice Decks (⌘D).
+        case decks = "Decks"
         case visualizer = "Visualizer"
+    }
+
+    enum ViewItem: String {
+        case remainingTime = "Show Remaining Time"
     }
 
     /// Key equivalents that have no printable character.

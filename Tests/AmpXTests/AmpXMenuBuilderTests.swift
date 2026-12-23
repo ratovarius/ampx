@@ -1,4 +1,6 @@
 @testable import AmpX
+import AVFoundation
+import Combine
 import XCTest
 
 @MainActor
@@ -68,6 +70,58 @@ final class AmpXMenuBuilderTests: XCTestCase {
         )
     }
 
+    private func addRehearsal(to application: AmpXApplicationController) -> RehearsalCoordinator {
+        let rehearsal = RehearsalCoordinator(
+            settings: application.automixSettings, playlist: application.playlistManager, deck: application.audioPlayer,
+            blendSwitched: Empty().eraseToAnyPublisher(), library: { nil }, clock: .manual
+        )
+        application.rehearsal = rehearsal
+        return rehearsal
+    }
+
+    private func enabled(_ menu: NSMenu, _ title: String) -> Bool? {
+        menu.update()
+        return menu.item(withTitle: title)?.isEnabled
+    }
+
+    func testRehearsalItemsFollowThePlaylistAndItsMarks() throws {
+        let tracks = ["one", "two"].map { Track(title: $0, artist: "", url: URL(fileURLWithPath: "/tmp/\($0).mp3")) }
+        let application = self.makeApplication(tracks: [tracks[0]])
+        let playlist = application.playlistManager
+        _ = self.addRehearsal(to: application)
+        let menu = try self.automixMenu(application)
+        let (rehearse, markedOnly) = ("Rehearse Transitions", "Only Pairs Marked to Practise")
+        XCTAssertEqual(self.enabled(menu, rehearse), false, "one track has no transition")
+        playlist.tracks = tracks
+        XCTAssertEqual(self.enabled(menu, rehearse), true)
+        XCTAssertEqual(self.enabled(menu, markedOnly), false, "nothing is marked")
+
+        playlist.setPairMark(.practise, forIncoming: tracks[1])
+        XCTAssertEqual(self.enabled(menu, markedOnly), true)
+        application.toggleRehearseMarkedOnly(nil)
+        XCTAssertEqual(self.enabled(menu, rehearse), true)
+        XCTAssertEqual(menu.item(withTitle: markedOnly)?.state, .on)
+
+        playlist.setPairMark(.good, forIncoming: tracks[1])
+        XCTAssertEqual(self.enabled(menu, rehearse), false, "no marked pair is left to rehearse")
+        XCTAssertEqual(self.enabled(menu, markedOnly), true, "it can still be turned off")
+    }
+
+    func testMarkItemsWorkOnlyDuringARehearsal() throws {
+        let application = self.makeApplication()
+        let rehearsal = self.addRehearsal(to: application)
+        let menu = try self.automixMenu(application)
+        for (title, key) in [("Mark as Good", "g"), ("Mark to Practise", "r")] {
+            XCTAssertEqual(menu.item(withTitle: title)?.keyEquivalent, key)
+            XCTAssertEqual(menu.item(withTitle: title)?.keyEquivalentModifierMask, [])
+            XCTAssertEqual(self.enabled(menu, title), false)
+        }
+        rehearsal.start()
+        XCTAssertEqual(self.enabled(menu, "Mark as Good"), true)
+        XCTAssertEqual(self.enabled(menu, "Mark to Practise"), true)
+        XCTAssertEqual(self.enabled(menu, "Rehearse Transitions"), true, "it can always be turned off")
+    }
+
     func testViewMenuReflectsModuleVisibility() throws {
         let application = self.makeApplication(entheaEnabled: true)
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
@@ -113,6 +167,51 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(window.item(withTitle: "Minimize")?.keyEquivalent, "m")
     }
 
+    func testViewMenuHasDecksWithCommandD() throws {
+        let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let decks = try XCTUnwrap(view.item(withTitle: "Decks"))
+        XCTAssertEqual(decks.keyEquivalent, "d")
+        XCTAssertEqual(decks.keyEquivalentModifierMask, .command)
+        XCTAssertEqual(decks.action, #selector(AmpXApplicationController.showDecks(_:)))
+    }
+
+    func testMenusFollowTheOpenDecks() throws {
+        let application = self.makeApplication()
+        let engine = AVAudioEngine()
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        let decks = DecksWindowController(
+            controller: DecksController(
+                playlist: application.playlistManager, source: TagDecksTrackSource(), engine: DecksAudioEngine(engine: engine)
+            ),
+            mainPlayer: application.audioPlayer
+        )
+        defer { decks.close() }
+        let decksItem = NSMenuItem(title: "Decks", action: #selector(AmpXApplicationController.showDecks(_:)), keyEquivalent: "")
+        XCTAssertTrue(application.validateMenuItem(decksItem))
+        XCTAssertEqual(decksItem.state, .off)
+        application.decksWindow = decks
+        XCTAssertTrue(application.validateMenuItem(decksItem))
+        XCTAssertEqual(decksItem.state, .on, "checked while the decks are open")
+        let window = KeyWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        decks.window = window
+        window.orderFront(nil)
+        let item = NSMenuItem(title: "", action: #selector(AmpXApplicationController.minimize(_:)), keyEquivalent: "")
+        XCTAssertTrue(application.validateMenuItem(item))
+        let collapse = NSMenuItem(title: "", action: #selector(AmpXApplicationController.toggleCollapseModule(_:)), keyEquivalent: "")
+        XCTAssertFalse(application.validateMenuItem(collapse), "it would collapse a window behind the decks")
+        application.minimize(nil)
+        waitForMainQueue(until: { window.isMiniaturized })
+        XCTAssertTrue(window.isMiniaturized)
+    }
+
     func testCollapseItemNamesTheFocusedWindowAndItsState() {
         let application = self.makeApplication()
         let item = NSMenuItem(title: "", action: #selector(AmpXApplicationController.toggleCollapseModule(_:)), keyEquivalent: "")
@@ -126,8 +225,23 @@ final class AmpXMenuBuilderTests: XCTestCase {
 
     func testPlayerMenuLeavesLibraryFoldersToTheFileMenu() {
         let menu = AmpXMenuBuilder.makePlayerMenu(application: self.makeApplication())
-        XCTAssertNotNil(menu.item(withTitle: "Add Folder…"))
-        XCTAssertNil(menu.item(withTitle: "Add Library Folder…"))
+        XCTAssertNotNil(menu.item(withTitle: "Add Folder to Playlist…"))
+        XCTAssertNil(menu.item(withTitle: "Add Folder to Library…"))
+    }
+
+    func testPlayerMenuListsEveryWindow() throws {
+        let application = self.makeApplication()
+        let menu = AmpXMenuBuilder.makePlayerMenu(application: application)
+        let titles = menu.items.map(\.title)
+        let start = try XCTUnwrap(titles.firstIndex(of: "Equalizer"))
+        let windows = ["Equalizer", "Playlist", "Library", "Automix", "Decks"] + (application.hosts.isEntheaEnabled ? ["Visualizer"] : [])
+        XCTAssertEqual(Array(titles[start...]), windows + ["", "AmpX Help", "Keyboard Shortcuts", "", "Quit AmpX"])
+        let library = try XCTUnwrap(menu.item(withTitle: "Library"))
+        XCTAssertTrue(application.validateMenuItem(library))
+        XCTAssertEqual(library.state, .off)
+        application.toggleLibrary(nil)
+        XCTAssertTrue(application.validateMenuItem(library))
+        XCTAssertEqual(library.state, .on, "checked while its window is open")
     }
 
     func testPlaybackShortcutsAndToggles() throws {
@@ -137,15 +251,17 @@ final class AmpXMenuBuilderTests: XCTestCase {
         application.audioPlayer.setVolumeNormalizationEnabled(false)
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
         let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
-        for (title, key) in [("Play/Pause", " "), ("Shuffle", "s"), ("Repeat", "r"), ("Show Remaining Time", "t")] {
+        for (title, key) in [("Play/Pause", " "), ("Shuffle", "s"), ("Repeat", "r")] {
             XCTAssertEqual(playback.item(withTitle: title)?.keyEquivalent, key, title)
         }
-        for title in ["Show Remaining Time", "Normalize Volume (ReplayGain)"] {
-            playback.update()
-            XCTAssertEqual(playback.item(withTitle: title)?.state, .off, title)
-            playback.performActionForItem(at: playback.indexOfItem(withTitle: title))
-            playback.update()
-            XCTAssertEqual(playback.item(withTitle: title)?.state, .on, title)
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        XCTAssertEqual(view.item(withTitle: "Show Remaining Time")?.keyEquivalent, "t")
+        for (menu, title) in [(view, "Show Remaining Time"), (playback, "Normalize Volume (ReplayGain)")] {
+            menu.update()
+            XCTAssertEqual(menu.item(withTitle: title)?.state, .off, title)
+            menu.performActionForItem(at: menu.indexOfItem(withTitle: title))
+            menu.update()
+            XCTAssertEqual(menu.item(withTitle: title)?.state, .on, title)
         }
         XCTAssertTrue(application.audioPlayer.volumeNormalizationEnabled)
     }
@@ -180,8 +296,10 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(dock.items.map(\.title), ["Play", "Previous Track", "Next Track"])
         let main = AmpXMenuBuilder.makeMainMenu(application: application)
         XCTAssertEqual(main.items.last?.title, "Help")
-        XCTAssertNotNil(main.items.last?.submenu?.item(withTitle: "Keyboard Shortcuts"))
-        XCTAssertGreaterThan(AmpXShortcutsWindow.makeContent().fittingSize.height, 300)
+        let help = main.items.last?.submenu
+        XCTAssertEqual(help?.items.map(\.title), ["AmpX Help", "Keyboard Shortcuts"])
+        XCTAssertEqual(help?.items.first?.keyEquivalent, "?")
+        XCTAssertEqual(help?.items.first?.keyEquivalentModifierMask, .command)
     }
 
     func testViewMenuAutomixToggle() throws {
@@ -264,34 +382,34 @@ final class AmpXMenuBuilderTests: XCTestCase {
     // MARK: - Automix (Automix sound spec § Settings)
 
     private func automixMenu(_ application: AmpXApplicationController) throws -> NSMenu {
-        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
-        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
-        playback.update()
-        let options = try XCTUnwrap(playback.item(withTitle: AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue)?.submenu)
-        options.update()
-        return options
+        let main = AmpXMenuBuilder.makeMainMenu(application: application)
+        let menu = try XCTUnwrap(main.item(withTitle: "Automix")?.submenu)
+        menu.update()
+        return menu
     }
 
     private func checked(_ menu: NSMenu, _ action: Selector) -> [String] {
         menu.items.filter { $0.action == action && $0.state == .on }.map(\.title)
     }
 
-    func testPlaybackMenuHasAutomixToggleAndOptions() throws {
+    func testAutomixMenuSitsAfterPlaybackWithEverythingAboutMixing() throws {
         let application = self.makeApplication()
         application.automixSettings.settings.enabled = true
-        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
-        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
-        playback.update()
-        let toggle = try XCTUnwrap(playback.item(withTitle: "Automix"))
-        XCTAssertEqual(toggle.state, .on)
-        XCTAssertNotNil(playback.item(withTitle: "Automix Options")?.submenu)
+        let main = AmpXMenuBuilder.makeMainMenu(application: application)
+        XCTAssertEqual(main.items.dropFirst().map(\.title), ["File", "Edit", "Playback", "Automix", "View", "Window", "Help"])
+        let menu = try self.automixMenu(application)
+        XCTAssertEqual(menu.items.filter { !$0.isSeparatorItem }.map(\.title), [
+            "Automix On", "Mix Now",
+            "Blend", "8 Bars", "16 Bars", "32 Bars",
+            "Transition", "Bass Swap", "Crossfade",
+            "Auto-Add Tracks When the Playlist Ends",
+            "Rehearse Transitions", "Only Pairs Marked to Practise", "Mark as Good", "Mark to Practise",
+        ])
+        XCTAssertEqual(menu.item(withTitle: "Automix On")?.state, .on)
     }
 
     func testMixNowIsDisabledWithoutAMix() throws {
-        let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
-        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
-        playback.update()
-        let item = try XCTUnwrap(playback.item(withTitle: "Mix Now"))
+        let item = try XCTUnwrap(self.automixMenu(self.makeApplication()).item(withTitle: "Mix Now"))
         XCTAssertEqual(item.action, #selector(AmpXApplicationController.mixNow(_:)))
         XCTAssertFalse(item.isEnabled)
     }
@@ -327,6 +445,8 @@ final class AmpXMenuBuilderTests: XCTestCase {
         NSApp.mainMenu = AmpXMenuBuilder.makeMainMenu(application: application)
         defer { NSApp.mainMenu = previousMenu }
         application.playlistManager.shuffleEnabled = false
+        // Turns on the menu's G and R.
+        self.addRehearsal(to: application).start()
 
         let window = KeyWindow(
             contentRect: CGRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.titled], backing: .buffered, defer: false
@@ -335,7 +455,7 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let input = KeyRecorder(frame: .zero)
         window.contentView?.addSubview(input)
         window.makeFirstResponder(input)
-        for (character, keyCode) in [("x", 7), ("c", 8), (" ", 49), ("s", 1), ("r", 15), ("b", 11)] as [(String, UInt16)] {
+        for (character, keyCode) in [("x", 7), ("c", 8), (" ", 49), ("s", 1), ("r", 15), ("b", 11), ("g", 5)] as [(String, UInt16)] {
             let event = try XCTUnwrap(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false,
@@ -343,13 +463,13 @@ final class AmpXMenuBuilderTests: XCTestCase {
             ))
             let remaining = AmpXKeyRouter.handle(
                 event, window: window, audioPlayer: application.audioPlayer, playlistManager: application.playlistManager,
-                entheaTheater: nil, moduleCommandHandler: nil
+                entheaTheater: nil, moduleCommandHandler: nil, rehearsal: application.rehearsal
             )
             if let remaining {
                 NSApp.sendEvent(remaining)
             }
         }
-        XCTAssertEqual(input.typed, "xc srb")
+        XCTAssertEqual(input.typed, "xc srbg")
         XCTAssertFalse(application.playlistManager.shuffleEnabled)
     }
 }

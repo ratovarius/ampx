@@ -42,7 +42,7 @@ The **mix-point scan** (AmpX's own per-bar energy scan for tracks without rekord
 
 ## Non-goals
 
-- Being a DJ controller: no jog wheels, no user-facing per-deck EQ, no MIDI, no DVS. Bass Swap's automatic low cut is internal to a transition.
+- Being a DJ controller: no jog wheels, no user-facing per-deck EQ, no MIDI, no DVS. (Practising on an on-screen DDJ-FLX4 is a separate window: see the [Practice Decks design](2026-12-21-practice-decks-design.md).) Bass Swap's automatic low cut is internal to a transition.
 - Live pitch-bend or manual beatmatching.
 - Smart playlists (future work).
 - Cue UI: seek-bar marks and keys 1–8 (future work).
@@ -192,7 +192,7 @@ The parser reads `POSITION_MARK` into `cues`. Nothing displays them. Automix lin
 
 ## Delivery 2: Automix
 
-> Tempo, mix points, transitions and settings are revised by [Automix Sound](./2026-12-22-automix-sound-design.md) (2026-12-22).
+> Tempo, mix points, transitions and settings are revised by [Automix Sound](./2026-12-22-automix-sound-design.md) (2026-12-22). The settings are now in their own **Automix** menu (2026-12-23).
 
 ### User-facing settings
 

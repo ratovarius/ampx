@@ -56,4 +56,22 @@ final class PlaylistStateStoreTests: XCTestCase {
         store.clearState()
         XCTAssertNil(store.loadState())
     }
+
+    /// Rehearse Transitions spec: state saved before pair marks existed still loads.
+    func testOldStateWithoutPairMarksDecodes() throws {
+        let json = #"{"trackPaths":["/music/a.mp3"],"currentIndex":0,"shuffleEnabled":false,"repeatEnabled":false}"#
+        self.userDefaults.set(Data(json.utf8), forKey: "AmpXPlaylistState")
+        let state = try XCTUnwrap(PlaylistStateStore(userDefaults: self.userDefaults).loadState())
+        XCTAssertEqual(state.trackPaths, ["/music/a.mp3"])
+        XCTAssertNil(state.pairMarks)
+    }
+
+    func testPairMarksRoundTrip() {
+        let store = PlaylistStateStore(userDefaults: self.userDefaults)
+        var state = PersistedPlaylistState.empty
+        state.trackPaths = ["/music/a.mp3", "/music/b.mp3"]
+        state.pairMarks = ["/music/b.mp3": .practise]
+        store.saveState(state)
+        XCTAssertEqual(store.loadState()?.pairMarks, ["/music/b.mp3": .practise])
+    }
 }

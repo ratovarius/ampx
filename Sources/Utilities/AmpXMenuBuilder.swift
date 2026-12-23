@@ -8,6 +8,7 @@ enum AmpXMenuBuilder {
         mainMenu.addItem(self.makeFileMenu(application: application))
         mainMenu.addItem(self.makeEditMenu(application: application))
         mainMenu.addItem(self.makePlaybackMenu(application: application))
+        mainMenu.addItem(self.makeAutomixMenu(application: application))
         mainMenu.addItem(self.makeViewMenu(application: application))
         mainMenu.addItem(self.makeWindowMenu(application: application))
         mainMenu.addItem(self.makeHelpMenu(application: application))
@@ -20,6 +21,10 @@ enum AmpXMenuBuilder {
         self.appendFileItems(to: menu, application: application, includesLibrary: false)
         menu.addItem(.separator())
         self.appendTransportItems(to: menu, application: application)
+        menu.addItem(.separator())
+        self.appendWindowItems(to: menu, application: application)
+        menu.addItem(.separator())
+        self.appendHelpItems(to: menu, application: application)
         menu.addItem(.separator())
         menu.addItem(
             titled: "Quit AmpX",
@@ -138,6 +143,11 @@ enum AmpXMenuBuilder {
             keyEquivalent: "s",
             modifiers: .command
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.FileItem.exportForRekordbox.rawValue,
+            action: #selector(AmpXApplicationController.exportPlaylistForRekordbox(_:)),
+            target: application
+        )
     }
 
     @MainActor
@@ -201,25 +211,6 @@ enum AmpXMenuBuilder {
         )
         menu.addItem(.separator())
         menu.addItem(
-            titled: AmpXMenuCatalog.PlaybackItem.automix.rawValue,
-            action: #selector(AmpXApplicationController.toggleAutomix(_:)),
-            target: application
-        )
-        menu.addItem(self.titled(AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue, submenu: self.makeAutomixOptionsMenu(application: application)))
-        menu.addItem(
-            titled: AmpXMenuCatalog.PlaybackItem.mixNow.rawValue,
-            action: #selector(AmpXApplicationController.mixNow(_:)),
-            target: application
-        )
-        menu.addItem(.separator())
-        menu.addItem(
-            titled: AmpXMenuCatalog.PlaybackItem.remainingTime.rawValue,
-            action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
-            target: application,
-            keyEquivalent: "t",
-            modifiers: .command
-        )
-        menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.normalizeVolume.rawValue,
             action: #selector(AmpXApplicationController.toggleVolumeNormalization(_:)),
             target: application
@@ -261,31 +252,56 @@ enum AmpXMenuBuilder {
         )
     }
 
-    /// Radio groups under section headers, plus the continuation toggle (Automix sound spec § Settings).
+    /// Mixing: the settings as radio groups under section headers, then the rehearsal and its marks.
     @MainActor
-    private static func makeAutomixOptionsMenu(application: AmpXApplicationController) -> NSMenu {
+    private static func makeAutomixMenu(application: AmpXApplicationController) -> NSMenuItem {
+        typealias Item = AmpXMenuCatalog.AutomixItem
         typealias Option = AmpXMenuCatalog.AutomixOption
         typealias App = AmpXApplicationController
-        let menu = NSMenu(title: AmpXMenuCatalog.PlaybackItem.automixOptions.rawValue)
+        let menu = NSMenu(title: "Automix")
+        func add(_ item: Item, _ action: Selector, key: String = "") {
+            menu.addItem(titled: item.rawValue, action: action, target: application, keyEquivalent: key)
+        }
         func group(_ group: Option.Group, _ choices: [(String, Any)], _ action: Selector) {
             menu.addItem(.sectionHeader(title: group.rawValue))
             for (title, value) in choices {
-                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-                item.target = application
-                item.representedObject = value
-                menu.addItem(item)
+                menu.addItem(titled: title, action: action, target: application)
+                menu.items.last?.representedObject = value
             }
         }
+        add(.enabled, #selector(App.toggleAutomix(_:)))
+        add(.mixNow, #selector(App.mixNow(_:)))
+        menu.addItem(.separator())
         group(.blend, AutomixSettings.blendChoices.map { (Option.bars($0), $0) }, #selector(App.chooseAutomixBlend(_:)))
         group(.transition, TransitionStyle.allCases.map { (Option.title($0), $0.rawValue) }, #selector(App.chooseAutomixTransition(_:)))
         menu.addItem(.separator())
-        menu.addItem(titled: Option.Toggle.continuation.rawValue, action: #selector(App.toggleAutomixContinuation(_:)), target: application)
-        return menu
+        add(.continuation, #selector(App.toggleAutomixContinuation(_:)))
+        menu.addItem(.separator())
+        add(.rehearseTransitions, #selector(App.toggleRehearseTransitions(_:)))
+        add(.rehearseMarkedOnly, #selector(App.toggleRehearseMarkedOnly(_:)))
+        // `AmpXKeyRouter` handles G and R; outside a rehearsal R is Repeat.
+        add(.markGood, #selector(App.markPairGood(_:)), key: "g")
+        add(.markPractise, #selector(App.markPairToPractise(_:)), key: "r")
+        return self.titled("Automix", submenu: menu)
     }
 
     @MainActor
     private static func makeViewMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "View")
+        self.appendWindowItems(to: menu, application: application)
+        menu.addItem(.separator())
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewItem.remainingTime.rawValue,
+            action: #selector(AmpXApplicationController.toggleRemainingTime(_:)),
+            target: application,
+            keyEquivalent: "t",
+            modifiers: .command
+        )
+        return self.titled("View", submenu: menu)
+    }
+
+    @MainActor
+    private static func appendWindowItems(to menu: NSMenu, application: AmpXApplicationController) {
         menu.addItem(
             titled: AmpXMenuCatalog.ViewPanel.equalizer.rawValue,
             action: #selector(AmpXApplicationController.toggleEqualizer(_:)),
@@ -308,6 +324,13 @@ enum AmpXMenuBuilder {
             action: #selector(AmpXApplicationController.toggleAutomixWindow(_:)),
             target: application
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.decks.rawValue,
+            action: #selector(AmpXApplicationController.showDecks(_:)),
+            target: application,
+            keyEquivalent: "d",
+            modifiers: .command
+        )
         if application.hosts.isEntheaEnabled {
             menu.addItem(
                 titled: AmpXMenuCatalog.ViewPanel.visualizer.rawValue,
@@ -315,7 +338,6 @@ enum AmpXMenuBuilder {
                 target: application
             )
         }
-        return self.titled("View", submenu: menu)
     }
 
     @MainActor
@@ -328,6 +350,7 @@ enum AmpXMenuBuilder {
             keyEquivalent: "m",
             modifiers: .command
         )
+        menu.addItem(.separator())
         menu.addItem(
             titled: "Collapse",
             action: #selector(AmpXApplicationController.toggleCollapseModule(_:)),
@@ -360,13 +383,25 @@ enum AmpXMenuBuilder {
     @MainActor
     private static func makeHelpMenu(application: AmpXApplicationController) -> NSMenuItem {
         let menu = NSMenu(title: "Help")
+        self.appendHelpItems(to: menu, application: application)
+        NSApp.helpMenu = menu
+        return self.titled("Help", submenu: menu)
+    }
+
+    @MainActor
+    private static func appendHelpItems(to menu: NSMenu, application: AmpXApplicationController) {
+        menu.addItem(
+            titled: "AmpX Help",
+            action: #selector(AmpXApplicationController.showHelp(_:)),
+            target: application,
+            keyEquivalent: "?",
+            modifiers: .command
+        )
         menu.addItem(
             titled: "Keyboard Shortcuts",
             action: #selector(AmpXApplicationController.showKeyboardShortcuts(_:)),
             target: application
         )
-        NSApp.helpMenu = menu
-        return self.titled("Help", submenu: menu)
     }
 
     private static func fileModifiers(command: Bool, shift: Bool) -> NSEvent.ModifierFlags {

@@ -257,12 +257,65 @@ final class AmpXPlayerPolishTests: XCTestCase {
         return content
     }
 
-    func testAutomixLightFitsBetweenKHzAndMono() throws {
+    func testAutomixKeyFitsBetweenKHzAndMono() throws {
         let layout = PlayerModuleContent.metadataLayout(bitrate: "320", sampleRate: "44")
-        let light = try XCTUnwrap(layout.item(.automix)).rect
-        XCTAssertGreaterThanOrEqual(try light.minX - XCTUnwrap(layout.item(.kHz)).rect.maxX, 3)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(layout.item(.mono)).rect.minX - light.maxX, 3)
-        XCTAssertEqual(self.makeContent().automixLight.frame.minX, light.minX, accuracy: 0.01)
+        let key = self.makeContent().automixLight.frame
+        XCTAssertEqual(key, AmpXMetrics.playerAutomixKey)
+        XCTAssertGreaterThanOrEqual(try key.minX - XCTUnwrap(layout.item(.kHz)).rect.maxX, 3)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(layout.item(.mono)).rect.minX - key.maxX, 3)
+        XCTAssertLessThan(key.maxY, AmpXMetrics.playerEQToggle.minY)
+    }
+
+    /// Raised like the other keys, so it reads as one: light along the top edge, dark along the bottom.
+    func testAutomixKeyLooksRaisedAndSinksWhenPressed() throws {
+        let light = self.makeContent().automixLight
+        let raised = try self.bitmap(of: light)
+        XCTAssertGreaterThan(self.brightness(raised, x: 6, y: 1), self.brightness(raised, x: 6, y: light.bounds.maxY - 1) + 0.1)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        light.mouseDown(with: event)
+        XCTAssertNotEqual(try self.bitmap(of: light).tiffRepresentation, raised.tiffRepresentation)
+    }
+
+    // MARK: - Window keys
+
+    func testLibraryKeyTogglesTheLibraryAndLights() throws {
+        var toggled: [AmpXModuleID] = []
+        let content = self.makeContent { toggled.append($0) }
+        let key = try XCTUnwrap(content.subviews.compactMap { $0 as? AmpXButton }.first { $0.label == "LIB" })
+        key.action?()
+        XCTAssertEqual(toggled, [.library])
+        XCTAssertEqual(key.accessibilityTitle, "Library")
+        XCTAssertEqual(key.toolTip, "Show or hide the Library")
+        content.updateModuleToggleStates(eqOpen: false, plOpen: false, libraryOpen: true)
+        XCTAssertTrue(key.isActive)
+        content.updateModuleToggleStates(eqOpen: true, plOpen: true, libraryOpen: false)
+        XCTAssertFalse(key.isActive)
+    }
+
+    func testWindowKeysKeepTheirSpacingAndFitTheirLabels() {
+        let content = self.makeContent()
+        content.layoutSubtreeIfNeeded()
+        let keys = ["EQ", "PL", "LIB"].compactMap { label in
+            content.subviews.compactMap { $0 as? AmpXButton }.first { $0.label == label }
+        }
+        XCTAssertEqual(keys.count, 3)
+        for (left, right) in zip(keys, keys.dropFirst()) {
+            XCTAssertEqual(right.frame.minX - left.frame.maxX, 4)
+        }
+        for key in keys {
+            XCTAssertGreaterThanOrEqual(key.labelRect.minX - (key.indicatorRect?.maxX ?? 0), 3, key.label ?? "")
+            XCTAssertLessThanOrEqual(key.labelRect.maxX, key.bounds.maxX - 4, key.label ?? "")
+        }
+    }
+
+    func testMiniVisualizerExplainsItsClicks() {
+        XCTAssertEqual(
+            self.makeContent().spectrumWell.toolTip,
+            "Click: next style. Double-click: large visualizer. Right-click: options."
+        )
     }
 
     func testAutomixLightState() throws {

@@ -114,7 +114,8 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
                 },
                 playerCommandHandler: { command in
                     application.hosts.performPlayerCommand(command)
-                }
+                },
+                rehearsal: application.rehearsal
             )
         }
     }

@@ -54,11 +54,11 @@ The approved mockup is the reference for layout and look. The reasons below repl
 
 | Key | Does | Same as in the menu |
 |---|---|---|
-| **ON** | Automix on or off | Playback ▸ Automix |
-| **8 · 16 · 32** BARS | Blend length | Automix Options ▸ Blend |
-| **BASS SWAP · CROSSFADE** | Transition | Automix Options ▸ Transition |
-| **AUTO-ADD** | Adds a track that mixes well when the Playlist runs out | Automix Options ▸ Auto-Add Tracks When the Playlist Ends (renamed from Continue with MIXES WELL…, **my call**) |
-| **MIX NOW** | Starts the next mix | Playback ▸ Mix Now (new, **my call**) |
+| **ON** | Automix on or off | Automix ▸ Automix On |
+| **8 · 16 · 32** BARS | Blend length | Automix ▸ Blend |
+| **BASS SWAP · CROSSFADE** | Transition | Automix ▸ Transition |
+| **AUTO-ADD** | Adds a track that mixes well when the Playlist runs out | Automix ▸ Auto-Add Tracks When the Playlist Ends (renamed from Continue with MIXES WELL…, **my call**) |
+| **MIX NOW** | Starts the next mix | Automix ▸ Mix Now (new, **my call**) |
 
 - Keys and menu show one stored setting, so they always agree.
 - As today, a mix that has started finishes as planned, also when Automix is turned off. From 5 s before a mix, new Blend and Transition choices apply to the one after it.
