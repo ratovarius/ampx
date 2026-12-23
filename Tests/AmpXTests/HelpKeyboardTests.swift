@@ -144,6 +144,7 @@ final class HelpKeyboardTests: XCTestCase {
         view.scopeKeys[1].action?()
         XCTAssertEqual(view.scope, .playlist)
         XCTAssertTrue(view.scopeKeys[1].isActive)
+        XCTAssertEqual(view.scopeKeys.map { $0.isAccessibilitySelected() }, [false, true, false, false, false])
         view.press(3)
         XCTAssertEqual(self.rows(view), ["DECKS Deck 1: volume up", "ANYWHERE Find in the Library"])
         view.press(5)
@@ -176,6 +177,18 @@ final class HelpKeyboardTests: XCTestCase {
         try hold(.shift)
         XCTAssertEqual(self.rows(view), ["DECKS The console’s SHIFT *"])
         XCTAssertNotNil(view.keyViews.first { $0.key.label == "Z" }?.shortcut, "SHIFT changes no key")
+    }
+
+    /// After a click nothing in Help has the focus.
+    func testHeldModifiersArriveWithoutAFocus() throws {
+        let (_, view) = try self.openKeyboard()
+        let window = try XCTUnwrap(self.application.helpWindow?.window)
+        window.makeFirstResponder(nil)
+        try window.firstResponder?.flagsChanged(with: XCTUnwrap(NSEvent.keyEvent(
+            with: .flagsChanged, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55
+        )))
+        XCTAssertEqual(view.modifiers, .command)
     }
 
     func testCommandKeysOnlyLightUp() throws {

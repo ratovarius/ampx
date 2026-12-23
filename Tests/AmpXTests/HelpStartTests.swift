@@ -60,6 +60,13 @@ final class HelpStartTests: XCTestCase {
         ))
     }
 
+    private func key(_ code: UInt16) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code
+        ))
+    }
+
     private func drag(_ folder: HelpFolderView, by offset: CGPoint) throws {
         let picture = try XCTUnwrap(folder.superview)
         let start = CGPoint(x: folder.frame.midX, y: folder.frame.midY)
@@ -100,6 +107,15 @@ final class HelpStartTests: XCTestCase {
         XCTAssertEqual(picture.playlist?.referencePresentation, HelpSamples.tracks)
         XCTAssertFalse(view.focusViews.contains { $0 === picture.folder })
         XCTAssertEqual(self.running, 0)
+    }
+
+    func testReturnOnTheFolderLeavesTheFocusOnNext() throws {
+        let view = try self.open(step: 0)
+        let picture = try XCTUnwrap(view.picture as? HelpFolderPicture)
+        self.help.window?.makeFirstResponder(picture.folder)
+        XCTAssertTrue(try self.help.content.performKeyEquivalent(with: self.key(36)))
+        XCTAssertTrue(picture.folder.isHidden)
+        XCTAssertTrue(self.help.window?.firstResponder === view.nextKey)
     }
 
     func testTheDemoRunsOnceAndStopsWhenTouched() throws {
@@ -143,6 +159,22 @@ final class HelpStartTests: XCTestCase {
         XCTAssertEqual(self.playlistPlayer.playCallCount, 0)
         XCTAssertNil(self.player.testing_lastTransportAction)
         XCTAssertEqual(self.playlist.pickerCount, 0)
+    }
+
+    /// The step says so; a focused key keeps its own Space.
+    func testTheSpaceBarPlaysThePicture() throws {
+        let view = try self.open(step: 1, reducesMotion: true)
+        self.help.window?.makeFirstResponder(view.stepKeys[0])
+        XCTAssertTrue(try self.help.content.performKeyEquivalent(with: self.key(49)))
+        XCTAssertEqual(view.step, 0)
+
+        view.show(step: 1)
+        let picture = try XCTUnwrap(view.picture as? HelpPlayPicture)
+        self.help.window?.makeFirstResponder(nil)
+        XCTAssertTrue(try self.help.content.performKeyEquivalent(with: self.key(49)))
+        XCTAssertEqual(picture.player?.referencePresentation, HelpSamples.playing)
+        XCTAssertEqual(self.playlistPlayer.playCallCount, 0)
+        XCTAssertNil(self.player.testing_lastTransportAction)
     }
 
     func testPlayIsPressedOnceByItself() throws {
@@ -209,6 +241,7 @@ final class HelpStartTests: XCTestCase {
         view.nextKey.action?()
         XCTAssertEqual(view.step, 2)
         XCTAssertEqual(view.stepKeys.map(\.isActive), [false, false, true])
+        XCTAssertEqual(view.stepKeys.map { $0.isAccessibilitySelected() }, [false, false, true])
         XCTAssertEqual(view.nextKey.label, "EXPLORE ▶")
         XCTAssertTrue(view.caps.isHidden)
         view.nextKey.action?()

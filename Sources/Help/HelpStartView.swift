@@ -101,11 +101,15 @@ final class HelpStartView: HelpChapterView {
         self.replaceSubview(self.picture, with: picture)
         self.picture = picture
         picture.onChange = { [weak self] in self?.refresh() }
+        (picture as? HelpFolderPicture)?.onFocusedDrop = { [weak self] in
+            self?.window?.makeFirstResponder(self?.nextKey)
+        }
         if self.isRunning, !self.reducesMotion() {
             picture.startDemo()
         }
         for (index, key) in self.stepKeys.enumerated() {
             key.isActive = index == step
+            key.setAccessibilitySelected(index == step)
         }
         self.text.show(Self.steps[step].text)
         self.text.place(x: 14, y: Self.infoWell.minY + 36, width: 560)
@@ -119,6 +123,14 @@ final class HelpStartView: HelpChapterView {
         self.ticker.setContinuousRenderingPaused(!self.picture.isDemoRunning)
         self.title.show(self.picture.outcome ?? Self.steps[self.step].title)
         self.title.place(x: 14, y: Self.infoWell.minY + 10, width: 670)
+    }
+
+    /// The space bar plays the picture, as its text says, unless a key has the focus.
+    override func handleKey(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 49, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+              let play = (self.picture as? HelpPlayPicture)?.playKey, !(self.window?.firstResponder is AmpXControlView)
+        else { return false }
+        return play.accessibilityPerformPress()
     }
 
     override var focusViews: [NSView] {

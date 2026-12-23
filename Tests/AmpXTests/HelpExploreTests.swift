@@ -140,6 +140,7 @@ final class HelpExploreTests: XCTestCase {
         XCTAssertEqual(self.view.title.stringValue, "Folders")
         XCTAssertEqual(self.view.spots.count, 11)
         XCTAssertEqual(self.view.windowKeys.map(\.isActive), [false, false, false, true, false])
+        XCTAssertEqual(self.view.windowKeys.map { $0.isAccessibilitySelected() }, [false, false, false, true, false])
     }
 
     func testLongestTextFits() {

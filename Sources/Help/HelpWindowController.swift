@@ -26,6 +26,8 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = self.content
+        // Otherwise AppKit focuses a key of its choice, and makes a Tab order through the pictures' keys.
+        window.initialFirstResponder = self.content
         window.center()
         window.setFrameAutosaveName("AmpX.Help")
         let saved = CGRect(origin: window.frame.origin, size: HelpContentView.size)
@@ -83,6 +85,11 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         guard !reachable, let screen = screens.first else { return frame }
         let y = min(screen.midY - frame.height / 2, screen.maxY - frame.height)
         return CGRect(x: screen.midX - frame.width / 2, y: y, width: frame.width, height: frame.height)
+    }
+
+    /// Last in the responder chain, so held modifiers arrive wherever the focus is.
+    override func flagsChanged(with event: NSEvent) {
+        self.content.chapterView.modifiersChanged(event.modifierFlags)
     }
 
     func windowDidMiniaturize(_: Notification) {
