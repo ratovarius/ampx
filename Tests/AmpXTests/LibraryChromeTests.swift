@@ -121,7 +121,31 @@ final class LibraryChromeTests: XCTestCase {
         footer.onEnqueue = { enqueued += 1 }
         footer.enqueueButton.action?()
         XCTAssertEqual(enqueued, 1)
-        XCTAssertEqual(footer.rootsButton.label, "ROOTS")
+    }
+
+    func testLibraryKeysAreInPlainWords() {
+        let footer = LibraryFooterView(skin: self.skin)
+        XCTAssertEqual(footer.rootsButton.label, "FOLDERS")
+        XCTAssertEqual(footer.enqueueButton.label, "ADD TO PLAYLIST")
+        XCTAssertEqual(LibraryMixesSidebarView(skin: self.skin).queueButton.label, "ADD TO PLAYLIST")
+    }
+
+    func testFooterKeysFitTheNarrowestLibrary() {
+        let footer = LibraryFooterView(skin: self.skin)
+        footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 470)).footer
+        footer.update(
+            trackCount: 11204, totalDuration: 3_912_345, progress: nil, missing: 42, showingMissing: false,
+            rekordbox: .idle(lastSync: Date())
+        )
+        footer.layoutSubtreeIfNeeded()
+        let keys = [footer.missingButton, footer.rekordboxButton, footer.rootsButton, footer.enqueueButton]
+        for (left, right) in zip(keys, keys.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(right.frame.minX - left.frame.maxX, 6)
+        }
+        for key in [footer.rootsButton, footer.enqueueButton] {
+            XCTAssertTrue(key.bounds.insetBy(dx: 6, dy: 0).contains(key.labelRect), key.label ?? "")
+        }
+        XCTAssertGreaterThanOrEqual(footer.rootsButton.resolvedIconRect.minX - footer.rootsButton.labelRect.maxX, 4)
     }
 
     private func mixRow(_ title: String, bpm: Double? = 128, camelot: String? = "8A") -> LibraryRow {

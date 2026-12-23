@@ -6,8 +6,8 @@ import Foundation
 enum AmpXMenuCatalog {
     enum FileItem: String, CaseIterable {
         case addFiles = "Add Files…"
-        case addFolder = "Add Folder…"
-        case addLibraryFolder = "Add Library Folder…"
+        case addFolder = "Add Folder to Playlist…"
+        case addLibraryFolder = "Add Folder to Library…"
         case loadPlaylist = "Load Playlist…"
         case savePlaylist = "Save Playlist…"
         case exportForRekordbox = "Export Playlist for rekordbox…"

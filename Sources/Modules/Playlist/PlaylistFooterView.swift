@@ -168,7 +168,7 @@ final class PlaylistFooterView: AmpXDrawingView {
         switch label {
         case "ADD":
             add(AmpXMenuCatalog.FileItem.addFiles.rawValue, #selector(Actions.addFiles), key: "l")
-            add(AmpXMenuCatalog.FileItem.addFolder.rawValue, #selector(Actions.addFolder), key: "l", .shift)
+            add("Add Folder…", #selector(Actions.addFolder), key: "l", .shift)
         case "REM":
             add("Remove", #selector(Actions.removeSelected), key: Key.delete)
             add("Crop", #selector(Actions.cropSelected), key: Key.delete, .command)
