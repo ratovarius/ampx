@@ -195,6 +195,31 @@ final class RehearsalCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.deck.seeks, [bc.outgoingStart - 30])
     }
 
+    /// From the last track there is no pair left, so the rehearsal starts over instead of ending at once.
+    func testStartingOnTheLastTrackBeginsWithTheFirstPair() async throws {
+        self.load([self.a, self.b, self.c], current: 2)
+        self.rehearsal.start()
+        await self.rehearsal.tick()
+        XCTAssertTrue(self.rehearsal.isOn, "the last track still plays while the first one loads")
+        XCTAssertEqual(self.player.loadTrackCalls.last?.id, self.a.id)
+        self.deck.currentTrack = self.a
+        await self.rehearsal.tick()
+        XCTAssertTrue(try XCTUnwrap(self.rehearsal.caption).hasPrefix("1/2  A → B"))
+    }
+
+    func testMarkedOnlyStartsOverWhenTheMarkedPairsAreBehind() async throws {
+        self.load([self.a, self.b, self.c], current: 1)
+        self.playlist.setPairMark(.practise, forIncoming: self.b)
+        self.playlist.rehearseMarkedOnly = true
+        self.rehearsal.start()
+        await self.rehearsal.tick()
+        XCTAssertTrue(self.rehearsal.isOn)
+        XCTAssertEqual(self.player.loadTrackCalls.last?.id, self.a.id)
+        self.deck.currentTrack = self.a
+        await self.rehearsal.tick()
+        XCTAssertTrue(try XCTUnwrap(self.rehearsal.caption).hasPrefix("1/2  A → B"))
+    }
+
     func testMarkedOnlyWithNothingMarkedStops() async {
         self.load([self.a, self.b])
         self.playlist.rehearseMarkedOnly = true

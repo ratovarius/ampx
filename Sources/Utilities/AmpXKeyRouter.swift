@@ -267,10 +267,10 @@ enum AmpXKeyRouter {
         return handled ? nil : event
     }
 
-    /// A global key without ⌘ or ⌃, which types a character or moves the caret in a text field.
+    /// A global key without ⌘ or ⌃ (or a rehearsal's G), which types a character or moves the caret in a text field.
     private static func isSingleKeyShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        return self.matchesGlobalKey(event, flags: flags, playlistFocused: false)
+        return self.matchesGlobalKey(event, flags: flags, playlistFocused: false) || (flags.isEmpty && event.keyCode == 5)
     }
 
     private static func matchesControlKey(_ key: UInt16, control: AmpXControlFocus) -> Bool {

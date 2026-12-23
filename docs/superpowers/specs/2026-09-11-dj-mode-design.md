@@ -192,7 +192,7 @@ The parser reads `POSITION_MARK` into `cues`. Nothing displays them. Automix lin
 
 ## Delivery 2: Automix
 
-> Tempo, mix points, transitions and settings are revised by [Automix Sound](./2026-12-22-automix-sound-design.md) (2026-12-22).
+> Tempo, mix points, transitions and settings are revised by [Automix Sound](./2026-12-22-automix-sound-design.md) (2026-12-22). The settings are now in their own **Automix** menu (2026-12-23).
 
 ### User-facing settings
 

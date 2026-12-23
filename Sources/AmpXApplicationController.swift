@@ -8,12 +8,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let playlistManager: PlaylistManager
     let hosts: AmpXHostCoordinator
     let libraryController: LibraryController?
-    /// Automix settings (Playback ▸ Automix and Automix Options).
+    /// Automix settings (the Automix menu).
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
-    /// Plays only the Playlist's transitions while on (Playback ▸ Rehearse Transitions).
-    private(set) var rehearsal: RehearsalCoordinator?
+    /// Plays only the Playlist's transitions while on (Automix ▸ Rehearse Transitions).
+    var rehearsal: RehearsalCoordinator?
     private var rehearsalCaptionCancellable: AnyCancellable?
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
@@ -107,10 +107,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             return true
         case #selector(self.toggleRehearseTransitions(_:)):
             menuItem.state = self.rehearsal?.isOn == true ? .on : .off
-            return self.rehearsal != nil
+            return self.rehearsal.map { $0.isOn || $0.canStart } ?? false
         case #selector(self.toggleRehearseMarkedOnly(_:)):
             menuItem.state = self.playlistManager.rehearseMarkedOnly ? .on : .off
-            return true
+            return self.playlistManager.rehearseMarkedOnly || self.playlistManager.hasPairsToPractise
+        case #selector(self.markPairGood(_:)), #selector(self.markPairToPractise(_:)):
+            return self.rehearsal?.isOn ?? false
         case #selector(self.mixNow(_:)):
             return self.automix?.canMixNow ?? false
         case #selector(self.toggleEqualizer(_:)):
@@ -143,7 +145,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             let module = self.hosts.focusedModuleID
             let verb = self.hosts.state.collapsed.contains(module) ? "Expand" : "Collapse"
             menuItem.title = "\(verb) \(module.title)"
-            return true
+            return self.keyDecksWindow == nil
         default:
             return true
         }
@@ -244,7 +246,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.playlistManager.repeatEnabled.toggle()
     }
 
-    // MARK: - Automix (Playback ▸ Automix, Automix Options)
+    // MARK: - Automix
 
     // MARK: - Rehearse Transitions
 
@@ -259,6 +261,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     @objc func toggleRehearseMarkedOnly(_: Any?) {
         self.playlistManager.rehearseMarkedOnly.toggle()
+    }
+
+    @objc func markPairGood(_: Any?) {
+        self.rehearsal?.mark(.good)
+    }
+
+    @objc func markPairToPractise(_: Any?) {
+        self.rehearsal?.mark(.practise)
     }
 
     @objc func toggleAutomix(_: Any?) {
@@ -340,7 +350,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         decksWindow.showWindow(nil)
     }
 
-    /// The window only: Playback ▸ Automix turns Automix itself on.
+    /// The window only: Automix ▸ Automix On turns Automix itself on.
     @objc func toggleAutomixWindow(_: Any?) {
         self.toggleModule(.automix)
     }

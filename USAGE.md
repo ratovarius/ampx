@@ -53,7 +53,7 @@ Automix plays the playlist as one continuous set: it matches tempos, lines up th
 
 **The window.** The playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
 
-**The keys** are also in the **Playback** menu.
+**The keys** are also in the **Automix** menu.
 
 - **ON:** Automix on or off. A mix that has started finishes.
 - **8 · 16 · 32:** how many bars a blend lasts.
@@ -76,6 +76,25 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 | IS TOO SHORT | No room for a blend | Try fewer bars |
 | TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
 
+### Rehearse a set
+
+**Automix → Rehearse Transitions** plays only the transitions of the playlist, with Automix's own blends: 30 seconds before each mix, the blend and 15 seconds after, then the next pair. It turns Automix on and starts at the playing track, or at the first pair if none is left. The player's title shows the pair, the bar where the mix starts, the keys, the tempos and the blend.
+
+- `G` marks the transition as good (`✓`), `R` marks it to practise (`•`). The mark shows on the incoming track's row. During a rehearsal `R` doesn't switch Repeat.
+- `Z` / `B` jump to the previous / next pair.
+- **Automix → Only Pairs Marked to Practise** skips the rest. It is available once a pair is marked `•`.
+- Choose **Rehearse Transitions** again to stop. Automix stays on.
+
+## Decks
+
+**View → Decks** (`⌘D`) opens a two-deck console laid out like the DDJ-FLX4, to practise mixing by hand. Opening it pauses the player. `⌘W` closes it.
+
+- **Load:** `↑` / `↓` choose a track of the playlist; `Tab` loads it into deck 1, `\` into deck 2. A playing deck can't be loaded.
+- **Mouse:** drag knobs, faders and the jog wheels. `⌥`-click a knob to reset it.
+- **OUTPUTS** on the screen chooses the main and headphones outputs.
+- Hold `⌥` to see each control's key. **Help → Keyboard Shortcuts** lists them all.
+- Beat lines, **BEAT SYNC** and rekordbox's hot cues need tracks from the library (see Automix, steps 1 and 2).
+
 ## Keyboard shortcuts
 
 Also in the app: **Help → Keyboard Shortcuts**.
@@ -95,6 +114,7 @@ Also in the app: **Help → Keyboard Shortcuts**.
 | `⌘L` / `⌘F` | Show or hide the library / find in it |
 | `⌥3` | Get info (selected track in the playlist, otherwise the current track) |
 | `⌘T` | Elapsed / remaining time |
+| `⌘D` | Open the Decks |
 
 With the playlist focused:
 

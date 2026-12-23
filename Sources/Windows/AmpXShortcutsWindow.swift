@@ -8,7 +8,7 @@ final class AmpXShortcutsWindow {
         let rows: [(keys: String, action: String)]
     }
 
-    static let sections = [
+    static let columns = [[
         Section(title: "Anywhere", rows: [
             ("Space", "Play / pause"),
             ("X", "Play, or restart the track"),
@@ -24,10 +24,12 @@ final class AmpXShortcutsWindow {
             ("⌥3", "Get info"),
             ("⌘L", "Show or hide the Library"),
             ("⌘F", "Find in Library"),
+            ("⌘D", "Open the Decks"),
             ("⌥⌘C", "Collapse / expand the window"),
             ("⌘W", "Close the window (the Player quits)"),
             ("⌘M", "Minimize"),
         ]),
+    ], [
         Section(title: "Playlist", rows: [
             ("↩", "Play"),
             ("⌫", "Remove"),
@@ -43,7 +45,31 @@ final class AmpXShortcutsWindow {
             ("⌘↩", "Add to playlist"),
             ("⌘A", "Select all"),
         ]),
-    ]
+        Section(title: "Rehearse Transitions", rows: [
+            ("G", "Mark as good"),
+            ("R", "Mark to practise"),
+            ("Z  B", "Previous / next pair"),
+        ]),
+    ], [
+        Section(title: "Decks (deck 1, deck 2)", rows: [
+            ("Z,  M", "Cue"),
+            ("X,  Comma", "Play / pause"),
+            ("A S,  K L", "Slow down / speed up (hold)"),
+            ("Q W,  O P", "Tempo down / up"),
+            ("E,  I", "Beat sync"),
+            ("1–4,  7–0", "Hot cues"),
+            ("D F,  H J", "Volume down / up"),
+            ("R T,  Y U", "Low EQ down / up"),
+            ("C,  N", "Headphones cue"),
+            ("⇥,  \\", "Load"),
+            ("← →", "Crossfader"),
+            ("Space", "Centre the crossfader"),
+            ("↑ ↓", "Browse the playlist"),
+            ("↩", "Load into the free deck"),
+            ("⇧", "The console's SHIFT"),
+            ("⌥", "Show the keys (hold)"),
+        ]),
+    ]]
 
     private lazy var window: NSWindow = {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
@@ -60,20 +86,20 @@ final class AmpXShortcutsWindow {
     }
 
     static func makeContent() -> NSView {
-        let left = self.makeGrid(Array(self.sections.prefix(1)))
-        let right = self.makeGrid(Array(self.sections.dropFirst()))
         let content = NSView()
-        for grid in [left, right] {
+        var leading = (anchor: content.leadingAnchor, gap: CGFloat(24))
+        for sections in self.columns {
+            let grid = self.makeGrid(sections)
             grid.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(grid)
-            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20).isActive = true
-            grid.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24).isActive = true
+            NSLayoutConstraint.activate([
+                grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+                grid.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
+                grid.leadingAnchor.constraint(equalTo: leading.anchor, constant: leading.gap),
+            ])
+            leading = (grid.trailingAnchor, 40)
         }
-        NSLayoutConstraint.activate([
-            left.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            right.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 40),
-            right.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-        ])
+        content.trailingAnchor.constraint(equalTo: leading.anchor, constant: 24).isActive = true
         return content
     }
 
@@ -84,7 +110,8 @@ final class AmpXShortcutsWindow {
         for section in sections {
             let title = NSTextField(labelWithString: section.title)
             title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-            let titleRow = grid.addRow(with: [title])
+            let titleRow = grid.addRow(with: [title, NSGridCell.emptyContentView])
+            titleRow.mergeCells(in: NSRange(location: 0, length: 2))
             titleRow.topPadding = grid.numberOfRows > 1 ? 18 : 0
             for row in section.rows {
                 let keys = NSTextField(labelWithString: row.keys)

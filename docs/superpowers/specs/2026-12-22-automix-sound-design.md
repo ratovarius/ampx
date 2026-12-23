@@ -73,7 +73,7 @@ rekordbox counts the padding at the start of an MP3 as audio; macOS skips it. Th
 - Online reports disagree about files whose LAME checksum is invalid. The library has one, so it follows the table.
 - The shift is computed from the file's header when Automix looks the track up. The stored grid, the tags and rekordbox's data don't change.
 
-### Settings (Playback ▸ Automix Options)
+### Settings (Automix menu)
 
 | Setting | Values | Default |
 |---|---|---|
