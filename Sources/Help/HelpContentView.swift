@@ -12,8 +12,13 @@ final class HelpContentView: AmpXDrawingView {
     let chapterKeys: [AmpXButton]
     let closeKey: AmpXButton
     var onClose: (() -> Void)?
+    private let samples: HelpSamples
+    /// Chapters keep their place while Help is open.
+    private var views: [HelpChapter: HelpChapterView] = [:]
 
-    override init(skin: any AmpXSkin) {
+    init(samples: HelpSamples) {
+        let skin = samples.skin
+        self.samples = samples
         self.chapterKeys = HelpChapter.allCases.map { _ in AmpXButton(skin: skin) }
         self.closeKey = AmpXButton(skin: skin)
         self.chapterView = HelpChapterView(skin: skin)
@@ -52,7 +57,8 @@ final class HelpContentView: AmpXDrawingView {
     func show(_ chapter: HelpChapter) {
         self.chapter = chapter
         self.chapterView.end()
-        let view = self.makeView(for: chapter)
+        let view = self.views[chapter] ?? self.makeView(for: chapter)
+        self.views[chapter] = view
         view.frame = Self.chapterFrame
         self.replaceSubview(self.chapterView, with: view)
         self.chapterView = view
@@ -62,8 +68,11 @@ final class HelpContentView: AmpXDrawingView {
         view.begin()
     }
 
-    private func makeView(for _: HelpChapter) -> HelpChapterView {
-        HelpChapterView(skin: self.skin)
+    private func makeView(for chapter: HelpChapter) -> HelpChapterView {
+        switch chapter {
+        case .explore: HelpExploreView(samples: self.samples)
+        default: HelpChapterView(skin: self.skin)
+        }
     }
 
     override func draw(_: NSRect) {

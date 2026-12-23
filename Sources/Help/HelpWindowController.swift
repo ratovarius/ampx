@@ -8,8 +8,8 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
     private var closed = false
 
-    init(skin: any AmpXSkin) {
-        self.content = HelpContentView(skin: skin)
+    init(skin: any AmpXSkin, audioPlayer: AudioPlayer, playlistManager: PlaylistManager) {
+        self.content = HelpContentView(samples: HelpSamples(skin: skin, audioPlayer: audioPlayer, playlistManager: playlistManager))
         let window = AmpXHostWindow(
             contentRect: NSRect(origin: .zero, size: HelpContentView.size),
             styleMask: [.borderless, .miniaturizable],
