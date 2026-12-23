@@ -26,6 +26,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             }
         }
     }
+
+    /// The Automix window's setup steps ask for a library folder.
+    var onAddLibraryFolder: (() -> Void)?
+
     /// What the Automix window shows and controls; set by the application once Automix exists.
     var automix: AutomixCoordinator? {
         didSet {
@@ -584,7 +588,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         case .library:
             self.makeLibraryContent()
         case .automix:
-            AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+            self.makeAutomixContent()
         }
     }
 
@@ -597,6 +601,15 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)
         }
+        return content
+    }
+
+    private func makeAutomixContent() -> AutomixModuleContent {
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+        if let libraryController = self.libraryController {
+            content.follow(export: libraryController.$hasRekordboxExport.eraseToAnyPublisher())
+        }
+        content.onAddLibraryFolder = { [weak self] in self?.onAddLibraryFolder?() }
         return content
     }
 

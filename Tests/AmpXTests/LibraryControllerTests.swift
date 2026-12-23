@@ -1,4 +1,5 @@
 @testable import AmpX
+import Combine
 import SwiftData
 import XCTest
 
@@ -108,6 +109,60 @@ final class LibraryControllerTests: XCTestCase {
         XCTAssertNil(controller.engine)
         XCTAssertEqual(engine.watcher.activeStreamCount, 0)
         XCTAssertTrue(self.scope.openCounts.isEmpty)
+    }
+
+    // MARK: - rekordbox export
+
+    func testExportIsUnknownUntilTheLibraryAnswers() async throws {
+        let controller = self.makeController()
+        XCTAssertNil(controller.hasRekordboxExport)
+        await controller.startIfConfigured()
+        XCTAssertEqual(controller.hasRekordboxExport, false, "no library, so no export")
+    }
+
+    func testExportIsFoundInALibraryFolder() async throws {
+        let first = self.makeController()
+        let engine = try await first.ensureEngine()
+        let folder = try T.temporaryDirectory(self).resolvingSymlinksInPath()
+        let track = folder.appendingPathComponent("a.mp3")
+        try Data([1]).write(to: track)
+        _ = try await engine.addRoot(url: folder)
+        await engine.waitUntilIdle()
+        await self.wait(for: first, toHaveExport: false)
+        XCTAssertEqual(first.hasRekordboxExport, false)
+
+        try RekordboxXML.make([.init(path: track.path)]).write(to: folder.appendingPathComponent("collection.xml"))
+        await first.stop()
+        var seen: [Bool?] = []
+        let controller = self.makeController()
+        let cancellable = controller.$hasRekordboxExport.sink { seen.append($0) }
+        await controller.startIfConfigured()
+        await self.wait(for: controller, toHaveExport: true)
+        XCTAssertEqual(controller.hasRekordboxExport, true)
+
+        await controller.stop()
+        seen = []
+        let relaunched = self.makeController()
+        let second = relaunched.$hasRekordboxExport.sink { seen.append($0) }
+        await relaunched.startIfConfigured()
+        await self.wait(for: relaunched, toHaveExport: true)
+        XCTAssertFalse(seen.contains(false), "the setup steps would flash: \(seen)")
+        withExtendedLifetime([cancellable, second]) {}
+    }
+
+    func testExportStaysUnknownWhenTheLibraryCannotOpen() async throws {
+        try FileManager.default.createDirectory(at: self.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try LibraryTestSchemaV4.makeContainer(url: self.storeURL)
+        self.flag.setHasRoots(true)
+        let controller = self.makeController()
+        await controller.startIfConfigured()
+        XCTAssertNil(controller.hasRekordboxExport)
+    }
+
+    private func wait(for controller: LibraryController, toHaveExport expected: Bool) async {
+        for _ in 0 ..< 300 where controller.hasRekordboxExport != expected {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     func testPlaylistSharedUsesSharedBookmarkStore() {
