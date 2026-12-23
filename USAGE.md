@@ -54,7 +54,7 @@ Automix plays the playlist as one continuous set: it matches tempos, lines up th
 
 `automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
 
-**The window.** Without rekordbox data it shows these steps while nothing is mixed. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
+**The window.** Without rekordbox data it shows these steps while Automix is off or nothing plays. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
 
 **The keys** are also in the **Automix** menu.
 

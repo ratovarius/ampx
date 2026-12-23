@@ -76,6 +76,24 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertTrue([0, 1].contains(manager.currentIndex))
     }
 
+    /// Also after the playlist was emptied by removing its tracks in the middle of an earlier order.
+    func testPlayWithShufflePlaysEveryTrackOnce() {
+        let manager = self.makePickerSpy()
+        manager.shuffleEnabled = true
+        for round in 1 ... 2 {
+            manager.addTracks(self.makeTracks(6))
+            XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+            var played = [manager.currentIndex]
+            for _ in 1 ..< 6 {
+                manager.advanceAfterTrackFinished()
+                played.append(manager.currentIndex)
+            }
+            XCTAssertEqual(Set(played), Set(0 ..< 6), "round \(round): \(played)")
+            manager.removeTracks(at: IndexSet(0 ..< 6))
+            XCTAssertEqual(manager.currentIndex, -1)
+        }
+    }
+
     func testPlayLeavesACurrentOrActiveTrackAlone() {
         let manager = self.makePickerSpy()
         XCTAssertFalse(manager.startIfNothingLoaded(isActive: true), "the startup sound can still be paused")
