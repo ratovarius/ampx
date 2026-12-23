@@ -22,7 +22,7 @@ final class AmpXPlayerBindingTests: XCTestCase {
             playlistManager: self.playlistManager,
             onToggleModule: { _ in }
         )
-        self.content.updateModuleToggleStates(eqOpen: true, plOpen: true)
+        self.content.updateModuleToggleStates(eqOpen: true, plOpen: true, libraryOpen: false)
     }
 
     func testPlayButtonCallsPlayOrResume() {

@@ -45,7 +45,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         XCTAssertEqual(last.maxX, AmpXMetrics.compositionWidth - first.minX)
         XCTAssertEqual(AmpXMetrics.playerDisplayWell.minX, first.minX)
         XCTAssertEqual(AmpXMetrics.playerTrackWell.maxX, last.maxX)
-        XCTAssertEqual(AmpXMetrics.playerPLToggle.maxX, last.maxX)
+        XCTAssertEqual(AmpXMetrics.playerLIBToggle.maxX, last.maxX)
         XCTAssertEqual(AmpXMetrics.playerPosition.minX, first.minX)
         XCTAssertEqual(AmpXMetrics.playerPositionTrackSize.width, last.maxX - first.minX)
         XCTAssertEqual(AmpXMetrics.playerBalance.minX - AmpXMetrics.playerVolume.maxX, 6)

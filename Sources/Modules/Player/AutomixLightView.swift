@@ -1,10 +1,11 @@
 import AppKit
 
-/// `automix` beside the Player's channel lights: green when Automix is on, blinking during a mix. A click shows or
-/// hides the Automix window.
+/// The small `automix` key beside the Player's channel lights: green when Automix is on, blinking during a mix. A click
+/// shows or hides the Automix window.
 final class AutomixLightView: AmpXControlView {
     static let text = "automix"
     static let fontSize: CGFloat = 10
+    private static let baseline: CGFloat = 14
     private static let blinkInterval = 0.35
 
     var action: (() -> Void)?
@@ -23,7 +24,9 @@ final class AutomixLightView: AmpXControlView {
     }
 
     private var timer: Timer?
-    private var isPressed = false
+    private var isPressed = false {
+        didSet { self.needsDisplay = true }
+    }
 
     override init(skin: any AmpXSkin) {
         super.init(skin: skin)
@@ -76,9 +79,16 @@ final class AutomixLightView: AmpXControlView {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        self.skin.raisedFace(
+            self.bounds, style: .resolve(pressed: self.isPressed, hovered: self.isHovered), in: context,
+            backingScale: self.window?.backingScaleFactor ?? 1
+        )
         let green = self.isDimmed ? self.skin.green.withAlphaComponent(0.4) : self.skin.green
         let label = AmpXLabel(text: Self.text, color: self.isOn || self.isMixing ? green : self.skin.textDim, fontSize: Self.fontSize)
-        label.draw(x: 0, baseline: label.font(skin: self.skin).ascender, context: context, skin: self.skin)
+        label.draw(
+            x: (self.bounds.width - label.measuredSize(skin: self.skin).width) / 2,
+            baseline: Self.baseline + (self.isPressed ? AmpXButton.pressedInkOffset : 0), context: context, skin: self.skin
+        )
     }
 
     // MARK: - Interaction
