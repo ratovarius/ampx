@@ -1,0 +1,142 @@
+# Track ratings, in sync with rekordbox
+
+**Date:** 2026-12-23 · **Status:** Draft, waiting for the user's approval · **Branch:** `feature/track-ratings`, from `feature/practice-decks`
+**Builds on:** [rekordbox Collection Sync](./2026-09-28-rekordbox-sync-design.md) (import) and [DJ mode Revision 2](./2026-09-11-dj-mode-design.md) § Tag writing.
+**Changes:** DJ mode's rule that ratings never go into files, and both specs' rule that nothing goes back to rekordbox. AmpX still never touches rekordbox's database.
+
+## Intent
+
+The user listens to new music in AmpX and wants to rate it there, so that every keeper ends up in rekordbox with its stars, and the library stays organized. Ratings must be visible and editable in AmpX and stay in sync with rekordbox.
+
+This is part 1 of 3. Each later part gets its own design:
+
+1. **Ratings and the "From AmpX" playlist** (this document).
+2. **Inbox and filing:** `_Inbox` in the DJ folder; 1-2 stars go to the Trash, and picking a genre moves a keeper into that folder before it reaches rekordbox.
+3. **Previews:** YouTube rips in `~/Music/DJ Previews`, kept out of rekordbox. Rated 3 or more, they form the "to buy" list; the proper copy takes over the rating once the user confirms the match.
+
+## What rekordbox accepts
+
+Tested by the user on rekordbox 7.3.0 with generated files (2026-12-23):
+
+| Format | Stars from the file, new track | Reload Tag, existing track | XML, Import To Collection |
+|---|---|---|---|
+| MP3, AIFF | Yes (`POPM`) | Yes | Not tested |
+| FLAC | No (7 variants) | Not tested | Yes, new and existing |
+| M4A | No (2 variants) | Not tested | Yes, existing |
+| WAV | No; it read no tags from the file | Not tested | Not tested |
+
+An existing FLAC and M4A kept their key although the XML had none. Existing tracks bring up a prompt, "load information in the tag of the library being imported?", with a "Don't ask me again" box. rekordbox can export its collection when it closes (Preferences > Advanced > Others > XML Auto Export).
+
+## Approaches
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| **XML for every format, plus the rating in the file where it can hold one** | One routine whatever the format, and it also adds the new tracks. A manual import in rekordbox | **Chosen by the user** |
+| File tags for MP3 and AIFF, XML for the rest | No XML for most tracks, but two routines | Rejected |
+| File tags only, converting FLAC and WAV to AIFF | Larger files, and existing tracks need relinking | Rejected |
+| Write to rekordbox's database | No clicks for rating changes. rekordbox must be closed, updates can break it, AlphaTheta advises against such tools, and new tracks still need an import | Possible later step |
+
+## What the user sees
+
+- **Rating while listening:** `1`-`5` rates the **playing** track and `0` clears it, in every AmpX window except Decks and while typing in a text field. It is always the playing track, never the selection, so a leftover selection can't take the stars by mistake.
+- **Player:** five small stars for the playing track. A click sets them; clicking the current rating clears it. Their place is settled with a mockup before any drawing code.
+- **Library:** a sortable RATING column, visible by default. Stars are clickable, and right-click ▸ Rating applies to all selected rows.
+- **Playlist:** right-click ▸ Rating, for the selected rows. No stars in the rows.
+- **Tracks outside every library folder** can't be rated: their stars are dimmed, with the tooltip "Add this song's folder to the Library to rate it".
+- **In rekordbox:** a playlist named **From AmpX** in the rekordbox xml section. Select all, Import To Collection.
+- **Footer:** `REKORDBOX 14:30 · 7 TO IMPORT` while the playlist has tracks. The rekordbox report lists them.
+
+## Rules
+
+### Which tracks are in From AmpX
+
+Only folders that hold a rekordbox export at their top level take part, so a previews folder never does.
+
+- **New:** rated 3 or more and not in the latest export.
+- **Changed:** in the latest export with a different rating, where the change was made in AmpX.
+
+A track leaves the playlist when an export shows the same rating.
+
+### Who wins
+
+Each row remembers the rating rekordbox last had (`rekordboxRating`). A sync compares three values:
+
+| Since the last export | Result |
+|---|---|
+| Only AmpX changed | AmpX keeps its rating; the track waits in From AmpX |
+| Only rekordbox changed | AmpX takes rekordbox's rating |
+| Both changed | AmpX wins; the track waits in From AmpX |
+| Neither changed | Nothing |
+
+A track seen in an export for the first time counts as unrated in rekordbox before that. Clearing a rating is a change like any other. The report's "rating conflicts" become the "both changed" rows.
+
+### The XML
+
+- **File:** `AmpX for rekordbox.xml`, at the top level of the folder that holds the export. Its path never changes, because rekordbox's setting points to it. The existing discovery ignores it: its `PRODUCT` name is `AmpX`, not `rekordbox`.
+- **Format:** `DJ_PLAYLISTS` with a `COLLECTION` and one playlist node. `Rating` is stars × 51. `Location` is `file://localhost` plus the percent-encoded path, with `#` encoded.
+- **New tracks** carry title, artist, album, genre, duration, size and rating.
+- **Changed tracks** carry only what identifies them (location, title, artist) and the rating, so nothing else can overwrite rekordbox's data.
+- **Written** atomically after a rating change, a sync or a scan, once changes settle, and only when the content differs. That stops a loop with the folder watcher. An empty playlist is written too, so rekordbox never shows old entries.
+
+### The rating in the file
+
+| Format | Field | Value |
+|---|---|---|
+| MP3, AIFF, WAV | `POPM` | 1, 64, 128, 196, 255; 0 for none |
+| FLAC | `RATING` comment | 20, 40, 60, 80, 100; removed for none |
+| M4A, Ogg, Opus | Not written | M4A has no agreed field, and AmpX's tag writer doesn't cover Ogg or Opus |
+
+- Existing `POPM` frames (Traktor and Windows Media Player leave theirs) all get the new value and keep their owner and play counter. With none, AmpX adds one with an empty owner, the form that worked in the test.
+- It is always on, because the user asked for it by rating, and is separate from *Keep rekordbox Data in File Tags*.
+- It goes through the existing safe write: hidden copy, read-back, duration and other-tags check, atomic replace. It waits about two seconds after the last press, and runs in the scanner's queue.
+- A read-only or damaged file keeps its rating in the library. The failure goes to the log and the tag report, with no alert.
+- A file **new to the library** starts with the stars in its tag. After that the library is the source, and an outside tag edit does not change the rating.
+
+## How it fits
+
+- **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`, a lightweight migration. When it is nil, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
+- **`RekordboxImportPlanner`:** the three-way rule replaces the current one, where a user rating is never updated.
+- **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
+- **`LibraryStore`:** a `setRating` for row IDs, publishing the usual `LibraryChange`.
+- **`AmpXTagFile`, `TagWriteService`:** a rating field, handled apart from the text fields because `POPM` holds a number and an owner.
+- **`AmpXKeyRouter`:** plain digits are free. `⇧1`-`⇧3` stay with ENTHEA, and the Playlist's modified digits stay as they are.
+
+## Checks before building the UI
+
+Done first, on copies of real tracks. Any of these can change the design.
+
+1. **An import keeps the rest.** A track with cues, a beatgrid, comments, a genre and a colour, imported from an XML with only the rating, keeps all of them. **If not,** changed tracks copy their whole `TRACK` element from the latest export and replace only `Rating`.
+2. **WAV, MP3 and AIFF** take the rating from an XML.
+3. **New tracks** imported from the XML get their artwork and the tags the XML leaves out.
+4. **Refreshing:** whether rekordbox rereads a changed XML by itself, with its refresh button, or only after a restart. The guide says which.
+5. **Auto-export** can save into `~/Music/DJ` over `collection.xml`; its field is labelled for Dropbox. If it can't, the user exports by hand.
+
+## Not included
+
+- Inbox, filing and previews (parts 2 and 3).
+- Writing rekordbox's database. The XML writer is one component so that a direct writer could replace it later: off by default, rating only, rekordbox closed, backup first.
+- Half stars, colours, My Tags and comments.
+- Rating from the Decks window, or from macOS media controls.
+
+## Failure would be
+
+Losing cues or grids in rekordbox, rating the wrong track, damaging a music file, or needing a different routine for each format.
+
+## Testing
+
+- **Planner:** each row of "Who wins", first sight in an export, clearing, and the migration default.
+- **Playlist membership:** new, changed, below 3 stars, folder without an export, and leaving after a matching export.
+- **Writer:** rating scale, accented names, `#` and `&` in paths, an empty playlist, and no rewrite when nothing changed. The output parses with `RekordboxCollectionParser`.
+- **Tags:** round trip per format, foreign `POPM` frames kept, clearing, and an unwritable file.
+- **Keys:** `0`-`5` rate the playing track with each window focused, and do nothing in a text field or with nothing playing.
+- **By hand:** rate a new FLAC and a new MP3, import, close rekordbox, and see both leave From AmpX. Then change a rating in rekordbox and see it arrive in AmpX.
+
+## Done when
+
+1. A track rated in AmpX appears in rekordbox with the same stars after one import, whatever its format.
+2. A rating changed in rekordbox appears in AmpX after the next export.
+3. No cue, beatgrid or tag is lost in either program.
+
+## Left to the builder
+
+The exact delay before writing, menu wording beyond the names above, and how the star drawing is shared between the Player and the Library.
