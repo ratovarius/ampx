@@ -149,7 +149,8 @@ final class AutomixModuleContent: AmpXModuleContent {
             .store(in: &self.cancellables)
     }
 
-    private func show(_ settings: AutomixSettings) {
+    /// Internal for Help, which shows its own settings.
+    func show(_ settings: AutomixSettings) {
         self.onKey.isActive = settings.enabled
         for (key, bars) in zip(self.blendKeys, AutomixSettings.blendChoices) {
             key.isActive = settings.blendBars == bars

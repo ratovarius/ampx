@@ -31,7 +31,8 @@ final class PlaylistModuleContent: AmpXModuleContent {
     private var cancellables = Set<AnyCancellable>()
     private var playlistIsActive = false
 
-    /// When set, rows and footer readouts render these values instead of live playlist state.
+    /// When set, rows and footer readouts render these values instead of live playlist state;
+    /// without rows, the empty Playlist's hint shows.
     var referencePresentation: PlaylistReferencePresentation? {
         didSet {
             self.rowsView.reference = self.referencePresentation
@@ -173,7 +174,11 @@ final class PlaylistModuleContent: AmpXModuleContent {
 
     private func updateEmptyView(tracks: [Track], isRestoring: Bool, isAdding: Bool) {
         self.emptyView.isAdding = isAdding
-        self.emptyView.isHidden = !tracks.isEmpty || isRestoring || self.referencePresentation != nil
+        if let reference = self.referencePresentation {
+            self.emptyView.isHidden = !reference.rows.isEmpty
+        } else {
+            self.emptyView.isHidden = !tracks.isEmpty || isRestoring
+        }
     }
 
     private func bindModels() {

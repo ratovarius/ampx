@@ -68,9 +68,7 @@ final class HelpWindowTests: XCTestCase {
         XCTAssertEqual(help.window?.isVisible, false)
 
         help = try self.openHelp()
-        help.window?.makeKeyAndOrderFront(nil)
-        try XCTSkipUnless(NSApp.keyWindow === help.window, "the test host has no key window")
-        self.application.closeModuleWindow(nil)
+        try self.application.hosts.close(XCTUnwrap(help.window))
         XCTAssertNil(self.application.helpWindow)
         XCTAssertEqual(self.terminations, 0)
     }
@@ -90,13 +88,14 @@ final class HelpWindowTests: XCTestCase {
 
     func testMinimizeActsOnHelpAndCollapseIsOff() throws {
         let help = try self.openHelp()
-        help.window?.makeKeyAndOrderFront(nil)
-        try XCTSkipUnless(NSApp.keyWindow === help.window, "the test host has no key window")
+        let window = HelpKeyWindow()
+        help.window = window
         let collapse = NSMenuItem(title: "", action: #selector(AmpXApplicationController.toggleCollapseModule(_:)), keyEquivalent: "")
         XCTAssertFalse(self.application.validateMenuItem(collapse))
         let minimize = NSMenuItem(title: "", action: #selector(AmpXApplicationController.minimize(_:)), keyEquivalent: "")
         XCTAssertTrue(self.application.validateMenuItem(minimize))
         self.application.minimize(nil)
+        XCTAssertEqual(window.miniaturizeCount, 1)
         XCTAssertEqual(self.application.hosts.window(for: .player)?.isMiniaturized ?? false, false)
     }
 
@@ -175,6 +174,19 @@ final class HelpWindowTests: XCTestCase {
         for key in try self.openHelp().content.chapterKeys {
             XCTAssertLessThan(key.labelRect.maxX, key.bounds.maxX - 8, key.label ?? "")
         }
+    }
+}
+
+/// The test app never becomes active, so no window of its is key.
+private final class HelpKeyWindow: NSWindow {
+    private(set) var miniaturizeCount = 0
+
+    override var isKeyWindow: Bool {
+        true
+    }
+
+    override func miniaturize(_: Any?) {
+        self.miniaturizeCount += 1
     }
 }
 

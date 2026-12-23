@@ -244,7 +244,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     /// ⌘W: closes the key module window (the Player's quits). The theater window exits theater;
     /// any other key window just closes, so ⌘W there never falls through to quitting.
     func closeKeyModule() {
-        guard let keyWindow = NSApp.keyWindow else { return }
+        NSApp.keyWindow.map(self.close)
+    }
+
+    func close(_ keyWindow: NSWindow) {
         if let id = AmpXModuleID.allCases.first(where: { self.window(for: $0) === keyWindow }) {
             self.closeModule(id)
         } else if keyWindow === self.theaterController.window {
