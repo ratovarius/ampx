@@ -547,6 +547,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             let view = AmpXModuleView(moduleID: moduleID, content: content, skin: skin, compactContent: compact)
             view.setContentCollapsed(self.state.collapsed.contains(moduleID))
             self.wireHeader(for: view)
+            if moduleID == .player || moduleID == .playlist {
+                view.onDropFiles = { [weak self] in self?.playlistManager.importDroppedURLs($0) }
+            }
             self.moduleViews[moduleID] = view
         }
         if !self.state.closed.contains(.enthea) {

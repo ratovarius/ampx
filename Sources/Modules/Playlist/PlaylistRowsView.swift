@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 @MainActor
 final class PlaylistRowsView: AmpXControlView {
@@ -26,7 +25,6 @@ final class PlaylistRowsView: AmpXControlView {
         super.init(skin: skin)
         setAccessibilityRole(.list)
         setAccessibilityLabel("Playlist tracks")
-        registerForDraggedTypes([.fileURL])
     }
 
     @available(*, unavailable)
@@ -305,24 +303,6 @@ final class PlaylistRowsView: AmpXControlView {
         guard next != self.scrollOffset else { return }
         self.scrollOffset = next
         self.onScrollOffsetChange?(next)
-    }
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true,
-        ]) ? .copy : []
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let manager else { return false }
-        let pasteboard = sender.draggingPasteboard
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true,
-        ]) as? [URL], !urls.isEmpty
-        else { return false }
-
-        manager.importDroppedURLs(urls)
-        return true
     }
 
     override func isAccessibilityElement() -> Bool {
