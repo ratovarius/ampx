@@ -61,7 +61,8 @@ class PlaylistManager: ObservableObject {
     }
 
     private var playRequestGeneration = 0
-    private var isRestoringState = false
+    /// While the saved playlist loads at launch.
+    @Published private(set) var isRestoringState = false
 
     // Shuffle management
     private var shuffledIndices: [Int] = []
