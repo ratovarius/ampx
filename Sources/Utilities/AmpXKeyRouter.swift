@@ -209,6 +209,11 @@ enum AmpXKeyRouter {
         }
     }
 
+    /// Help takes the whole keyboard itself, so its keys don't reach the player.
+    static func yieldsKeys(to window: NSWindow?) -> Bool {
+        window?.windowController is HelpWindowController
+    }
+
     @discardableResult
     static func handle(
         _ event: NSEvent,
@@ -220,7 +225,7 @@ enum AmpXKeyRouter {
         playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil,
         rehearsal: RehearsalCoordinator? = nil
     ) -> NSEvent? {
-        guard let window, window.isKeyWindow else { return event }
+        guard let window, window.isKeyWindow, !self.yieldsKeys(to: window) else { return event }
 
         if let rehearsal, rehearsal.isOn, let mark = self.rehearsalMark(for: event, context: self.focusContext(from: window)) {
             rehearsal.mark(mark)
