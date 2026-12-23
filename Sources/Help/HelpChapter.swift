@@ -32,6 +32,9 @@ class HelpChapterView: AmpXDrawingView {
         false
     }
 
+    /// Modifiers held on the keyboard.
+    func modifiersChanged(_: NSEvent.ModifierFlags) {}
+
     /// Views Tab walks through, in order.
     var focusViews: [NSView] {
         []

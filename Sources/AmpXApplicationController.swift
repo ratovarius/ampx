@@ -22,7 +22,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     private var playbackCoordinationBound = false
     /// The open Help window; released when it closes.
     var helpWindow: HelpWindowController?
-    private lazy var shortcutsWindow = AmpXShortcutsWindow()
 
     init(
         audioPlayer: AudioPlayer,
@@ -367,7 +366,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     }
 
     @objc func showKeyboardShortcuts(_: Any?) {
-        self.shortcutsWindow.show()
+        self.openHelp(at: .keyboard)
     }
 
     @objc func popUpPlayerMenu(from sender: Any?) {
