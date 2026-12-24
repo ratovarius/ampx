@@ -75,6 +75,7 @@ protocol TagWriting: AnyObject, Sendable {
 final class TagWriteSettings: @unchecked Sendable {
     static let enabledKey = "AmpX.keepRekordboxTagsInFiles"
     static let reportKey = "AmpX.lastTagWriteReport"
+    static let ratingsKey = "AmpX.ratingsToWrite"
 
     private let defaults: UserDefaults
 
@@ -85,6 +86,12 @@ final class TagWriteSettings: @unchecked Sendable {
     var isEnabled: Bool {
         get { self.defaults.bool(forKey: Self.enabledKey) }
         set { self.defaults.set(newValue, forKey: Self.enabledKey) }
+    }
+
+    /// Library rows whose stars are not in their file yet, for the next launch or the drive's return.
+    var ratingsToWrite: Set<UUID> {
+        get { Set((self.defaults.stringArray(forKey: Self.ratingsKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        set { self.defaults.set(newValue.map(\.uuidString), forKey: Self.ratingsKey) }
     }
 
     var lastReport: TagWriteReport? {
@@ -108,10 +115,12 @@ actor TagWriteService: TagWriting {
     private let pending = OSAllocatedUnfairLock<[Task<Void, Never>]>(initialState: [])
     private var runReport = TagWriteReport()
     private let ratingDelay: Duration
-    private let waitingRatings = OSAllocatedUnfairLock(initialState: WaitingRatings())
+    private let waitingRatings: OSAllocatedUnfairLock<WaitingRatings>
 
     private struct WaitingRatings {
         var rowIDs: Set<UUID> = []
+        /// Taken by the run in progress.
+        var writing: Set<UUID> = []
         var timer: Task<Void, Never>?
     }
 
@@ -129,6 +138,7 @@ actor TagWriteService: TagWriting {
         self.ratingDelay = ratingDelay
         self.settings = settings
         self.latest = OSAllocatedUnfairLock(initialState: settings?.lastReport)
+        self.waitingRatings = OSAllocatedUnfairLock(initialState: WaitingRatings(rowIDs: settings?.ratingsToWrite ?? []))
     }
 
     nonisolated var isEnabled: Bool {
@@ -225,6 +235,7 @@ actor TagWriteService: TagWriting {
         let isHalted = self.isHalted
         let timer = self.waitingRatings.withLock { waiting -> Task<Void, Never>? in
             waiting.rowIDs.formUnion(rowIDs)
+            self.settings?.ratingsToWrite = waiting.rowIDs.union(waiting.writing)
             waiting.timer?.cancel()
             guard !isHalted else { return nil }
             let timer = Task {
@@ -239,6 +250,13 @@ actor TagWriteService: TagWriting {
         }
     }
 
+    /// Writes what an earlier launch, or a drive that was away, left waiting. Returns at once.
+    nonisolated func resumeRatingWrites() {
+        if self.waitingRatings.withLock({ !$0.rowIDs.isEmpty }) {
+            self.requestRatingWrite(rowIDs: [])
+        }
+    }
+
     /// Writes the waiting ratings now, even once halted, so quitting right after a click loses nothing.
     func flushRatings() async {
         await self.writeRatings(isHalted: { false })
@@ -247,26 +265,43 @@ actor TagWriteService: TagWriting {
     private func writeRatings(isHalted: () -> Bool) async {
         let rowIDs = self.waitingRatings.withLock { waiting in
             defer { waiting.rowIDs = [] }
+            waiting.writing.formUnion(waiting.rowIDs)
             return waiting.rowIDs
         }
         guard !rowIDs.isEmpty else { return }
-        let rows = await (try? self.store.ratingWriteRows(rowIDs: rowIDs)) ?? []
-        self.writer.removeStaleCopies(in: Set(rows.map { $0.url.deletingLastPathComponent() }))
+        let left = await self.writeRatings(rowIDs, isHalted: isHalted)
+        self.waitingRatings.withLock { waiting in
+            waiting.writing.subtract(rowIDs)
+            waiting.rowIDs.formUnion(left)
+            self.settings?.ratingsToWrite = waiting.rowIDs.union(waiting.writing)
+        }
+    }
+
+    /// Returns the rows still to write: those after a halt, and those whose file is away.
+    private func writeRatings(_ rowIDs: Set<UUID>, isHalted: () -> Bool) async -> Set<UUID> {
+        guard let rows = try? await self.store.ratingWriteRows(rowIDs: rowIDs) else { return rowIDs }
+        var left = Set(rows.map(\.rowID))
+        self.writer.removeStaleCopies(in: Set(rows.compactMap { $0.url?.deletingLastPathComponent() }))
         var report = self.lastReport() ?? TagWriteReport()
         for row in rows {
-            let path = row.url.path
-            switch self.writer.writeRating(row.rating, to: row.url, isHalted: isHalted) {
+            guard !isHalted() else { break }
+            guard let url = row.url else { continue }
+            let path = url.path
+            switch self.writer.writeRating(row.rating, to: url, isHalted: isHalted) {
             case .written, .unchanged, .unsupported:
+                left.remove(row.rowID)
                 report.ratingsNotWritten.removeAll { $0 == path }
             case .readOnly, .failed:
+                left.remove(row.rowID)
                 if !report.ratingsNotWritten.contains(path) {
                     report.ratingsNotWritten.append(path)
                 }
             case .halted:
-                self.waitingRatings.withLock { _ = $0.rowIDs.insert(row.rowID) }
+                break
             }
         }
         self.publish(report)
+        return left
     }
 
     private func perform(rowIDs: Set<UUID>?, onlyDue: Bool) async {

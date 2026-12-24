@@ -86,8 +86,23 @@ final class RekordboxImportPlannerTests: XCTestCase {
         row.rekordboxEntry = entry
         XCTAssertTrue(self.plan([track], rows: [row]).writes.isEmpty)
         let gone = try XCTUnwrap(self.plan([], rows: [row]).writes.first)
-        XCTAssertNil(gone.values.rekordboxEntry)
+        XCTAssertEqual(gone.values.rekordboxEntry, entry, "a track once in rekordbox is never new again")
         XCTAssertNil(gone.values.rekordboxRating)
+    }
+
+    /// Writing tags changes the size, so a moved file no longer matches by size and duration.
+    func testMovedFileIsFoundByItsExportedLocation() {
+        let entry = RekordboxEntry(
+            location: "file://localhost/Music/DJ/Old/a.aiff", title: "T", artist: "A", trackNumber: 0, discNumber: 0, playCount: 0
+        )
+        var track = self.track("/Music/DJ/Old/a.aiff", size: 1000, rating: 4)
+        track.entry = entry
+        var moved = self.row(1, "New/a.aiff", size: 1010, rating: 4, ratingSource: .user, lastSeen: 4)
+        moved.rekordboxEntry = entry
+        let plan = self.plan([track], rows: [moved, self.row(2, "other.aiff", size: 1000)])
+        XCTAssertEqual(plan.report.matched, 1)
+        XCTAssertEqual(plan.writes.map(\.rowID), [self.id(1)])
+        XCTAssertEqual(plan.writes.first?.values.rekordboxRating, 4)
     }
 
     // MARK: - Matching

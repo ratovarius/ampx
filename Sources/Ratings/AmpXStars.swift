@@ -80,3 +80,57 @@ enum AmpXStars {
         return path
     }
 }
+
+/// The pointer on a table's stars. Rows move while the user clicks (a rating can change the sort order), so a star
+/// belongs to its track, not to its position.
+struct AmpXStarPointer {
+    struct Hit: Equatable {
+        let id: UUID
+        let star: Int
+    }
+
+    /// The star to light up.
+    private(set) var hovered: Hit?
+    /// The mouse button went down on the stars; the row must ignore the drag and the release.
+    private(set) var isPressed = false
+    private var pressed: Hit?
+    /// Just clicked: the row shows its rating until the pointer leaves this star.
+    private var settled: Hit?
+    private var lastClicked: UUID?
+
+    /// Returns whether the drawing changes.
+    mutating func move(to hit: Hit?) -> Bool {
+        guard hit == nil || hit != self.settled else { return false }
+        self.settled = nil
+        defer { self.hovered = hit }
+        return hit != self.hovered
+    }
+
+    /// Returns whether the press belongs to the stars. The second click of a double-click that began on a star does,
+    /// wherever it lands, and only counts on the same track.
+    mutating func press(_ hit: Hit?, clickCount: Int) -> Bool {
+        if clickCount >= 2, let lastClicked = self.lastClicked {
+            self.pressed = hit?.id == lastClicked ? hit : nil
+            self.isPressed = true
+        } else {
+            self.lastClicked = hit?.id
+            self.pressed = hit
+            self.isPressed = hit != nil
+        }
+        return self.isPressed
+    }
+
+    /// The clicked star, when the pointer is still on the one it pressed.
+    mutating func release(_ hit: Hit?) -> Hit? {
+        defer { self.cancel() }
+        guard let hit, hit == self.pressed else { return nil }
+        self.settled = hit
+        self.hovered = nil
+        return hit
+    }
+
+    mutating func cancel() {
+        self.pressed = nil
+        self.isPressed = false
+    }
+}

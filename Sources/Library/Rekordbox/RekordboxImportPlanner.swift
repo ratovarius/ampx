@@ -85,7 +85,8 @@ struct RekordboxImportPlan: Sendable, Equatable {
 }
 
 /// Matches an export against the library and decides what to write (rekordbox sync spec § `RekordboxImportPlanner`).
-/// Matching runs in two passes, paths first, so a copy stored elsewhere never claims a row before its own entry.
+/// Matching goes by path first, then by the last exported location, then by size and duration, so a copy stored elsewhere never claims a
+/// row before its own entry.
 enum RekordboxImportPlanner {
     static func plan(
         _ collection: RekordboxCollection,
@@ -110,6 +111,14 @@ enum RekordboxImportPlanner {
             } else {
                 unresolved.append(index)
             }
+        }
+
+        // A moved file, by the location its row was last exported with: writing tags changes the size.
+        let byLocation = self.rowIDsByLocation(library.rows.filter { pathClaims[$0.id] == nil })
+        unresolved.removeAll { index in
+            guard let location = collection.tracks[index].entry?.location, let rowID = byLocation[location] else { return false }
+            pathClaims[rowID, default: []].append(index)
+            return true
         }
 
         // Pass 2: size + duration, only for unresolved entries and only against rows pass 1 left unclaimed.
@@ -164,13 +173,12 @@ enum RekordboxImportPlanner {
         }
 
         let matchedIDs = Set(matchedRows.map(\.row.id))
-        for row in library.rows where row.rootID == sourceRootID
-            && (row.rekordboxRating != nil || row.rekordboxEntry != nil)
+        // The entry stays: it says the track was in rekordbox, so another export never makes it look new.
+        for row in library.rows where row.rootID == sourceRootID && row.rekordboxRating != nil
             && !matchedIDs.contains(row.id) && !ambiguousIDs.contains(row.id)
         {
             var values = self.current(row)
             values.rekordboxRating = nil
-            values.rekordboxEntry = nil
             writes.append(self.write(row, values))
         }
         report.noLongerInRekordbox = library.rows
@@ -178,6 +186,12 @@ enum RekordboxImportPlanner {
             .map(fullPath)
             .sorted()
         return RekordboxImportPlan(writes: writes, report: report)
+    }
+
+    private static func rowIDsByLocation(_ rows: [RekordboxRowSnapshot]) -> [String: UUID] {
+        Dictionary(
+            rows.compactMap { row in row.rekordboxEntry.map { ($0.location, row.id) } }, uniquingKeysWith: { first, _ in first }
+        )
     }
 
     // MARK: - Values

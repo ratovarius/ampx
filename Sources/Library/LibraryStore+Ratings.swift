@@ -1,6 +1,12 @@
 import Foundation
 import SwiftData
 
+struct RatingWriteRow: Sendable, Equatable {
+    let rowID: UUID
+    let url: URL?
+    let rating: Int
+}
+
 /// Star ratings (track ratings spec § How it fits).
 extension LibraryStore {
     /// Rows that no longer exist are skipped.
@@ -25,8 +31,9 @@ extension LibraryStore {
         return Dictionary(uniqueKeysWithValues: rated.map { ($0.id, $0.rating) })
     }
 
-    /// Tracks whose stars rekordbox does not have yet, by path: new ones from 3 stars, and any changed since its latest
-    /// export. nil when the root has no export, or it was not read yet.
+    /// Tracks whose stars rekordbox does not have yet, by path: new ones from 3 stars, and those rated in AmpX since its
+    /// latest export. Not one removed from rekordbox, nor stars that only came from the file's tag.
+    /// nil when the root has no export, or it was not read yet.
     func rekordboxPending(rootID: UUID) throws -> [RekordboxExportTrack]? {
         guard let root = try self.roots().first(where: { $0.id == rootID }),
               let source = try self.rekordboxSources().first(where: { $0.rootID == rootID }), source.isShown, source.stamp != nil
@@ -35,7 +42,11 @@ extension LibraryStore {
             $0.rootID == rootID && !$0.isMissing
         }))
         return rows.compactMap { row -> RekordboxExportTrack? in
-            let isWaiting = row.rekordboxEntry == nil ? row.rating >= 3 : row.rating != (row.rekordboxRating ?? 0)
+            let isWaiting = if row.rekordboxEntry == nil {
+                row.rating >= 3
+            } else {
+                row.rekordboxRating != nil && row.rekordboxRating != row.rating && row.ratingSource != .fileTag
+            }
             guard isWaiting else { return nil }
             return RekordboxExportTrack(
                 path: root.url.appendingPathComponent(row.relativePath).path, title: row.title, artist: row.artist,
@@ -47,12 +58,13 @@ extension LibraryStore {
         .sorted { $0.path < $1.path }
     }
 
-    /// Where to write each row's stars: rows that are present, in available roots.
-    func ratingWriteRows(rowIDs: Set<UUID>) throws -> [(rowID: UUID, url: URL, rating: Int)] {
+    /// Where to write each row's stars. `url` is nil while the file is missing or its root is unavailable.
+    func ratingWriteRows(rowIDs: Set<UUID>) throws -> [RatingWriteRow] {
         let roots = try Dictionary(self.roots().filter(\.isAvailable).map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
-        return try self.modelContext.fetch(FetchDescriptor<LibraryTrack>(predicate: #Predicate { rowIDs.contains($0.id) && !$0.isMissing }))
-            .compactMap { track in
-                roots[track.rootID].map { (track.id, $0.appendingPathComponent(track.relativePath), track.rating) }
+        return try self.modelContext.fetch(FetchDescriptor<LibraryTrack>(predicate: #Predicate { rowIDs.contains($0.id) }))
+            .map { track in
+                let root = track.isMissing ? nil : roots[track.rootID]
+                return RatingWriteRow(rowID: track.id, url: root?.appendingPathComponent(track.relativePath), rating: track.rating)
             }
     }
 }

@@ -27,12 +27,19 @@ final class RekordboxExporterTests: XCTestCase {
 
     /// `inRekordbox` nil = not in the latest export.
     @discardableResult
-    private func seed(_ path: String, rating: Int, inRekordbox: Int? = nil, missing: Bool = false) throws -> UUID {
+    private func seed(
+        _ path: String,
+        rating: Int,
+        inRekordbox: Int? = nil,
+        missing: Bool = false,
+        source: RatingSource = .user
+    ) throws -> UUID {
         let id = UUID()
         try T.seedTrack(self.h.container, id: id, rootID: self.h.rootID, path: path)
         let context = ModelContext(self.h.container)
         let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
         track.rating = rating
+        track.ratingSource = source
         track.isMissing = missing
         if let inRekordbox {
             track.rekordboxRating = inRekordbox
@@ -42,6 +49,13 @@ final class RekordboxExporterTests: XCTestCase {
         }
         try context.save()
         return id
+    }
+
+    /// The latest export no longer holds the track.
+    private func forgetLastSeen(_ id: UUID) throws {
+        let context = ModelContext(self.h.container)
+        try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id }).rekordboxRating = nil
+        try context.save()
     }
 
     /// Records an imported export at the root, as a sync would.
@@ -76,6 +90,9 @@ final class RekordboxExporterTests: XCTestCase {
         try self.seed("changed.mp3", rating: 1, inRekordbox: 4)
         try self.seed("cleared.mp3", rating: 0, inRekordbox: 4)
         try self.seed("equal.mp3", rating: 4, inRekordbox: 4)
+        try self.seed("only-in-the-tag.mp3", rating: 4, inRekordbox: 0, source: .fileTag)
+        let removed = try self.seed("removed-from-rekordbox.mp3", rating: 5, inRekordbox: 5)
+        try self.forgetLastSeen(removed)
         try self.seed("missing.mp3", rating: 5, missing: true)
         try await self.importExport()
         await self.exporter.start()

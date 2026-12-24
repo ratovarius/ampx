@@ -1,4 +1,5 @@
 @testable import AmpX
+import os
 import SwiftData
 import XCTest
 
@@ -367,6 +368,68 @@ final class TagWriteServiceTests: XCTestCase {
         service.requestRatingWrite(rowIDs: [id])
         service.halt()
         await service.flushRatings()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+    }
+
+    func testRatingsLeftAtQuitAreWrittenAtTheNextLaunch() async throws {
+        let (id, url) = try self.seedReal("tagged.aiff")
+        try await self.h.store.setRating(4, rowIDs: [id])
+        let first = self.ratingService(delay: .seconds(60))
+        first.requestRatingWrite(rowIDs: [id])
+        first.halt()
+
+        let log = EventLog()
+        let second = self.ratingService(counting: log)
+        second.resumeRatingWrites()
+        await second.waitUntilIdle()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+
+        let third = self.ratingService(counting: log)
+        third.resumeRatingWrites()
+        await third.waitUntilIdle()
+        XCTAssertEqual(log.events, ["4"], "nothing is owed any more")
+    }
+
+    func testHaltedRatingRunStopsBetweenFiles() async throws {
+        let ids = try ["tagged.aiff", "tagged-v24.mp3", "tagged.flac"].map { try self.seedReal($0).0 }
+        try await self.h.store.setRating(4, rowIDs: Set(ids))
+        let log = EventLog()
+        var access = TagFileAccess.live
+        let box = OSAllocatedUnfairLock<TagWriteService?>(initialState: nil)
+        access.writeRating = { stars, url in
+            log.append("\(stars)")
+            try TagFileIO.writeRating(stars, to: url)
+            box.withLock { $0 }?.halt()
+        }
+        let service = TagWriteService(
+            store: self.h.store, scanner: self.h.scanner, files: access, settings: TagWriteSettings(defaults: self.defaults),
+            ratingDelay: .milliseconds(20)
+        )
+        box.withLock { $0 = service }
+        service.requestRatingWrite(rowIDs: Set(ids))
+        await service.waitUntilIdle()
+        XCTAssertEqual(log.events.count, 1)
+        await service.flushRatings()
+        for name in ["tagged.aiff", "tagged-v24.mp3", "tagged.flac"] {
+            XCTAssertEqual(try TagFileIO.readRating(self.h.rootURL.appendingPathComponent(name)), 4, name)
+        }
+        box.withLock { $0 = nil }
+    }
+
+    func testRatingGivenWhileTheDriveIsAwayIsWrittenWhenItReturns() async throws {
+        let (id, url) = try self.seedReal("tagged.aiff")
+        try await self.h.store.setRating(4, rowIDs: [id])
+        try await self.h.store.markUnavailable(id: self.h.rootID)
+        let service = self.ratingService()
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(try TagFileIO.readRating(url), 0)
+
+        let context = ModelContext(self.h.container)
+        try context.fetch(FetchDescriptor<LibraryRoot>()).forEach { $0.isAvailable = true }
+        try context.save()
+        service.resumeRatingWrites()
+        await service.waitUntilIdle()
         XCTAssertEqual(try TagFileIO.readRating(url), 4)
     }
 

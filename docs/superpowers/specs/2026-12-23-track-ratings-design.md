@@ -42,7 +42,7 @@ An existing FLAC and M4A kept their key although the XML had none. Existing trac
 - **Where:** the Library and the Playlist ([mockup](./track-ratings/stars-mockup.png)). The Player has no stars (the user's decision).
 - **Library:** a sortable RATING column after TITLE, visible by default. Right-click ▸ Rating applies to all selected rows.
 - **Playlist:** stars in every row, left of the duration, so a song can be rated without playing it. The title is clipped before them, and the `AUTO` and rehearsal marks move left of them. Right-click ▸ Rating applies to the selected rows.
-- **A click on a star** only rates: it never selects, plays or drags the row.
+- **A click on a star** only rates: it never selects, plays or drags the row. The second click of a double-click counts only on the same track, because rating can move the rows.
 - **Any track can be rated**, inside or outside the Library folders. See "Tracks outside the Library".
 - **Colours:** green for lit stars and a dim green outline for empty ones, like the other displays. Gold stays reserved for menus and branding.
 - **In rekordbox:** a playlist named **From AmpX** in the rekordbox xml section. Select all, Import To Collection.
@@ -54,10 +54,14 @@ An existing FLAC and M4A kept their key although the XML had none. Existing trac
 
 Only folders that hold a rekordbox export at their top level take part, so a previews folder never does.
 
-- **New:** rated 3 or more and not in the latest export.
-- **Changed:** in the latest export with a different rating, where the change was made in AmpX.
+- **New:** rated 3 or more and never seen in an export.
+- **Changed:** in the latest export with a different rating, where the change was made in AmpX. Stars that only came from the file's tag don't count.
+
+A track removed from rekordbox doesn't come back as new.
 
 A track leaves the playlist when an export shows the same rating.
+
+An export older than the last one read is ignored, so deleting `rekordbox.xml` never brings back an old `collection.xml`. A file moved in the Library is still recognised by the location in its last export, although writing its tag changed its size.
 
 ### Tracks outside the Library
 
@@ -98,12 +102,13 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 - Existing `POPM` frames (Traktor and Windows Media Player leave theirs) all get the new value and keep their owner and play counter. With none, AmpX adds one with an empty owner, the form that worked in the test.
 - It is always on, because the user asked for it by rating, and is separate from *Keep rekordbox Data in File Tags*.
 - It goes through the existing safe write: hidden copy, read-back, duration and other-tags check, atomic replace. It waits about two seconds after the last click, and runs in the scanner's queue.
+- Ratings not yet written when AmpX quits, or while a drive is away, are kept in the preferences and written at the next launch or when the drive returns.
 - A read-only or damaged file keeps its rating in the library. The failure goes to the log and the tag report, with no alert.
 - A file **new to the library** starts with the stars in its tag. After that the library is the source, and an outside tag edit does not change the rating.
 
 ## How it fits
 
-- **Schema V4 and V5:** V4 adds `rekordboxRating: Int?` to `LibraryTrack`, V5 `rekordboxEntry: Data?`. Each migration clears the export's stamp, so the next check reads it again and fills them. nil means "not in the latest export". `rekordboxEntry` keeps the values that changed tracks repeat. Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
+- **Schema V4 and V5:** V4 adds `rekordboxRating: Int?` to `LibraryTrack`, V5 `rekordboxEntry: Data?`. Each migration clears the export's stamp, so the next check reads it again and fills them. nil means "not in the latest export". `rekordboxEntry` keeps the values that changed tracks repeat; it stays when a track leaves the export. Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
 - **`RekordboxImportPlanner`:** the three-way rule replaces the current one, where a user rating is never updated.
 - **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
 - **Outside ratings:** a small JSON file beside the library store (path, fingerprint, rating), not a SwiftData model, so rating works before any Library folder exists.

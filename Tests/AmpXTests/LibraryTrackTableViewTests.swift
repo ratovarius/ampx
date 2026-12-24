@@ -149,6 +149,55 @@ final class LibraryTrackTableViewTests: XCTestCase {
         XCTAssertEqual(ratings.stars(for: table.rows[2].url), 0)
     }
 
+    func testSecondClickNeverRatesARowThatMovedUnderThePointer() throws {
+        let (table, ratings) = self.ratedTable()
+        let clicked = table.rows[2].url
+        try self.clickStar(4, row: 2, in: table)
+        table.rows.reverse()
+        try self.clickStar(4, row: 2, clicks: 2, in: table)
+        XCTAssertEqual(table.rows.filter { ratings.stars(for: $0.url) > 0 }.map(\.url), [clicked])
+        XCTAssertEqual(ratings.stars(for: clicked), 4)
+    }
+
+    func testRowsMovingDuringAClickRateNothing() throws {
+        let (table, ratings) = self.ratedTable()
+        let point = try self.starPoint(4, row: 2, in: table)
+        try table.mouseDown(with: self.event(.leftMouseDown, point, in: table))
+        table.rows.reverse()
+        try table.mouseUp(with: self.event(.leftMouseUp, point, in: table))
+        XCTAssertTrue(table.rows.allSatisfy { ratings.stars(for: $0.url) == 0 })
+    }
+
+    func testDoubleClickThatSlipsOffTheStarsNeverActivates() throws {
+        let (table, ratings) = self.ratedTable()
+        var activated = 0
+        table.onActivate = { _ in activated += 1 }
+        try self.clickStar(5, row: 2, in: table)
+        var beside = try self.starPoint(5, row: 2, in: table)
+        beside.x += AmpXStars.pitch
+        try table.mouseDown(with: self.event(.leftMouseDown, beside, clicks: 2, in: table))
+        try table.mouseUp(with: self.event(.leftMouseUp, beside, clicks: 2, in: table))
+        XCTAssertEqual(activated, 0)
+        XCTAssertTrue(table.selection.ids.isEmpty)
+        XCTAssertEqual(ratings.stars(for: table.rows[2].url), 5)
+        try table.mouseDown(with: self.event(.leftMouseDown, beside, clicks: 1, in: table))
+        try table.mouseDown(with: self.event(.leftMouseDown, beside, clicks: 2, in: table))
+        XCTAssertEqual(activated, 1, "a later double-click beside the stars still plays")
+    }
+
+    func testAClickShowsItsResultUntilThePointerLeavesTheStar() throws {
+        let (table, _) = self.ratedTable()
+        let move = try self.event(.mouseMoved, self.starPoint(3, row: 1, in: table), in: table)
+        table.mouseMoved(with: move)
+        try self.clickStar(3, row: 1, in: table)
+        table.mouseMoved(with: move)
+        XCTAssertNil(table.hoveredStar)
+        try table.mouseMoved(with: self.event(.mouseMoved, self.starPoint(4, row: 1, in: table), in: table))
+        XCTAssertEqual(table.hoveredStar?.star, 4)
+        table.mouseMoved(with: move)
+        XCTAssertEqual(table.hoveredStar?.star, 3)
+    }
+
     func testStarPressNeverStartsAFileDrag() throws {
         let (table, ratings) = self.ratedTable()
         var drags = 0
@@ -169,7 +218,7 @@ final class LibraryTrackTableViewTests: XCTestCase {
     func testStarHoverFollowsThePointer() throws {
         let (table, _) = self.ratedTable()
         try table.mouseMoved(with: self.event(.mouseMoved, self.starPoint(3, row: 1, in: table), in: table))
-        XCTAssertEqual(table.hoveredStar, .init(row: 1, star: 3))
+        XCTAssertEqual(table.hoveredStar?.star, 3)
         table.scroll(to: 30)
         XCTAssertNil(table.hoveredStar)
         try table.mouseMoved(with: self.event(.mouseMoved, self.starPoint(3, row: 1, in: table), in: table))

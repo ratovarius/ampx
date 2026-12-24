@@ -38,6 +38,10 @@ extension LibraryStore {
             guard let root = try self.root(id) else { throw LibraryStoreError.unknownRoot }
             root.bookmark = bookmark
             root.displayPath = target.path
+            // The new folder's export counts whatever its date.
+            let source = try self.rekordboxSource(id)
+            source?.stampSize = nil
+            source?.stampModifiedAt = nil
             return [.rootsChanged(rootID: id)]
         }
         self.stopScope(id)

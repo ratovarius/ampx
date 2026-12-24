@@ -20,17 +20,14 @@ final class PlaylistRowsView: AmpXControlView {
         }
     }
 
-    struct StarHit: Equatable {
-        let row: Int
-        let star: Int
+    private var starPointer = AmpXStarPointer()
+    var hoveredStar: AmpXStarPointer.Hit? {
+        self.starPointer.hovered
     }
-
-    private(set) var hoveredStar: StarHit?
-    private var pressedStar: StarHit?
 
     var scrollOffset: CGFloat = 0 {
         didSet {
-            self.hoveredStar = nil
+            self.hover(nil)
             needsDisplay = true
         }
     }
@@ -92,6 +89,7 @@ final class PlaylistRowsView: AmpXControlView {
         var isAuto = false
         /// nil: not a file, so it can't be rated.
         var rating: Int?
+        var id: UUID?
     }
 
     private func displayRows() -> [DisplayRow] {
@@ -114,7 +112,8 @@ final class PlaylistRowsView: AmpXControlView {
                 isSelected: selection.selectedIDs.contains(track.id),
                 isCurrent: index == manager.currentIndex,
                 isAuto: manager.autoTrackIDs.contains(track.id),
-                rating: self.canRate(track) ? self.ratings?.stars(for: track.url) : nil
+                rating: self.canRate(track) ? self.ratings?.stars(for: track.url) : nil,
+                id: track.id
             )
         }
     }
@@ -169,7 +168,7 @@ final class PlaylistRowsView: AmpXControlView {
             context.restoreGState()
             if let rating = item.rating {
                 AmpXStars.draw(
-                    rating: rating, hover: self.hoveredStar?.row == index ? self.hoveredStar?.star : nil,
+                    rating: rating, hover: self.hoveredStar?.id == item.id ? self.hoveredStar?.star : nil,
                     in: PlaylistRowLayout.starsRect(in: row), context: context, skin: skin
                 )
             }
@@ -189,15 +188,14 @@ final class PlaylistRowsView: AmpXControlView {
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
         let point = convert(event.locationInWindow, from: nil)
-        self.pressedStar = self.starHit(at: point)
-        guard self.pressedStar == nil else { return }
+        guard !self.starPointer.press(self.starHit(at: point), clickCount: event.clickCount) else { return }
         self.pressedIndex = self.trackIndex(at: point)
         self.dragStartPoint = point
         self.draggedTrackIndex = nil
     }
 
     override func cancelInteraction() {
-        self.pressedStar = nil
+        self.starPointer.cancel()
         self.pressedIndex = nil
         self.draggedTrackIndex = nil
         self.dragStartPoint = nil
@@ -212,31 +210,25 @@ final class PlaylistRowsView: AmpXControlView {
         self.hover(nil)
     }
 
-    private func hover(_ hit: StarHit?) {
-        guard hit != self.hoveredStar else { return }
-        self.hoveredStar = hit
-        needsDisplay = true
+    private func hover(_ hit: AmpXStarPointer.Hit?) {
+        if self.starPointer.move(to: hit) {
+            needsDisplay = true
+        }
     }
 
     private func canRate(_ track: Track) -> Bool {
         track.url?.isFileURL ?? false
     }
 
-    private func starHit(at point: NSPoint) -> StarHit? {
+    private func starHit(at point: NSPoint) -> AmpXStarPointer.Hit? {
         guard self.ratings != nil, let manager, let index = self.trackIndex(at: point), self.canRate(manager.tracks[index])
         else { return nil }
         let row = PlaylistRowLayout.rowRect(index: 0, width: bounds.width)
-        return AmpXStars.star(at: point.x, in: PlaylistRowLayout.starsRect(in: row)).map { StarHit(row: index, star: $0) }
-    }
-
-    /// Rates the pressed row when the pointer is still on the same star.
-    private func releaseStar(_ pressed: StarHit, at point: NSPoint) {
-        guard self.starHit(at: point) == pressed, let ratings, let url = self.manager?.tracks[pressed.row].url else { return }
-        ratings.rate(AmpXStars.result(clicking: pressed.star, current: ratings.stars(for: url)), urls: [url])
+        return AmpXStars.star(at: point.x, in: PlaylistRowLayout.starsRect(in: row)).map { .init(id: manager.tracks[index].id, star: $0) }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard isEnabled, self.pressedStar == nil else { return }
+        guard isEnabled, !self.starPointer.isPressed else { return }
         let point = convert(event.locationInWindow, from: nil)
 
         if self.draggedTrackIndex == nil, let start = dragStartPoint, let pressedIndex {
@@ -271,9 +263,12 @@ final class PlaylistRowsView: AmpXControlView {
 
     override func mouseUp(with event: NSEvent) {
         guard isEnabled else { return }
-        if let pressedStar {
-            self.pressedStar = nil
-            self.releaseStar(pressedStar, at: convert(event.locationInWindow, from: nil))
+        if self.starPointer.isPressed {
+            if let clicked = self.starPointer.release(self.starHit(at: convert(event.locationInWindow, from: nil))),
+               let ratings, let url = self.manager?.tracks.first(where: { $0.id == clicked.id })?.url
+            {
+                ratings.rate(AmpXStars.result(clicking: clicked.star, current: ratings.stars(for: url)), urls: [url])
+            }
             return
         }
         defer {

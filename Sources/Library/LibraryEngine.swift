@@ -139,6 +139,7 @@ actor LibraryEngine {
             self.watch(root)
             await self.scanner.requestScan(rootID: root.id)
         }
+        tagWriter.resumeRatingWrites()
     }
 
     // MARK: - Roots
@@ -235,8 +236,9 @@ actor LibraryEngine {
         await self.rekordbox.waitUntilIdle()
         await self.phraseSync.waitUntilIdle()
         await self.tagWriter.waitUntilIdle()
-        await self.tagWriter.flushRatings()
+        // Before the ratings: writing many files can outlast the time the app has to quit.
         await self.rekordboxExporter.stop()
+        await self.tagWriter.flushRatings()
         await self.watcher.stop()
         self.watchedURLs.removeAll()
         await self.index.stop()
@@ -253,6 +255,7 @@ actor LibraryEngine {
             let isAvailable = await (try? self.store.roots())?.first { $0.id == rootID }?.isAvailable ?? false
             if isAvailable, self.availableRoots.insert(rootID).inserted {
                 self.tagWriter.requestAutomaticWrite()
+                self.tagWriter.resumeRatingWrites()
             } else if !isAvailable {
                 self.availableRoots.remove(rootID)
             }

@@ -85,6 +85,31 @@ final class PlaylistRowRatingTests: XCTestCase {
         XCTAssertEqual(self.manager.currentIndex, playing)
     }
 
+    func testSecondClickNeverRatesARowThatMovedUnderThePointer() throws {
+        try self.click(star: 4, row: 2)
+        self.manager.tracks.reverse()
+        try self.click(star: 4, row: 2, clicks: 2)
+        XCTAssertEqual((0 ..< 10).map(self.stars), [0, 0, 4, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    func testDoubleClickThatSlipsOffTheStarsNeverPlays() throws {
+        let playing = self.manager.currentIndex
+        try self.click(star: 5, row: 2)
+        var beside = self.point(star: 1, row: 2)
+        beside.x -= AmpXStars.pitch
+        try self.rows.mouseDown(with: self.event(.leftMouseDown, beside, clicks: 2))
+        try self.rows.mouseUp(with: self.event(.leftMouseUp, beside, clicks: 2))
+        XCTAssertEqual(self.manager.currentIndex, playing)
+        XCTAssertEqual(self.stars(2), 5)
+    }
+
+    func testClearingShowsAtOnce() throws {
+        try self.click(star: 3, row: 1)
+        try self.click(star: 3, row: 1)
+        try self.rows.mouseMoved(with: self.event(.mouseMoved, self.point(star: 3, row: 1)))
+        XCTAssertNil(self.rows.hoveredStar)
+    }
+
     func testReleasingElsewhereDoesNothing() throws {
         try self.rows.mouseDown(with: self.event(.leftMouseDown, self.point(star: 4, row: 2)))
         try self.rows.mouseUp(with: self.event(.leftMouseUp, self.point(star: 4, row: 3)))
@@ -102,7 +127,7 @@ final class PlaylistRowRatingTests: XCTestCase {
 
     func testHoverFollowsPointerAndEndsOnExit() throws {
         try self.rows.mouseMoved(with: self.event(.mouseMoved, self.point(star: 3, row: 1)))
-        XCTAssertEqual(self.rows.hoveredStar, .init(row: 1, star: 3))
+        XCTAssertEqual(self.rows.hoveredStar?.star, 3)
         try self.rows.mouseMoved(with: self.event(.mouseMoved, NSPoint(x: 60, y: 30)))
         XCTAssertNil(self.rows.hoveredStar)
         try self.rows.mouseMoved(with: self.event(.mouseMoved, self.point(star: 5, row: 0)))

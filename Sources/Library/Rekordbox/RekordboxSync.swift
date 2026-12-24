@@ -183,6 +183,11 @@ actor RekordboxSync {
         for (root, file) in due.sorted(by: { $0.file.stamp.modifiedAt < $1.file.stamp.modifiedAt }) {
             guard !self.stopped, !Task.isCancelled else { return }
             let source = sources[root.id]
+            // An old export left beside the last one would bring back old ratings.
+            if let imported = source?.stamp, file.stamp.modifiedAt < imported.modifiedAt {
+                syncLogger.info("\(file.name, privacy: .public) is older than the last import; ignored")
+                continue
+            }
             let unchanged = source?.isPresent == true && source?.fileName == file.name && source?.stamp == file.stamp
             if unchanged, !forced.contains(root.id) {
                 continue

@@ -55,7 +55,7 @@ In every library folder that holds a rekordbox export, AmpX keeps a file named `
 Set it up once, in rekordbox's **Preferences → Advanced**:
 
 1. **Database → rekordbox xml → Imported Library:** choose `AmpX for rekordbox.xml`. The file appears once AmpX has read your first export (see Automix, steps 1 and 2).
-2. **Others → XML Auto Export:** turn it on and choose the same folder. Each time you quit rekordbox it saves `rekordbox.xml` there, and AmpX reads whichever export is newest.
+2. **Others → XML Auto Export:** turn it on and choose the same folder. Each time you quit rekordbox it saves `rekordbox.xml` there, and AmpX reads whichever export is newest. It ignores one older than the last it read.
 
 Then, whenever the library's footer says `TO IMPORT`:
 
@@ -65,7 +65,7 @@ Then, whenever the library's footer says `TO IMPORT`:
 
 Cues, beat grids, comments and genres stay as they are. The title, artist, track and disc numbers and play count go back to what the last export said, so quit rekordbox after editing those and before importing.
 
-Ratings changed in rekordbox reach AmpX with the next export. If you changed the same track in both, AmpX's rating wins.
+Ratings changed in rekordbox reach AmpX with the next export. If you changed the same track in both since the last export, AmpX's rating wins.
 
 ## Automix
 
