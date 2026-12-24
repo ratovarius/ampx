@@ -1,0 +1,122 @@
+# Lights: AmpX drives Lightkey over MIDI
+
+**Date:** 2026-12-24
+**Status:** Ready to plan. The user chose the approach (§ Approaches). Items marked *(my call)* were not discussed with them.
+**Branch:** `feature/lights-midi` from `develop`, in its own worktree. The main checkout and the other worktrees are in use.
+**Related:** [DJ mode](./2026-09-11-dj-mode-design.md) (this reverses "no MIDI" in its *Non-goals*, for output only), [Automix window](./2026-12-22-automix-window-design.md)
+
+## Intent
+
+The user has two moving-head lights controlled by Lightkey on this Mac and wants them to move together, in time with the music. rekordbox can share only tempo and beat. AmpX also knows each track's sections and its next mix, so the lights can react to builds, drops, breakdowns and bass swaps.
+
+**Success:** with Automix playing, the lights stay on the beat through a whole mix, and the look changes on the first beat of each build, drop and breakdown without the user touching anything.
+
+**Priority:** the user's gig is played from **rekordbox**, not AmpX (see the Practice Decks design on `feature/practice-decks`), so this feature is not needed for it. Do not disturb `feature/practice-decks`, and expect a merge with it in `AutomixCoordinator.swift`.
+
+## Goals
+
+- AmpX publishes a virtual MIDI source named **AmpX**.
+- It sends MIDI Beat Clock that follows the audible track's beat grid, at the tempo it is heard at.
+- It sends a note when the section changes, a mix starts or ends, and the bass swaps.
+- One menu item, **Playback ▸ Lights**, off by default and remembered *(my call)*. Off means no MIDI source exists.
+
+## Non-goals (v1)
+
+- DMX, Art-Net or any light, color or position in AmpX. All looks live in Lightkey.
+- MIDI input or controllers.
+- Practice Decks as a source. Keep the sender independent of Automix so they can be added later.
+- Beat detection for tracks without a beat grid.
+- A window or settings beyond the menu item.
+
+## Approaches
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| **MIDI to Lightkey** | Looks are designed once, visually, and also work with rekordbox | **Chosen** |
+| Straight to the user's DMX bridge script | Skips Lightkey, but every look must be written in code | Rejected |
+| AmpX drives the USB adapter | Most work, needs a new entitlement, and Lightkey can't use the adapter at the same time | Rejected |
+
+## What was tested (2026-12-24)
+
+A throwaway app with only the `app-sandbox` entitlement created a virtual source with `MIDISourceCreateWithProtocol` (`._1_0`) and sent Start, then 24 clocks per beat, with `MIDIReceivedEventList`. Lightkey 6.2.1 listed it by name, showed "Receiving" and read the correct 126 bpm. **No new entitlement is needed.** Each message was sent about 20 ms early with its exact host time as the timestamp.
+
+Not tested: notes, tempo changes, whether Start sets Lightkey's downbeat, and the delay between the sound and the light.
+
+## The MIDI contract
+
+This is the interface with the Lightkey project. Change it only together with the user. Notes are on **channel 1**, velocity 127 *(my call)*.
+
+| Message | Meaning | Lightkey side |
+|---|---|---|
+| Clock (`F8`), 24 per beat | The audible beat | Beat source: AmpX |
+| Start (`FA`) | The next clock is a downbeat | |
+| Stop (`FC`) | Paused, stopped, or no beat grid | |
+| Note 60, short | Downbeat, sent with every Start and at every section change | *Sync Downbeat* action |
+| Note 61, held | Playing, but the track has no beat grid | Home look |
+| Note 62, held | **Groove**: intro, verse, outro, or sections unknown | Groove look |
+| Note 63, held | **Build** | Build look |
+| Note 64, held | **Drop** | Drop look |
+| Note 65, held | **Break** | Break look |
+| Note 66, held | A mix is running, from its start to its end | Optional |
+| Note 67, short | The bass swap | Optional |
+
+"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused or stopped, or when Lights is turned off, release every held note. A short note is Note On, then Note Off 50 ms later.
+
+## Behaviour
+
+- **Which track:** the live one, as in `MixClock`: `now`, then `next` once `hasSwitched` is true.
+- **Tempo:** `grid.localBPM × rate`, including Automix's easing back to the track's own tempo.
+- **Bass swap in a beat-matched mix:** the clock continues without a Stop or a gap.
+- **Seek, a new track without a beat-matched mix, resume:** Stop, then Start at the next bar line.
+- **Sections:** change on the phrase's own beat, not on the next timer tick.
+
+| rekordbox phrase kind | High mood (1) | Mid (2) and low (3) mood |
+|---|---|---|
+| 1 | Intro → Groove | Intro → Groove |
+| 2 | Up → Build | Verse → Groove |
+| 3 | Down → Break | Verse → Groove |
+| 4 | – | Verse → Groove |
+| 5 | Chorus → Drop | Verse → Groove |
+| 6 | Outro → Groove | Verse → Groove |
+| 7 | – | Verse → Groove |
+| 8 | – | Bridge → Break |
+| 9 | – | Chorus → Drop |
+| 10 | – | Outro → Groove |
+
+Source for the kinds: [Deep Symmetry, song structure tag](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/anlz.html). It is a third-party description. Check the mapping against rekordbox's own phrase display for a few of the user's tracks before relying on it.
+
+## How it fits the code
+
+Checked on `develop` at `ef32590`.
+
+1. **Keep the section kinds.** `RekordboxAnalysisFile.phrases(ext:)` reads each kind but stores only `intro`, `outro` or `other`. `RekordboxPhraseKind` needs the kinds above. `MixPoints` tests for `.intro`; its results must not change.
+2. **Refresh stored phrases.** They are packed in `LibraryTrack.phrases` with `packVersion = 1`, `unpack` rejects any other version, and `RekordboxPhraseSync.check` skips files whose stamp has not changed. Raising the version alone would therefore leave every track without phrases, which also breaks Automix's mix points. Rows with an old version must be read again, and version 1 must stay readable until they are.
+3. **Let the sender see the phrases.** `AutomixStatus.Deck` has the grid but not the phrases, although `AutomixTrack` has both.
+4. **Work with Automix off.** `AutomixCoordinator.tick()` then loads the live track only while its window is open (`isShown`). Lights being on must count too.
+5. **Timing.** `AudioPlayer.liveClock(at:)` gives the position and rate at a host time. The coordinator's 250 ms tick is too coarse to place beats: use it to learn state, and schedule from the clock. Send only a short way ahead, so a pause or seek doesn't leave wrong beats queued.
+6. **Menu:** `AmpXMenuCatalog`, `AmpXMenuBuilder` and `AmpXApplicationController`, next to the Automix items.
+
+Suggested shape *(my call)*: a pure `LightsTimeline` that turns a status, position and rate into timed messages, and a small `LightsMIDISender` that owns CoreMIDI. Nearly all tests then need no MIDI.
+
+## Checks
+
+Follow `AGENTS.md` and `docs/PROCESS.md`. Add tests for:
+
+- 24 clocks per beat at a fixed tempo, across a tempo change within the grid, and while easing.
+- No gap or doubled beat across a beat-matched bass swap.
+- Stop and Start on pause, seek and a track without a grid.
+- Exactly one of notes 61 to 65 held while playing, and none after a stop.
+- Every phrase kind and mood in the table.
+- Phrases stored as version 1 still work, and are read again and upgraded.
+- `MixPoints` results unchanged.
+
+Then check with the user, in Lightkey: tempo and beat over a full mix, and whether the light lands on the beat by eye. If it is consistently early or late, add one fixed offset. Don't guess a value in advance.
+
+## Open questions for the user
+
+1. Should an outro look like Groove, or calmer, like Break?
+2. When paused, should the lights hold still (as specified) or go to Home?
+
+## Prompt for the agent
+
+> Read `AGENTS.md` and the four docs it lists, then `/Users/santiagorodriguez/ampx/docs/superpowers/specs/2026-12-24-lights-midi-design.md`. Create the worktree and branch it names, copy the spec into it and commit it there (`docs/superpowers/` is git-ignored, so it needs `git add -f`, like the other specs). Ask me its open questions, write the implementation plan, and wait for my OK before you write code. The spec's MIDI contract is shared with my Lightkey project: don't change it without asking me.
