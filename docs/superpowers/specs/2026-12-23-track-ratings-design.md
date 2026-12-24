@@ -103,7 +103,7 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 
 ## How it fits
 
-- **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`. The migration clears the export's stamp, so the next check reads it again and fills the field. nil means "not in the latest export". `rekordboxEntry` keeps the values that changed tracks repeat. Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
+- **Schema V4 and V5:** V4 adds `rekordboxRating: Int?` to `LibraryTrack`, V5 `rekordboxEntry: Data?`. Each migration clears the export's stamp, so the next check reads it again and fills them. nil means "not in the latest export". `rekordboxEntry` keeps the values that changed tracks repeat. Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
 - **`RekordboxImportPlanner`:** the three-way rule replaces the current one, where a user rating is never updated.
 - **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
 - **Outside ratings:** a small JSON file beside the library store (path, fingerprint, rating), not a SwiftData model, so rating works before any Library folder exists.

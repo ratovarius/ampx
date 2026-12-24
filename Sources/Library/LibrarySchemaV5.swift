@@ -1,10 +1,8 @@
-@testable import AmpX
 import Foundation
 import SwiftData
 
-/// Test-only V5 (spec: "Schema versioning"): the shipped V4 plus one optional field, reached by a custom stage
-/// whose `didMigrate` stamps `schemaVersion = 5`. Never shipped; proves a store can move past the newest shipped schema.
-enum LibraryTestSchemaV5: VersionedSchema {
+/// V4 plus what the latest rekordbox export says about a track, sent back with a changed rating (track ratings spec).
+enum LibrarySchemaV5: VersionedSchema {
     static let versionIdentifier = Schema.Version(5, 0, 0)
     static var models: [any PersistentModel.Type] {
         [LibraryRoot.self, LibraryTrack.self, RekordboxSource.self]
@@ -13,11 +11,13 @@ enum LibraryTestSchemaV5: VersionedSchema {
     @Model
     final class LibraryRoot {
         @Attribute(.unique) var id: UUID
+        /// Security-scoped folder bookmark; refreshed when resolution reports stale.
         var bookmark: Data
         var displayPath: String
         var isAvailable: Bool
         var unreadableFolderCount: Int
         var addedAt: Date
+        /// Set only by a complete walk.
         var lastCompletedScanAt: Date?
 
         init(id: UUID, bookmark: Data, displayPath: String, addedAt: Date) {
@@ -63,8 +63,11 @@ enum LibraryTestSchemaV5: VersionedSchema {
         var playCount: Int
         var rating: Int
         var isMissing: Bool
+        /// Where `bpm` / `musicalKey` came from (rekordbox sync spec § Data model); rekordbox wins over tags.
         var analysisSource: AnalysisSource?
+        /// Derived from `musicalKey` on every write.
         var camelotKey: String?
+        /// JSON of `[RekordboxBeat]`, stored for DJ mode's auto-mix.
         var beatGrid: Data?
         var label: String?
         var remixer: String?
@@ -72,17 +75,35 @@ enum LibraryTestSchemaV5: VersionedSchema {
         var grouping: String?
         var mix: String?
         var ratingSource: RatingSource?
+        /// rekordbox's own count, replaced on each sync; never merged into `playCount`.
         var rekordboxPlayCount: Int = 0
+        /// Packed `RekordboxCues`; stored for later cue UI, never displayed in this revision.
         var cues: Data?
+        /// `(max − min) / median` of the beatgrid's BPMs, in percent; recomputed whenever `beatGrid` changes.
         var tempoSpread: Double?
+        /// Packed `RekordboxPhraseAnalysis` from rekordbox's ANLZ files.
         var phrases: Data?
+        /// JSON `RekordboxFileStamp` of the `.EXT` file `phrases` came from.
         var phrasesStamp: Data?
+        /// AmpX's per-bar energy scan (DJ mode delivery 2).
         var mixScan: Data?
+        /// Hash of the tag values last written to, or confirmed in, the file.
         var tagsWrittenHash: Data?
+        /// The stars in the latest rekordbox export; nil when the export doesn't hold this track.
         var rekordboxRating: Int?
-        var testOnlyField: String?
+        /// JSON `RekordboxEntry` from that export.
+        var rekordboxEntry: Data?
 
-        init(id: UUID, rootID: UUID, relativePath: String, title: String, artist: String) {
+        init(
+            id: UUID,
+            rootID: UUID,
+            relativePath: String,
+            title: String,
+            artist: String,
+            fileSize: Int64,
+            contentModifiedAt: Date,
+            dateAdded: Date
+        ) {
             self.id = id
             self.rootID = rootID
             self.relativePath = relativePath
@@ -92,28 +113,31 @@ enum LibraryTestSchemaV5: VersionedSchema {
             self.album = ""
             self.albumArtist = ""
             self.duration = 0
-            self.fileSize = 0
-            self.contentModifiedAt = .distantPast
+            self.fileSize = fileSize
+            self.contentModifiedAt = contentModifiedAt
             self.bitrate = 0
             self.bitrateIsDerived = false
             self.sampleRate = 0
             self.channels = 0
             self.codec = ""
-            self.dateAdded = .distantPast
+            self.dateAdded = dateAdded
             self.playCount = 0
             self.rating = 0
             self.isMissing = false
         }
     }
 
+    /// The rekordbox export found at a root's top level, and the state of its last import.
     @Model
     final class RekordboxSource {
         @Attribute(.unique) var rootID: UUID
         var fileName: String
+        /// False once the export is gone; values and report are kept.
         var isPresent: Bool
         var stampSize: Int64?
         var stampModifiedAt: Date?
         var lastImportAt: Date?
+        /// JSON of `RekordboxSyncReport`.
         var lastReport: Data?
 
         init(rootID: UUID, fileName: String) {
@@ -123,34 +147,24 @@ enum LibraryTestSchemaV5: VersionedSchema {
         }
     }
 
-    enum MigrationPlan: SchemaMigrationPlan {
-        static var schemas: [any VersionedSchema.Type] {
-            LibraryMigrationPlan.schemas + [LibraryTestSchemaV5.self]
+    /// V4 → V5: stamp the version. An unchanged export is read again, to learn each row's entry.
+    static let migrateFromV4 = MigrationStage.custom(
+        fromVersion: LibrarySchemaV4.self,
+        toVersion: LibrarySchemaV5.self,
+        willMigrate: nil,
+        didMigrate: { context in
+            for track in try context.fetch(FetchDescriptor<LibraryTrack>()) {
+                track.schemaVersion = 5
+            }
+            for source in try context.fetch(FetchDescriptor<RekordboxSource>()) {
+                source.stampSize = nil
+                source.stampModifiedAt = nil
+            }
+            try context.save()
         }
-
-        static var stages: [MigrationStage] {
-            LibraryMigrationPlan.stages + [
-                .custom(
-                    fromVersion: LibrarySchemaV4.self,
-                    toVersion: LibraryTestSchemaV5.self,
-                    willMigrate: nil,
-                    didMigrate: { context in
-                        for track in try context.fetch(FetchDescriptor<LibraryTestSchemaV5.LibraryTrack>()) {
-                            track.schemaVersion = 5
-                        }
-                        try context.save()
-                    }
-                ),
-            ]
-        }
-    }
-
-    static func makeContainer(url: URL) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: LibraryTestSchemaV5.self)
-        return try ModelContainer(
-            for: schema,
-            migrationPlan: MigrationPlan.self,
-            configurations: ModelConfiguration(schema: schema, url: url)
-        )
-    }
+    )
 }
+
+typealias LibraryRoot = LibrarySchemaV5.LibraryRoot
+typealias LibraryTrack = LibrarySchemaV5.LibraryTrack
+typealias RekordboxSource = LibrarySchemaV5.RekordboxSource

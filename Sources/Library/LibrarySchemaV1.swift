@@ -102,11 +102,11 @@ enum LibrarySchemaV1: VersionedSchema {
 
 enum LibraryMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [LibrarySchemaV1.self, LibrarySchemaV2.self, LibrarySchemaV3.self, LibrarySchemaV4.self]
+        [LibrarySchemaV1.self, LibrarySchemaV2.self, LibrarySchemaV3.self, LibrarySchemaV4.self, LibrarySchemaV5.self]
     }
 
     static var stages: [MigrationStage] {
-        [LibrarySchemaV2.migrateFromV1, LibrarySchemaV3.migrateFromV2, LibrarySchemaV4.migrateFromV3]
+        [LibrarySchemaV2.migrateFromV1, LibrarySchemaV3.migrateFromV2, LibrarySchemaV4.migrateFromV3, LibrarySchemaV5.migrateFromV4]
     }
 }
 
@@ -119,7 +119,7 @@ enum LibraryContainerFactory {
     /// `nil` URL keeps the store in memory (tests). Always applies `LibraryMigrationPlan`.
     /// An open failure propagates; the store is never deleted or replaced to recover.
     static func make(url: URL?) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: LibrarySchemaV4.self)
+        let schema = Schema(versionedSchema: LibrarySchemaV5.self)
         let configuration: ModelConfiguration
         if let url {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

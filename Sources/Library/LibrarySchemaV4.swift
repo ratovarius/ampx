@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// V3 plus the rating and entry rekordbox last had, for merging ratings changed on either side (track ratings spec).
+/// V3 plus the rating rekordbox last had, for merging ratings changed on either side (track ratings spec).
 enum LibrarySchemaV4: VersionedSchema {
     static let versionIdentifier = Schema.Version(4, 0, 0)
     static var models: [any PersistentModel.Type] {
@@ -91,8 +91,6 @@ enum LibrarySchemaV4: VersionedSchema {
         var tagsWrittenHash: Data?
         /// The stars in the latest rekordbox export; nil when the export doesn't hold this track.
         var rekordboxRating: Int?
-        /// JSON `RekordboxEntry` from that export.
-        var rekordboxEntry: Data?
 
         init(
             id: UUID,
@@ -164,7 +162,3 @@ enum LibrarySchemaV4: VersionedSchema {
         }
     )
 }
-
-typealias LibraryRoot = LibrarySchemaV4.LibraryRoot
-typealias LibraryTrack = LibrarySchemaV4.LibraryTrack
-typealias RekordboxSource = LibrarySchemaV4.RekordboxSource
