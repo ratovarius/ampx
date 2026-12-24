@@ -1,7 +1,7 @@
 # Lights: AmpX drives Lightkey over MIDI
 
 **Date:** 2026-12-24
-**Status:** Ready to plan. The user chose the approach (§ Approaches). Items marked *(my call)* were not discussed with them.
+**Status:** Planned in [the implementation plan](../plans/2026-12-24-lights-midi.md). The user chose the approach (§ Approaches) and answered the open questions (§ Decisions). Items marked *(my call)* were not discussed with them.
 **Branch:** `feature/lights-midi` from `develop`, in its own worktree. The main checkout and the other worktrees are in use.
 **Related:** [DJ mode](./2026-09-11-dj-mode-design.md) (this reverses "no MIDI" in its *Non-goals*, for output only), [Automix window](./2026-12-22-automix-window-design.md)
 
@@ -51,7 +51,7 @@ This is the interface with the Lightkey project. Change it only together with th
 | Clock (`F8`), 24 per beat | The audible beat | Beat source: AmpX |
 | Start (`FA`) | The next clock is a downbeat | |
 | Stop (`FC`) | Paused, stopped, or no beat grid | |
-| Note 60, short | Downbeat, sent with every Start and at every section change | *Sync Downbeat* action |
+| Note 60, short | Downbeat, sent with every Start, and when the look changes on beat 1 of a bar | *Sync Downbeat* action |
 | Note 61, held | Playing, but the track has no beat grid | Home look |
 | Note 62, held | **Groove**: intro, verse, outro, or sections unknown | Groove look |
 | Note 63, held | **Build** | Build look |
@@ -60,7 +60,7 @@ This is the interface with the Lightkey project. Change it only together with th
 | Note 66, held | A mix is running, from its start to its end | Optional |
 | Note 67, short | The bass swap | Optional |
 
-"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused or stopped, or when Lights is turned off, release every held note. A short note is Note On, then Note Off 50 ms later.
+"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, or when Lights is turned off, release every held note. A short note is Note On, then Note Off 50 ms later.
 
 ## Behaviour
 
@@ -90,7 +90,7 @@ Source for the kinds: [Deep Symmetry, song structure tag](https://djl-analysis.d
 Checked on `develop` at `ef32590`.
 
 1. **Keep the section kinds.** `RekordboxAnalysisFile.phrases(ext:)` reads each kind but stores only `intro`, `outro` or `other`. `RekordboxPhraseKind` needs the kinds above. `MixPoints` tests for `.intro`; its results must not change.
-2. **Refresh stored phrases.** They are packed in `LibraryTrack.phrases` with `packVersion = 1`, `unpack` rejects any other version, and `RekordboxPhraseSync.check` skips files whose stamp has not changed. Raising the version alone would therefore leave every track without phrases, which also breaks Automix's mix points. Rows with an old version must be read again, and version 1 must stay readable until they are.
+2. **Refresh stored phrases.** They are packed in `LibraryTrack.phrases` with `packVersion = 1`, `unpack` rejects any other version, and `RekordboxPhraseSync.check` skips files whose stamp has not changed. Raising the version alone would therefore leave every track without phrases, which also breaks Automix's mix points. Rows with an old version must be read again, and version 1 must stay readable until they are. The installed app and the other branches open the same library: store the format in the stamp too, so they also read again what they can't unpack.
 3. **Let the sender see the phrases.** `AutomixStatus.Deck` has the grid but not the phrases, although `AutomixTrack` has both.
 4. **Work with Automix off.** `AutomixCoordinator.tick()` then loads the live track only while its window is open (`isShown`). Lights being on must count too.
 5. **Timing.** `AudioPlayer.liveClock(at:)` gives the position and rate at a host time. The coordinator's 250 ms tick is too coarse to place beats: use it to learn state, and schedule from the clock. Send only a short way ahead, so a pause or seek doesn't leave wrong beats queued.
@@ -112,10 +112,13 @@ Follow `AGENTS.md` and `docs/PROCESS.md`. Add tests for:
 
 Then check with the user, in Lightkey: tempo and beat over a full mix, and whether the light lands on the beat by eye. If it is consistently early or late, add one fixed offset. Don't guess a value in advance.
 
-## Open questions for the user
+## Decisions (2026-12-24)
 
-1. Should an outro look like Groove, or calmer, like Break?
-2. When paused, should the lights hold still (as specified) or go to Home?
+The user's answers, already applied above:
+
+1. An outro looks like Groove.
+2. When paused, the look freezes: Stop is sent and its note stays held. The first draft released it.
+3. Note 60 is sent at a section change only when the look changes and the beat is a downbeat. In the user's 2,222 analysed tracks, about 2% of phrases start off beat 1, where it would move Lightkey's downbeat, and about half of phrase changes keep the same look.
 
 ## Prompt for the agent
 
