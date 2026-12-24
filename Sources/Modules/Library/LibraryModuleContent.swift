@@ -76,6 +76,9 @@ final class LibraryModuleContent: AmpXModuleContent {
     let emptyButton: AmpXButton
     private(set) var rekordboxState = RekordboxSyncState(status: .hidden, sources: [])
     private var rekordboxTask: Task<Void, Never>?
+    /// Per library folder, the tracks waiting for an import in rekordbox.
+    private var rekordboxPending: [UUID: [String]] = [:]
+    private var pendingTask: Task<Void, Never>?
 
     private(set) var filter = LibraryFilterState()
     private(set) var model: LibraryBrowserModel?
@@ -212,6 +215,7 @@ final class LibraryModuleContent: AmpXModuleContent {
                 self.attach(model: model)
                 if let engine = self.controller?.engine {
                     self.startTask { await $0.attachRekordbox(engine.rekordbox.states()) }
+                    self.startTask { await $0.attachRekordboxPending(engine.rekordboxExporter.pending()) }
                 }
             }
         case let .failed(message):
@@ -259,6 +263,8 @@ final class LibraryModuleContent: AmpXModuleContent {
     func windowDidClose() {
         self.rekordboxTask?.cancel()
         self.rekordboxTask = nil
+        self.pendingTask?.cancel()
+        self.pendingTask = nil
         self.model?.stop()
         self.model = nil
         self.modelObservations.removeAll()
@@ -296,7 +302,8 @@ final class LibraryModuleContent: AmpXModuleContent {
             progress: Self.displayedProgress(self.model?.progress),
             missing: self.model?.unavailableTotal ?? 0,
             showingMissing: self.filter.showMissing,
-            rekordbox: self.rekordboxState.status
+            rekordbox: self.rekordboxState.status,
+            toImport: self.rekordboxPending.values.reduce(0) { $0 + $1.count }
         )
     }
 
@@ -338,9 +345,19 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
     }
 
+    func attachRekordboxPending(_ pending: AsyncStream<[UUID: [String]]>) {
+        self.pendingTask?.cancel()
+        self.pendingTask = Task { [weak self] in
+            for await paths in pending {
+                self?.rekordboxPending = paths
+                self?.updateFooter()
+            }
+        }
+    }
+
     func showRekordboxReport(rootID: UUID) {
         guard let report = self.rekordboxState.sources.first(where: { $0.rootID == rootID })?.lastReport else { return }
-        self.reportView.show(report, tags: self.tagWriter?.lastReport())
+        self.reportView.show(report, tags: self.tagWriter?.lastReport(), toImport: self.rekordboxPending[rootID] ?? [])
         self.reportView.isHidden = false
     }
 

@@ -4,6 +4,7 @@
 **Status:** Delivery 1 implemented on `feature/dj-mode-library-data` (PR #16); Delivery 2 (Automix) implemented on `feature/dj-mode-automix`, pending the listening check
 **Depends on:** [Music Library](./2026-09-11-music-library-design.md), [Library Module](./2026-09-27-library-module-design.md) and [rekordbox Collection Sync](./2026-09-28-rekordbox-sync-design.md), all merged to `develop` in PR #15 (`502b1aa`)
 **Related:** [2026-09-03-spectrum-signal-path-design.md](./2026-09-03-spectrum-signal-path-design.md) (tap point)
+**Changed by:** [Track ratings](./2026-12-23-track-ratings-design.md) (2026-12-24): ratings are written into files and offered to rekordbox as an XML.
 
 ## Goal
 

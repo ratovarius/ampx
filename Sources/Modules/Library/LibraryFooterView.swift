@@ -57,12 +57,18 @@ final class LibraryFooterView: AmpXDrawingView {
     }
 
     /// nil hides the indicator: `.hidden` means no library folder has a rekordbox export.
-    static func rekordboxText(_ status: RekordboxSyncStatus, now: Date = Date(), calendar: Calendar = .current) -> String? {
+    static func rekordboxText(
+        _ status: RekordboxSyncStatus,
+        toImport: Int = 0,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String? {
         switch status {
         case .hidden: nil
         case .syncing: "REKORDBOX SYNCING"
         case let .idle(lastSync):
-            lastSync.map { "REKORDBOX " + LibraryFormatting.syncTime($0, now: now, calendar: calendar).uppercased() } ?? "REKORDBOX"
+            (lastSync.map { "REKORDBOX " + LibraryFormatting.syncTime($0, now: now, calendar: calendar).uppercased() } ?? "REKORDBOX")
+                + (toImport > 0 ? " · \(LibraryFormatting.grouped(toImport)) TO IMPORT" : "")
         }
     }
 
@@ -72,9 +78,10 @@ final class LibraryFooterView: AmpXDrawingView {
         progress: ScanProgress?,
         missing: Int,
         showingMissing: Bool,
-        rekordbox: RekordboxSyncStatus = .hidden
+        rekordbox: RekordboxSyncStatus = .hidden,
+        toImport: Int = 0
     ) {
-        let rekordboxText = Self.rekordboxText(rekordbox)
+        let rekordboxText = Self.rekordboxText(rekordbox, toImport: toImport)
         self.rekordboxButton.isHidden = rekordboxText == nil
         self.rekordboxButton.label = rekordboxText ?? ""
         needsLayout = true
@@ -95,12 +102,12 @@ final class LibraryFooterView: AmpXDrawingView {
         needsDisplay = true
     }
 
-    private var summaryRect: CGRect {
+    var summaryRect: CGRect {
         let text = AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize).measuredSize(skin: skin)
         return CGRect(x: 0, y: 3, width: text.width + Self.summaryInset * 2, height: bounds.height - 6)
     }
 
-    private var lampRect: CGRect {
+    var lampRect: CGRect {
         CGRect(x: self.summaryRect.maxX + 16, y: bounds.midY - 4, width: 8, height: 8)
     }
 
@@ -116,7 +123,10 @@ final class LibraryFooterView: AmpXDrawingView {
         let height: CGFloat = 28
         let y = (bounds.height - height) / 2
         var x = bounds.width - Self.gripClearance
-        let buttons = [(self.enqueueButton, CGFloat(96)), (self.rootsButton, 88), (self.rekordboxButton, 150), (self.missingButton, 120)]
+        let rekordboxWidth = max(150, ceil(self.rekordboxButton.labelRect.width) + 24)
+        let buttons = [
+            (self.enqueueButton, CGFloat(96)), (self.rootsButton, 88), (self.rekordboxButton, rekordboxWidth), (self.missingButton, 120),
+        ]
         for (button, width) in buttons where !button.isHidden {
             x -= width
             button.frame = CGRect(x: x, y: y, width: width, height: height)
