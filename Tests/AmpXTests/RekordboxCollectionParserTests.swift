@@ -61,6 +61,21 @@ final class RekordboxCollectionParserTests: XCTestCase {
         XCTAssertNil(try self.track(named: "#DESCONOCIDO", in: collection).label)
     }
 
+    func testKeepsWhatAnImportWouldReset() throws {
+        let xml = #"""
+        <DJ_PLAYLISTS><PRODUCT Name="rekordbox"/><COLLECTION>
+        <TRACK Name="A &amp; B" Artist="C" TrackNumber="7" DiscNumber="2" PlayCount="3" Location="file://localhost/x/%C3%91%20%231.mp3"/>
+        <TRACK Location="file://localhost/x/b.mp3"/>
+        </COLLECTION></DJ_PLAYLISTS>
+        """#
+        XCTAssertEqual(try RekordboxCollectionParser.parse(Data(xml.utf8)).tracks.map(\.entry), [
+            RekordboxEntry(
+                location: "file://localhost/x/%C3%91%20%231.mp3", title: "A & B", artist: "C", trackNumber: 7, discNumber: 2, playCount: 3
+            ),
+            RekordboxEntry(location: "file://localhost/x/b.mp3", title: "", artist: "", trackNumber: 0, discNumber: 0, playCount: 0),
+        ])
+    }
+
     func testCommonAttributes() throws {
         let track = try self.track(named: "Kasambila", in: self.parsedFixture())
         XCTAssertEqual(track.path, "/AmpXFixture/Music/MUSICA/PEN/GHIMMEL/BEDOUIN/Stavroz/Kasambila/03 Kasambila (Original Mix).aiff")

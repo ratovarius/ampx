@@ -83,8 +83,8 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 
 - **File:** `AmpX for rekordbox.xml`, at the top level of the folder that holds the export. Its path never changes, because rekordbox's setting points to it. The existing discovery ignores it: its `PRODUCT` name is `AmpX`, not `rekordbox`.
 - **Format:** `DJ_PLAYLISTS` with a `COLLECTION` and one playlist node. `Rating` is stars × 51. `Location` is `file://localhost` plus the percent-encoded path, with `#` encoded.
-- **New tracks** carry title, artist, album, genre, duration, size and rating.
-- **Changed tracks** carry only what identifies them (location, title, artist) and the rating, so nothing else can overwrite rekordbox's data.
+- **New tracks** carry title, artist, album, genre, track number, duration, size and rating.
+- **Changed tracks** carry the rating and what the latest export says about them: location, title, artist, track number, disc number and play count. An import would otherwise replace the title and reset the three numbers. If any of these is edited in rekordbox after its last export, the import puts the exported value back.
 - **Written** atomically after a rating change, a sync or a scan, once changes settle, and only when the content differs. That stops a loop with the folder watcher. An empty playlist is written too, so rekordbox never shows old entries.
 
 ### The rating in the file
@@ -103,7 +103,7 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 
 ## How it fits
 
-- **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`. The migration clears the export's stamp, so the next check reads it again and fills the field. nil means "not in the latest export". Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
+- **Schema V4:** adds `rekordboxRating: Int?` to `LibraryTrack`. The migration clears the export's stamp, so the next check reads it again and fills the field. nil means "not in the latest export". `rekordboxEntry` keeps the values that changed tracks repeat. Until then, rows whose `ratingSource` is `.rekordbox` use their current rating as the last seen value; all others use 0.
 - **`RekordboxImportPlanner`:** the three-way rule replaces the current one, where a user rating is never updated.
 - **`RekordboxExportWriter` (new, pure):** rows in, XML out. A small owner beside `RekordboxSync` decides when to write.
 - **Outside ratings:** a small JSON file beside the library store (path, fingerprint, rating), not a SwiftData model, so rating works before any Library folder exists.
@@ -112,13 +112,13 @@ A track seen in an export for the first time counts as unrated in rekordbox befo
 
 ## Checks before building the UI
 
-Done first, on copies of real tracks. Any of these can change the design.
+Done on rekordbox 7.3.0 (2026-12-24) with copies of four of the user's tracks and one new file, comparing exports before and after each import.
 
-1. **An import keeps the rest.** A track with cues, a beatgrid, comments, a genre and a colour, imported from an XML with only the rating, keeps all of them. **If not,** changed tracks copy their whole `TRACK` element from the latest export and replace only `Rating`.
-2. **WAV, MP3 and AIFF** take the rating from an XML.
-3. **New tracks** imported from the XML get their artwork and the tags the XML leaves out.
-4. **Refreshing:** whether rekordbox rereads a changed XML by itself, with its refresh button, or only after a restart. The guide says which.
-5. **Auto-export** can save into `~/Music/DJ` over `collection.xml`; its field is labelled for Dropbox. If it can't, the user exports by hand.
+1. **An import keeps the rest, except three numbers.** Hot cues, beatgrid, key, comment, genre, album, year and colour stay when the XML leaves them out. `TrackNumber`, `DiscNumber` and `PlayCount` go to 0, and `Name` replaces the title. So changed tracks repeat those values from the latest export.
+2. **WAV, MP3, AIFF and FLAC** take the rating from an XML, including names with accents, `#` and `&`. No duplicates.
+3. **New tracks** get the tags the XML leaves out from their file, except the track number, which the XML therefore carries. Artwork is not checked: the test file had none.
+4. **Refreshing:** rekordbox does not reread a changed XML by itself. The refresh icon beside `rekordbox xml` does it; no restart is needed.
+5. **Auto-export** asks for a folder, not a file. When rekordbox quits it writes `rekordbox.xml` there, replacing an existing one. In `~/Music/DJ` that file sits beside `collection.xml`, and AmpX reads the newest.
 
 ## Not included
 

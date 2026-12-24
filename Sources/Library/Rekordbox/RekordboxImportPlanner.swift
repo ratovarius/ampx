@@ -24,6 +24,7 @@ struct RekordboxRowSnapshot: Sendable, Equatable {
     let beatGrid: Data?
     var cues: Data? = nil
     var rekordboxRating: Int?
+    var rekordboxEntry: RekordboxEntry?
 }
 
 struct RekordboxLibrarySnapshot: Sendable {
@@ -44,6 +45,7 @@ struct RekordboxRowValues: Sendable, Equatable {
     var cues: Data? = nil
     /// The stars in this export; nil when it doesn't hold the row.
     var rekordboxRating: Int?
+    var rekordboxEntry: RekordboxEntry?
 }
 
 struct RekordboxRowWrite: Sendable, Equatable {
@@ -153,19 +155,22 @@ enum RekordboxImportPlanner {
             var current = self.current(row)
             guard values != current else { continue }
             writes.append(self.write(row, values))
-            // Learning the rating rekordbox has changes nothing the user can see.
+            // Learning what rekordbox has changes nothing the user can see.
             current.rekordboxRating = values.rekordboxRating
+            current.rekordboxEntry = values.rekordboxEntry
             if values != current {
                 report.updated += 1
             }
         }
 
         let matchedIDs = Set(matchedRows.map(\.row.id))
-        for row in library.rows where row.rootID == sourceRootID && row.rekordboxRating != nil
+        for row in library.rows where row.rootID == sourceRootID
+            && (row.rekordboxRating != nil || row.rekordboxEntry != nil)
             && !matchedIDs.contains(row.id) && !ambiguousIDs.contains(row.id)
         {
             var values = self.current(row)
             values.rekordboxRating = nil
+            values.rekordboxEntry = nil
             writes.append(self.write(row, values))
         }
         report.noLongerInRekordbox = library.rows
@@ -182,7 +187,7 @@ enum RekordboxImportPlanner {
             bpm: row.bpm, musicalKey: row.musicalKey, analysisSource: row.analysisSource,
             rating: row.rating, ratingSource: row.ratingSource, rekordboxPlayCount: row.rekordboxPlayCount,
             label: row.label, remixer: row.remixer, composer: row.composer, grouping: row.grouping, mix: row.mix,
-            beatGrid: row.beatGrid, cues: row.cues, rekordboxRating: row.rekordboxRating
+            beatGrid: row.beatGrid, cues: row.cues, rekordboxRating: row.rekordboxRating, rekordboxEntry: row.rekordboxEntry
         )
     }
 
@@ -227,6 +232,7 @@ enum RekordboxImportPlanner {
             }
             values.rekordboxRating = rating
         }
+        values.rekordboxEntry = track.entry
         values.rekordboxPlayCount = track.playCount ?? row.rekordboxPlayCount
         values.label = track.label
         values.remixer = track.remixer

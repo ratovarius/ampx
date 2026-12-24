@@ -70,6 +70,26 @@ final class RekordboxImportPlannerTests: XCTestCase {
         )
     }
 
+    // MARK: - What rekordbox last said about a track
+
+    func testRemembersTheExportedEntryWithoutReportingAnUpdate() throws {
+        let entry = RekordboxEntry(
+            location: "file://localhost/Music/DJ/a.mp3", title: "T", artist: "A", trackNumber: 7, discNumber: 2, playCount: 3
+        )
+        var track = self.track("/Music/DJ/a.mp3", rating: 3)
+        track.entry = entry
+        var row = self.row(1, "a.mp3", bpm: 124, key: "Am", source: .rekordbox, rating: 3, ratingSource: .rekordbox, lastSeen: 3)
+        let plan = self.plan([track], rows: [row])
+        XCTAssertEqual(try XCTUnwrap(plan.writes.first).values.rekordboxEntry, entry)
+        XCTAssertEqual(plan.report.updated, 0)
+
+        row.rekordboxEntry = entry
+        XCTAssertTrue(self.plan([track], rows: [row]).writes.isEmpty)
+        let gone = try XCTUnwrap(self.plan([], rows: [row]).writes.first)
+        XCTAssertNil(gone.values.rekordboxEntry)
+        XCTAssertNil(gone.values.rekordboxRating)
+    }
+
     // MARK: - Matching
 
     func testMatchesByPath() throws {

@@ -25,6 +25,28 @@ extension LibraryStore {
         return Dictionary(uniqueKeysWithValues: rated.map { ($0.id, $0.rating) })
     }
 
+    /// Tracks whose stars rekordbox does not have yet, by path: new ones from 3 stars, and any changed since its latest
+    /// export. nil when the root has no export, or it was not read yet.
+    func rekordboxPending(rootID: UUID) throws -> [RekordboxExportTrack]? {
+        guard let root = try self.roots().first(where: { $0.id == rootID }),
+              let source = try self.rekordboxSources().first(where: { $0.rootID == rootID }), source.isShown, source.stamp != nil
+        else { return nil }
+        let rows = try self.modelContext.fetch(FetchDescriptor<LibraryTrack>(predicate: #Predicate {
+            $0.rootID == rootID && !$0.isMissing
+        }))
+        return rows.compactMap { row -> RekordboxExportTrack? in
+            let isWaiting = row.rekordboxEntry == nil ? row.rating >= 3 : row.rating != (row.rekordboxRating ?? 0)
+            guard isWaiting else { return nil }
+            return RekordboxExportTrack(
+                path: root.url.appendingPathComponent(row.relativePath).path, title: row.title, artist: row.artist,
+                album: row.album.isEmpty ? nil : row.album, genre: row.genre, trackNumber: row.trackNumber,
+                duration: row.duration, size: row.fileSize, rating: row.rating,
+                entry: row.rekordboxEntry.flatMap { try? JSONDecoder().decode(RekordboxEntry.self, from: $0) }
+            )
+        }
+        .sorted { $0.path < $1.path }
+    }
+
     /// Where to write each row's stars: rows that are present, in available roots.
     func ratingWriteRows(rowIDs: Set<UUID>) throws -> [(rowID: UUID, url: URL, rating: Int)] {
         let roots = try Dictionary(self.roots().filter(\.isAvailable).map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })

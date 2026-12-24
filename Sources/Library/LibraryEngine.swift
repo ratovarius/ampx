@@ -45,6 +45,8 @@ actor LibraryEngine {
     nonisolated let phraseSync: RekordboxPhraseSync
     /// Writes rekordbox data into file tags when the user turned it on (DJ mode spec Revision 2).
     nonisolated let tagWriter: TagWriteService
+    /// Lists ratings to import in rekordbox, beside each export (track ratings spec).
+    nonisolated let rekordboxExporter: RekordboxExporter
     private var watchedURLs: [UUID: URL] = [:]
     private var listener: Task<Void, Never>?
     private var pendingRewatches: [Task<Void, Never>] = []
@@ -62,6 +64,7 @@ actor LibraryEngine {
         bookmarkStore: SecurityScopedBookmarkStore
     ) {
         self.rekordbox = rekordbox
+        self.rekordboxExporter = RekordboxExporter(store: store)
         self.phraseSync = phraseSync
         self.tagWriter = tagWriter
         self.store = store
@@ -129,6 +132,7 @@ actor LibraryEngine {
             tagWriter.requestAutomaticWrite()
         }
         await self.rekordbox.start()
+        await self.rekordboxExporter.start()
         await phraseSync.requestRun()
         for root in try await self.store.startAccessForAvailableRoots() {
             self.availableRoots.insert(root.id)
@@ -216,6 +220,7 @@ actor LibraryEngine {
                 await task.value
             }
         }
+        await self.rekordboxExporter.waitUntilIdle()
     }
 
     func stop() async {
@@ -231,6 +236,7 @@ actor LibraryEngine {
         await self.phraseSync.waitUntilIdle()
         await self.tagWriter.waitUntilIdle()
         await self.tagWriter.flushRatings()
+        await self.rekordboxExporter.stop()
         await self.watcher.stop()
         self.watchedURLs.removeAll()
         await self.index.stop()
