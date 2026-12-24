@@ -27,7 +27,7 @@ struct LibraryRow: Identifiable, Hashable, Sendable {
     var isAvailable: Bool
     let searchKey: String
     /// Beatgrid tempo variation in percent; nil without a grid (DJ mode § Track classes).
-    var tempoSpread: Double? = nil
+    var tempoSpread: Double?
     /// rekordbox phrase analysis is stored for this row.
     var hasPhrases = false
     /// 0…5 stars; 0 is unrated.

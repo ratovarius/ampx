@@ -216,7 +216,7 @@ extension LibraryRow {
     /// Space-joined title, artist, album, album artist and any present extras (the rekordbox text fields),
     /// folded once per snapshot.
     static func makeSearchKey(title: String, artist: String, album: String, albumArtist: String, extras: [String?] = []) -> String {
-        ([title, artist, album, albumArtist] + extras.compactMap { $0 }).joined(separator: " ")
+        ([title, artist, album, albumArtist] + extras.compactMap(\.self)).joined(separator: " ")
             .folding(options: LibraryQuery.foldOptions, locale: nil)
     }
 }

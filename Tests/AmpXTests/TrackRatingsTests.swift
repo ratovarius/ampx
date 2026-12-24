@@ -177,7 +177,7 @@ final class TrackRatingsTests: XCTestCase {
         XCTAssertEqual(ratings.stars(for: url), 4)
     }
 
-    func testUnicodeSpellingsShareARating() throws {
+    func testUnicodeSpellingsShareARating() {
         let ratings = TrackRatings(controller: nil, outside: self.outside())
         ratings.rate(4, urls: [URL(fileURLWithPath: "/Music/Beyonce\u{301}.mp3")])
         XCTAssertEqual(ratings.stars(for: URL(fileURLWithPath: "/Music/Beyonc\u{e9}.mp3")), 4)

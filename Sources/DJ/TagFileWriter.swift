@@ -67,7 +67,8 @@ struct TagFileWriter: Sendable {
             try edit(temp)
             let lost = try Self.missing(keysBefore, from: self.files.otherKeys(temp)).filter { $0 != removable }
             guard lost.isEmpty else {
-                writerLogger.error("Writing \(url.path, privacy: .public) would drop \(lost.joined(separator: ", "), privacy: .public); original kept")
+                let fields = lost.joined(separator: ", ")
+                writerLogger.error("Writing \(url.path, privacy: .public) would drop \(fields, privacy: .public); original kept")
                 return .failed
             }
             guard try isCorrect(temp) else {

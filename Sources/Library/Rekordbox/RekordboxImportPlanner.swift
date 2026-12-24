@@ -22,7 +22,7 @@ struct RekordboxRowSnapshot: Sendable, Equatable {
     let rekordboxPlayCount: Int
     let label, remixer, composer, grouping, mix: String?
     let beatGrid: Data?
-    var cues: Data? = nil
+    var cues: Data?
     var rekordboxRating: Int?
     var rekordboxEntry: RekordboxEntry?
 }
@@ -42,7 +42,7 @@ struct RekordboxRowValues: Sendable, Equatable {
     var rekordboxPlayCount: Int
     var label, remixer, composer, grouping, mix: String?
     var beatGrid: Data?
-    var cues: Data? = nil
+    var cues: Data?
     /// The stars in this export; nil when it doesn't hold the row.
     var rekordboxRating: Int?
     var rekordboxEntry: RekordboxEntry?

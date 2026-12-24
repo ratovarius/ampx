@@ -37,6 +37,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             self.automix?.isShown = self.isOpen(.automix)
         }
     }
+
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.

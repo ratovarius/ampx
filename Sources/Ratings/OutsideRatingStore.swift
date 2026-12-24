@@ -68,7 +68,7 @@ actor OutsideRatingStore {
         self.waiting[key] = url
         self.timer?.cancel()
         self.timer = Task {
-            guard (try? await Task.sleep(for: self.ratingDelay)) != nil else { return }
+            guard await (try? Task.sleep(for: self.ratingDelay)) != nil else { return }
             self.flush()
         }
     }
@@ -102,7 +102,8 @@ actor OutsideRatingStore {
             let entries = try JSONDecoder().decode([Entry].self, from: data)
             return Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { _, last in last })
         } catch {
-            ratingLogger.error("Ratings of files outside the library are damaged; kept aside: \(error.localizedDescription, privacy: .public)")
+            ratingLogger
+                .error("Ratings of files outside the library are damaged; kept aside: \(error.localizedDescription, privacy: .public)")
             let aside = fileURL.deletingPathExtension().appendingPathExtension("damaged.json")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: fileURL, to: aside)

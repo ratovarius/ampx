@@ -223,7 +223,8 @@ final class PlaylistRowsView: AmpXControlView {
     }
 
     private func starHit(at point: NSPoint) -> StarHit? {
-        guard self.ratings != nil, let index = self.trackIndex(at: point), let manager, self.canRate(manager.tracks[index]) else { return nil }
+        guard self.ratings != nil, let manager, let index = self.trackIndex(at: point), self.canRate(manager.tracks[index])
+        else { return nil }
         let row = PlaylistRowLayout.rowRect(index: 0, width: bounds.width)
         return AmpXStars.star(at: point.x, in: PlaylistRowLayout.starsRect(in: row)).map { StarHit(row: index, star: $0) }
     }
@@ -381,8 +382,10 @@ final class PlaylistRowsView: AmpXControlView {
 
     /// Trashes every selected row, like Remove from Playlist.
     @objc private func moveToTrashFromMenu(_ sender: NSMenuItem) {
-        guard let index = menuTrackIndex(sender), let manager else { return }
-        guard manager.removeTracksFromDisk(at: self.selectedOrRow(index), confirm: self.confirmDiskRemoval) else { return }
+        guard let index = menuTrackIndex(sender), let manager, manager.removeTracksFromDisk(
+            at: self.selectedOrRow(index),
+            confirm: self.confirmDiskRemoval
+        ) else { return }
         if let adapter = keyboardAdapter {
             adapter.selection.prune(toValidIDs: Set(manager.tracks.map(\.id)))
             adapter.onSelectionChanged?()

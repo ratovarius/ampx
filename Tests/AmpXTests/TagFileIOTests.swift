@@ -199,7 +199,8 @@ final class TagFileIOTests: XCTestCase {
             let url = try self.id3v23(frames: self.popm(owner: "", rating: rating, counter: 0))
             XCTAssertEqual(try TagFileIO.readRating(url), stars, "POPM \(rating)")
         }
-        let firstUnrated = try self.id3v23(frames: self.popm(owner: "a", rating: 0, counter: 3) + self.popm(owner: "b", rating: 196, counter: 0))
+        let frames = self.popm(owner: "a", rating: 0, counter: 3) + self.popm(owner: "b", rating: 196, counter: 0)
+        let firstUnrated = try self.id3v23(frames: frames)
         XCTAssertEqual(try TagFileIO.readRating(firstUnrated), 4)
 
         let flac = ["0": 0, "1": 1, "5": 5, "6": 1, "20": 1, "80": 4, "90": 5, "100": 5, "101": 0, "-3": 0, "abc": 0]

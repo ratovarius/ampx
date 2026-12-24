@@ -246,7 +246,8 @@ final class LibraryModuleContentTests: XCTestCase {
         let (first, controller, _) = try await self.readyContent()
         _ = first
         let ratings = TrackRatings(
-            controller: controller, outside: OutsideRatingStore(fileURL: nil, writer: TagFileWriter(files: .live), ratingDelay: .seconds(60))
+            controller: controller,
+            outside: OutsideRatingStore(fileURL: nil, writer: TagFileWriter(files: .live), ratingDelay: .seconds(60))
         )
         let content = LibraryModuleContent(
             skin: ClassicModernSkin(), controller: controller, playlist: self.playlist, audioPlayer: nil,

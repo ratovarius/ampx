@@ -228,7 +228,7 @@ actor TagWriteService: TagWriting {
             waiting.timer?.cancel()
             guard !isHalted else { return nil }
             let timer = Task {
-                guard (try? await Task.sleep(for: self.ratingDelay)) != nil else { return }
+                guard await (try? Task.sleep(for: self.ratingDelay)) != nil else { return }
                 await self.scanner.performExclusive { await self.writeRatings(isHalted: { self.isHalted }) }
             }
             waiting.timer = timer

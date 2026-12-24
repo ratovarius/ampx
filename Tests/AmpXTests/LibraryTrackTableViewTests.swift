@@ -202,7 +202,10 @@ final class LibraryTrackTableViewTests: XCTestCase {
         let menu = table.headerMenu()
         XCTAssertEqual(
             menu.items.map(\.title),
-            ["#", "ARTIST", "RATING", "GENRE", "TIME", "BPM", "KEY", "CAMELOT", "KBPS", "FORMAT", "LABEL", "REMIXER", "COMPOSER", "GROUPING", "MIX"]
+            [
+                "#", "ARTIST", "RATING", "GENRE", "TIME", "BPM", "KEY", "CAMELOT", "KBPS", "FORMAT", "LABEL", "REMIXER", "COMPOSER",
+                "GROUPING", "MIX",
+            ]
         )
         XCTAssertEqual(menu.items.first?.state, .off)
         XCTAssertEqual(menu.items[1].state, .on)

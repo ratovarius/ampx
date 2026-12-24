@@ -60,7 +60,9 @@ final class LibraryScannerTests: XCTestCase {
 
     /// A scan of real files, with the app's rules for a new file's first rating.
     private func scan(_ h: ScanHarness, outside: OutsideRatingStore) async throws -> LibraryTrack {
-        let scanner = LibraryScanner(store: h.store, fileSystem: FoundationLibraryFileSystem(), initialRating: InitialRating.reader(outside))
+        let scanner = LibraryScanner(
+            store: h.store, fileSystem: FoundationLibraryFileSystem(), initialRating: InitialRating.reader(outside)
+        )
         _ = try await scanner.scanOnce(rootID: h.rootID)
         return try XCTUnwrap(ModelContext(h.container).fetch(FetchDescriptor<LibraryTrack>()).first)
     }

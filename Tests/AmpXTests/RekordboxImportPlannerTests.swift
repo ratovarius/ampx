@@ -228,51 +228,159 @@ final class RekordboxImportPlannerTests: XCTestCase {
     }
 
     func testOnlyAmpXChangedKeepsAmpX() {
-        self.check(.init(lastSeen: 3, rating: 5, source: .user, export: 3, expected: 5, expectedSource: .user, expectedLastSeen: 3, conflict: false))
+        self.check(.init(
+            lastSeen: 3,
+            rating: 5,
+            source: .user,
+            export: 3,
+            expected: 5,
+            expectedSource: .user,
+            expectedLastSeen: 3,
+            conflict: false
+        ))
     }
 
     func testOnlyRekordboxChangedTakesRekordbox() {
-        self.check(.init(lastSeen: 3, rating: 3, source: .user, export: 4, expected: 4, expectedSource: .rekordbox, expectedLastSeen: 4, conflict: false))
+        self.check(.init(
+            lastSeen: 3,
+            rating: 3,
+            source: .user,
+            export: 4,
+            expected: 4,
+            expectedSource: .rekordbox,
+            expectedLastSeen: 4,
+            conflict: false
+        ))
     }
 
     func testBothChangedAmpXWinsAndIsReported() {
-        self.check(.init(lastSeen: 3, rating: 5, source: .user, export: 2, expected: 5, expectedSource: .user, expectedLastSeen: 2, conflict: true))
+        self.check(.init(
+            lastSeen: 3,
+            rating: 5,
+            source: .user,
+            export: 2,
+            expected: 5,
+            expectedSource: .user,
+            expectedLastSeen: 2,
+            conflict: true
+        ))
     }
 
     func testConflictIsReportedOnce() {
-        self.check(.init(lastSeen: 2, rating: 5, source: .user, export: 2, expected: 5, expectedSource: .user, expectedLastSeen: 2, conflict: false))
+        self.check(.init(
+            lastSeen: 2,
+            rating: 5,
+            source: .user,
+            export: 2,
+            expected: 5,
+            expectedSource: .user,
+            expectedLastSeen: 2,
+            conflict: false
+        ))
     }
 
     func testBothChangedToTheSame() {
-        self.check(.init(lastSeen: 3, rating: 5, source: .user, export: 5, expected: 5, expectedSource: .user, expectedLastSeen: 5, conflict: false))
+        self.check(.init(
+            lastSeen: 3,
+            rating: 5,
+            source: .user,
+            export: 5,
+            expected: 5,
+            expectedSource: .user,
+            expectedLastSeen: 5,
+            conflict: false
+        ))
     }
 
     func testClearedInAmpXStaysCleared() {
-        self.check(.init(lastSeen: 4, rating: 0, source: .user, export: 4, expected: 0, expectedSource: .user, expectedLastSeen: 4, conflict: false))
+        self.check(.init(
+            lastSeen: 4,
+            rating: 0,
+            source: .user,
+            export: 4,
+            expected: 0,
+            expectedSource: .user,
+            expectedLastSeen: 4,
+            conflict: false
+        ))
     }
 
     func testClearedInRekordboxClearsAmpX() {
-        self.check(.init(lastSeen: 4, rating: 4, source: .rekordbox, export: 0, expected: 0, expectedSource: .rekordbox, expectedLastSeen: 0, conflict: false))
+        self.check(.init(
+            lastSeen: 4,
+            rating: 4,
+            source: .rekordbox,
+            export: 0,
+            expected: 0,
+            expectedSource: .rekordbox,
+            expectedLastSeen: 0,
+            conflict: false
+        ))
     }
 
     func testFirstSightKeepsAmpXRating() {
-        self.check(.init(lastSeen: nil, rating: 4, source: .user, export: 0, expected: 4, expectedSource: .user, expectedLastSeen: 0, conflict: false))
+        self.check(.init(
+            lastSeen: nil,
+            rating: 4,
+            source: .user,
+            export: 0,
+            expected: 4,
+            expectedSource: .user,
+            expectedLastSeen: 0,
+            conflict: false
+        ))
     }
 
     func testFirstSightTagGivesWayToRekordbox() {
-        self.check(.init(lastSeen: nil, rating: 4, source: .fileTag, export: 3, expected: 3, expectedSource: .rekordbox, expectedLastSeen: 3, conflict: false))
+        self.check(.init(
+            lastSeen: nil,
+            rating: 4,
+            source: .fileTag,
+            export: 3,
+            expected: 3,
+            expectedSource: .rekordbox,
+            expectedLastSeen: 3,
+            conflict: false
+        ))
     }
 
     func testFirstSightTagStaysWhenRekordboxHasNone() {
-        self.check(.init(lastSeen: nil, rating: 4, source: .fileTag, export: 0, expected: 4, expectedSource: .fileTag, expectedLastSeen: 0, conflict: false))
+        self.check(.init(
+            lastSeen: nil,
+            rating: 4,
+            source: .fileTag,
+            export: 0,
+            expected: 4,
+            expectedSource: .fileTag,
+            expectedLastSeen: 0,
+            conflict: false
+        ))
     }
 
     func testAfterMigrationTakesRekordboxChange() {
-        self.check(.init(lastSeen: nil, rating: 3, source: .rekordbox, export: 5, expected: 5, expectedSource: .rekordbox, expectedLastSeen: 5, conflict: false))
+        self.check(.init(
+            lastSeen: nil,
+            rating: 3,
+            source: .rekordbox,
+            export: 5,
+            expected: 5,
+            expectedSource: .rekordbox,
+            expectedLastSeen: 5,
+            conflict: false
+        ))
     }
 
     func testExportWithoutRatingAttributeKeepsRating() {
-        self.check(.init(lastSeen: 3, rating: 3, source: .rekordbox, export: nil, expected: 3, expectedSource: .rekordbox, expectedLastSeen: 3, conflict: false))
+        self.check(.init(
+            lastSeen: 3,
+            rating: 3,
+            source: .rekordbox,
+            export: nil,
+            expected: 3,
+            expectedSource: .rekordbox,
+            expectedLastSeen: 3,
+            conflict: false
+        ))
     }
 
     func testLearningTheLastSeenRatingIsNotAnUpdate() {
@@ -324,7 +432,7 @@ final class RekordboxImportPlannerTests: XCTestCase {
         let first = try XCTUnwrap(self.plan([self.track("/Music/DJ/a.mp3", beatGrid: grid)], rows: [self.row(1, "a.mp3")]).writes.first)
         let second = try XCTUnwrap(self.plan([self.track("/Music/DJ/a.mp3", beatGrid: grid)], rows: [self.row(1, "a.mp3")]).writes.first)
         XCTAssertEqual(first.values.beatGrid, second.values.beatGrid)
-        XCTAssertEqual(RekordboxBeatGrid.unpack(try XCTUnwrap(first.values.beatGrid)), grid)
+        XCTAssertEqual(try RekordboxBeatGrid.unpack(XCTUnwrap(first.values.beatGrid)), grid)
         let empty = try XCTUnwrap(self.plan([self.track("/Music/DJ/a.mp3")], rows: [self.row(1, "a.mp3")]).writes.first)
         XCTAssertNil(empty.values.beatGrid)
     }
