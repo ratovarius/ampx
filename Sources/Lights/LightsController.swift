@@ -86,7 +86,11 @@ final class LightsController {
 
     private func report() {
         let now = CACurrentMediaTime()
-        let status = self.automix.status
+        var status = self.automix.status
+        // The player can be on the next track before Automix says so.
+        if let track = self.player.currentTrack, track.id != status.now?.trackID, track.id == status.next?.trackID {
+            status.hasSwitched = true
+        }
         let moment = LightsMoment(
             transport: self.player.isPlaying ? .playing : self.player.isPaused ? .paused : .stopped,
             clock: self.player.hasClock && status.now != nil ? self.player.mixClock(status, at: now) : nil,

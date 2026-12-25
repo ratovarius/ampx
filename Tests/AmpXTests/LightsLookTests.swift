@@ -166,9 +166,9 @@ final class LightsLookTests: LightsTimelineTestCase {
         let mix = Mix(
             a: self.deck([(0, 120)]), b: self.deck([(0, 120)]), rate: 1, kind: .beatmatched(rate: 1, transition: .bassSwap)
         )
-        let messages = self.run(0.1 ..< 20) { mix.moment($0, switched: $0 >= 12) }
+        let messages = self.run(0.1 ..< 20) { mix.moment($0, next: 12) }
         XCTAssertEqual(self.hosts(.noteOn(67), messages).count, 1)
-        XCTAssertEqual(self.hosts(.noteOn(67), messages).first ?? 0, 12, accuracy: 0.0251)
+        XCTAssertEqual(self.hosts(.noteOn(67), messages).first ?? 0, 12.02, accuracy: 0.0251)
     }
 
     /// Lights turned on after the bass swap: it isn't announced late.

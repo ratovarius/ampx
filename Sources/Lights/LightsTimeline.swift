@@ -47,6 +47,8 @@ struct LightsTimeline: Sendable {
     private struct Run: Equatable {
         /// The status whose live track the ticks belong to.
         var status: AutomixStatus
+        /// The mix that is running or just ended, until its next track takes over. Next ends a mix before that.
+        var mix: AutomixStatus?
         var nextTick: Int
         /// The host time the last tick was due.
         var lastDue: Double
@@ -58,15 +60,19 @@ struct LightsTimeline: Sendable {
             guard let live = new.live else { return nil }
             var run = self
             run.status = new
+            if new.phase == .mixing, !new.hasSwitched {
+                run.mix = new
+            }
             let old = self.status
             // The end of a mix puts the live track on top.
             if live.trackID == old.live?.trackID, old.hasSwitched || !new.hasSwitched {
                 return run
             }
             // By beats, not by time, because the first reading of the new track can be a tick off.
-            guard !old.hasSwitched, old.phase == .mixing || new.phase == .mixing, live.trackID == old.next?.trackID,
-                  let beat = old.nextBeat(at: Double(self.nextTick - 1) / Double(LightsTimeline.ticksPerBeat))
+            guard !old.hasSwitched, let mix = self.mix, live.trackID == mix.next?.trackID,
+                  let beat = mix.nextBeat(at: Double(self.nextTick - 1) / Double(LightsTimeline.ticksPerBeat))
             else { return nil }
+            run.mix = nil
             run.nextTick = Int(floor(beat * Double(LightsTimeline.ticksPerBeat) + 1e-6)) + 1
             return run
         }
@@ -140,6 +146,9 @@ struct LightsTimeline: Sendable {
             return
         }
         if let run = self.run?.following(clock.status) {
+            if self.run?.mix != nil, run.mix == nil {
+                self.swapBass(at: host, &messages)
+            }
             self.run = run
             let due = moment.host(at: grid.time(ofTick: run.nextTick), clock)
             let next = run.lastDue + (grid.time(ofTick: run.nextTick) - grid.time(ofTick: run.nextTick - 1)) / clock.rate
@@ -202,9 +211,9 @@ struct LightsTimeline: Sendable {
         if status.hasSwitched {
             // Next can bring it forward.
             self.swapBass(at: host, &messages)
-        } else if !isMixing {
+        } else if !isMixing, self.run?.mix == nil {
             self.bassSwap = .none
-        } else if self.bassSwap == .none, case .beatmatched(_, .bassSwap) = status.plan?.kind {
+        } else if isMixing, self.bassSwap == .none, case .beatmatched(_, .bassSwap) = status.plan?.kind {
             self.bassSwap = .ahead
         }
     }

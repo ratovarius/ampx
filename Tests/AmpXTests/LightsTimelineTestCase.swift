@@ -82,6 +82,26 @@ class LightsTimelineTestCase: XCTestCase {
             self.bStart + (host - 8) * self.rate
         }
 
+        /// Next pressed at `next`, before the switch: Automix first calls the mix over with A still live, then B is live,
+        /// and only once the track after it is known is B on top.
+        func moment(_ host: Double, next: Double) -> LightsMoment {
+            guard host >= next else { return self.moment(host, switched: false) }
+            var status = AutomixStatus()
+            status.phase = .planned
+            (status.now, status.next, status.plan) = (self.a, self.b, self.plan)
+            status.hasSwitched = host >= next + 0.02
+            if host >= next + 0.2 {
+                status = AutomixStatus()
+                status.phase = .planned
+                status.now = self.b
+            }
+            let isB = host >= next + 0.02
+            return LightsMoment(
+                transport: .playing,
+                clock: MixClock(status: status, fileTime: isB ? self.timeB(host) : host, rate: isB ? self.rate : 1), host: host
+            )
+        }
+
         func moment(_ host: Double, switched: Bool, readingOff: Double = 0) -> LightsMoment {
             var status = AutomixStatus()
             (status.now, status.next, status.plan) = (self.a, self.b, self.plan)

@@ -97,21 +97,60 @@ final class LightsControllerTests: XCTestCase {
         XCTAssertFalse(self.automix.feedsLights)
     }
 
-    /// Ten silent seconds at 120 BPM with a drop from the start.
-    private func silence() throws -> Track {
+    /// Silence with a steady beat and a drop from the start.
+    private func silence(seconds: Double = 10, bpm: Double = 120) throws -> Track {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).caf")
         self.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 441_000))
-        buffer.frameLength = 441_000
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44100 * seconds)))
+        buffer.frameLength = buffer.frameCapacity
         try file.write(from: buffer)
         self.library.tracks[url] = (nil, AutomixTrack(
-            duration: 10, trackClass: .steady,
-            grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: 120, meter: "4/4", beat: 1)], duration: 10),
-            phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: 20, phrases: [RekordboxPhrase(beat: 1, kind: .chorus)])
+            duration: seconds, trackClass: .steady,
+            grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: seconds),
+            phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: Int(seconds * bpm / 60), phrases: [RekordboxPhrase(beat: 1, kind: .chorus)])
         ))
         return Track(title: "Silence", artist: "", url: url)
+    }
+
+    /// Next in the middle of a real mix, with and without a track after the next one.
+    func testNextDuringAMixKeepsTheBeat() async throws {
+        for count in [2, 3] {
+            let tracks = try (0 ..< count).map { _ in try self.silence(seconds: 60, bpm: 240) }
+            let player = AudioPlayer(installRemoteCommands: false)
+            self.addTeardownBlock { @MainActor in player.stop() }
+            let playlist = PlaylistManager(
+                audioPlayer: player, restoreBookmarks: false, restorePlaylist: false, alertPresenter: SilentPlaylistAlertPresenter()
+            )
+            let settings = try AutomixSettingsStore(defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
+            settings.settings.enabled = true
+            settings.settings.continueWithMixesWell = false
+            let library = try XCTUnwrap(self.library)
+            let automix = AutomixCoordinator(settings: settings, playlist: playlist, deck: player, library: { library })
+            let output = FakeLightsOutput()
+            let lights = try LightsController(
+                defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), player: player, automix: automix
+            ) { output }
+            lights.toggle()
+
+            playlist.addTracks(tracks)
+            playlist.currentIndex = 0
+            await withCheckedContinuation { done in player.loadTrack(tracks[0]) { _ in done.resume() } }
+            player.play()
+            await self.wait("a mix to start") { automix.canMixNow }
+            await automix.mixNow()
+            await self.wait("the mix") { automix.status.phase == .mixing && output.kinds.contains(.clock) }
+            try await Task.sleep(for: .milliseconds(300))
+            playlist.next()
+            await self.wait("the next track") { player.currentTrack?.id == tracks[1].id }
+            try await Task.sleep(for: .milliseconds(700))
+            XCTAssertEqual(automix.status.now?.trackID, tracks[1].id)
+            XCTAssertFalse(output.kinds.contains(.stop), "\(count) tracks")
+            XCTAssertEqual(output.kinds.filter { $0 == .noteOn(67) }.count, 1, "\(count) tracks")
+            await lights.shutDown()
+            player.stop()
+        }
     }
 
     /// The real player, its clock and the coordinator, through play, pause, resume and quit.

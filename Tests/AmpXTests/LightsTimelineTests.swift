@@ -115,13 +115,30 @@ final class LightsTimelineTests: LightsTimelineTestCase {
         let mix = Mix(
             a: self.deck([(0, 120)]), b: self.deck([(0, 60)]), rate: 1, kind: .beatmatched(rate: 1, transition: .bassSwap)
         )
-        let messages = self.run(0.1 ..< 40) { mix.moment($0, switched: $0 >= 14.5) }
+        let messages = self.run(0.1 ..< 40) { mix.moment($0, next: 14.48) }
         XCTAssertTrue(self.hosts(.stop, messages).isEmpty)
         let starts = self.hosts(.start, messages)
         XCTAssertEqual(starts.count, 2)
         // B's bars start at 8 s and every 4 s after.
         XCTAssertEqual(starts.last ?? 0, 15.999, accuracy: 1e-6)
         XCTAssertLessThanOrEqual(self.intervals(messages).max() ?? 1, 2 * self.clock + 1e-6)
+    }
+
+    func testNextDuringAMixKeepsTheBeat() {
+        let mix = Mix(
+            a: self.deck([(0, 120)]), b: self.deck([(0, 120)]), rate: 1, kind: .beatmatched(rate: 1, transition: .bassSwap)
+        )
+        // On and off a bar line, seen switched or only once B is on top.
+        for (next, seen) in [(12.0, true), (12.05, true), (13.3, true), (12.05, false)] {
+            self.timeline = LightsTimeline()
+            let messages = self.run(0.1 ..< 20) { host in
+                seen || host < next + 0.02 ? mix.moment(host, next: next) : self.playing(mix.b, at: mix.timeB(host), host: host)
+            }
+            XCTAssertTrue(self.hosts(.stop, messages).isEmpty, "Next at \(next)")
+            XCTAssertEqual(self.hosts(.start, messages).count, 1, "Next at \(next)")
+            XCTAssertLessThan(self.intervals(messages).max() ?? 1, 2 * self.clock, "Next at \(next)")
+            XCTAssertEqual(self.hosts(.noteOn(67), messages).count, 1, "Next at \(next)")
+        }
     }
 
     func testPlainCrossfadeRestartsOnABarLine() throws {

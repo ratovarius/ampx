@@ -93,9 +93,9 @@ AmpX can drive [Lightkey](https://lightkeyapp.com) on the same Mac: the lights f
 | 65 | Break | Down, Bridge |
 | 66 | A mix is running | |
 
-Note 67 is a short note on the bass change, and note 60 one on the downbeat. Lightkey doesn't need 60 while it follows AmpX's tempo.
+Note 67 is a short note on the bass change. Note 60 is one on the downbeat when the beat starts or the look changes; Lightkey doesn't need it while it follows AmpX's tempo.
 
-The beat and the sections come from rekordbox, set up as for [Automix](#automix), which can stay off. Pausing freezes the look; stopping turns the lights off after half a second.
+The beat comes from rekordbox, set up as for [Automix](#automix), which can stay off. The sections also need **ROOTS → Allow Access to rekordbox Analysis…** in the library; without it every track is Groove. Pausing freezes the look; stopping turns the lights off after half a second.
 
 ## Keyboard shortcuts
 
