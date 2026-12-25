@@ -18,8 +18,8 @@ final class LightsControllerTests: XCTestCase {
         try await super.setUp()
         self.defaults = UserDefaults(suiteName: UUID().uuidString)
         self.player = AudioPlayer(installRemoteCommands: false)
-        self.library = MockAutomixLibrary()
-        let library = self.library!
+        let library = MockAutomixLibrary()
+        self.library = library
         self.automix = AutomixCoordinator(
             settings: AutomixSettingsStore(defaults: self.defaults),
             playlist: PlaylistManager(
