@@ -76,6 +76,27 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 | IS TOO SHORT | No room for a blend | Try fewer bars |
 | TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
 
+## Lights
+
+AmpX can drive [Lightkey](https://lightkeyapp.com) on the same Mac: the lights follow the beat, also through a mix, and change with each track's sections.
+
+1. Turn on **Playback → Lights**.
+2. In Lightkey, click the tempo and choose **External → AmpX**.
+3. Link a look to each note below, on MIDI channel 1.
+
+| Note | Held while | rekordbox sections |
+|---|---|---|
+| 61 | The track has no beat grid | |
+| 62 | Groove | Intro, Verse, Outro, or none known |
+| 63 | Build | Up |
+| 64 | Drop | Chorus |
+| 65 | Break | Down, Bridge |
+| 66 | A mix is running | |
+
+Note 67 is a short note on the bass change, and note 60 one on the downbeat. Lightkey doesn't need 60 while it follows AmpX's tempo.
+
+The beat and the sections come from rekordbox, set up as for [Automix](#automix), which can stay off. Pausing freezes the look; stopping turns the lights off after half a second.
+
 ## Keyboard shortcuts
 
 Also in the app: **Help → Keyboard Shortcuts**.

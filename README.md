@@ -15,6 +15,7 @@ A native macOS music player with the Winamp workflow (compact player, equalizer,
 - 10-band equalizer with presets and Winamp `.eqf` import
 - Playlist with M3U load/save, drag and drop, sort and multi-select
 - Automix: plays the playlist as a continuous beat-matched set, using your rekordbox beat grids, with a window that shows each mix
+- Lights: keeps [Lightkey](https://lightkeyapp.com) on the beat over MIDI and changes its look with each track's sections
 - Mini visualizer with 8 modes and color palettes
 - Modules stack in one window; detach, reorder or collapse any of them
 - Media keys and macOS Now Playing
