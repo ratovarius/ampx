@@ -1,7 +1,7 @@
 import Foundation
 
 struct LightsMessage: Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
+    enum Kind: Hashable, Sendable {
         case clock, start, stop
         case noteOn(UInt8), noteOff(UInt8)
     }
@@ -35,6 +35,9 @@ struct LightsTimeline: Sendable {
     static let lookahead = 0.02
     /// A clock further off than this is a seek, another track or a sleep; less is absorbed.
     static let jump = 0.1
+    /// Notes stay held this long after a stop, so that a track change without a mix doesn't go dark.
+    static let stopGrace = 0.5
+    private static let shortNote = 0.05
     fileprivate static let ticksPerBeat = 24
     fileprivate static let ticksPerBar = 96
     /// Start goes out this long before its clock, so that the two can't swap places.
@@ -47,8 +50,8 @@ struct LightsTimeline: Sendable {
         var nextTick: Int
         /// The host time the last tick was due.
         var lastDue: Double
-        /// Lightkey takes the bar only from Start.
-        var clocksSinceStart = 0
+        /// Lightkey takes the bar only from Start. Nil before the first one.
+        var clocksSinceStart: Int?
 
         /// The run on `new`'s live track: the same one, or the one that took over its beat in a mix. Else nil.
         func following(_ new: AutomixStatus) -> Run? {
@@ -60,37 +63,81 @@ struct LightsTimeline: Sendable {
             if live.trackID == old.live?.trackID, old.hasSwitched || !new.hasSwitched {
                 return run
             }
-            guard !old.hasSwitched, old.phase == .mixing || new.phase == .mixing, live.trackID == old.next?.trackID,
-                  let plan = old.plan, case .beatmatched = plan.kind, let from = old.now?.grid, let to = live.grid
-            else { return nil }
             // By beats, not by time, because the first reading of the new track can be a tick off.
-            let lastBeat = Double(self.nextTick - 1) / Double(LightsTimeline.ticksPerBeat)
-            let octave = TempoPlan.octaveFactor(
-                incoming: to.localBPM(at: plan.incomingStart),
-                outgoing: from.localBPM(at: from.time(ofBeat: lastBeat)) * old.outgoingRate
-            )
-            let beat = to.beat(at: plan.incomingStart) + (lastBeat - from.beat(at: plan.outgoingStart)) / octave
+            guard !old.hasSwitched, old.phase == .mixing || new.phase == .mixing, live.trackID == old.next?.trackID,
+                  let beat = old.nextBeat(at: Double(self.nextTick - 1) / Double(LightsTimeline.ticksPerBeat))
+            else { return nil }
             run.nextTick = Int(floor(beat * Double(LightsTimeline.ticksPerBeat) + 1e-6)) + 1
             return run
         }
     }
 
+    private enum BassSwap {
+        case none, ahead, sent
+    }
+
     private var run: Run?
+    private var look: LightsLook?
+    private var holdsMix = false
+    /// Of the running mix.
+    private var bassSwap = BassSwap.none
+    /// The short notes that are on, and when they end.
+    private var ending: [(note: UInt8, host: Double)] = []
+    private var stoppedAt: Double?
     private var lastSent = -Double.infinity
     private var transport = LightsMoment.Transport.stopped
 
     /// Nothing more to send until another moment comes: stopped and released, or paused.
     var isIdle: Bool {
-        self.transport != .playing && self.run == nil
+        self.transport != .playing && self.run == nil && self.ending.isEmpty && (self.transport == .paused || self.isDark)
     }
 
     /// Everything due up to `host + lookahead` and not sent yet, in time order.
     mutating func advance(to host: Double, _ moment: LightsMoment) -> [LightsMessage] {
         var messages: [LightsMessage] = []
+        let limit = host + Self.lookahead
         self.transport = moment.transport
-        guard moment.transport == .playing, let clock = moment.clock, let grid = clock.status.live?.grid else {
+        self.play(moment, at: host, until: limit, &messages)
+        if moment.transport == .stopped {
+            let stoppedAt = self.stoppedAt ?? host
+            self.stoppedAt = stoppedAt
+            if stoppedAt + Self.stopGrace <= limit {
+                self.goDark(at: stoppedAt + Self.stopGrace, &messages)
+            }
+        } else {
+            self.stoppedAt = nil
+        }
+        self.endShortNotes(until: limit, &messages)
+        return messages
+    }
+
+    /// Stop if running, then every held note off, now.
+    mutating func release(at host: Double) -> [LightsMessage] {
+        var messages: [LightsMessage] = []
+        self.transport = .stopped
+        self.stop(at: host, &messages)
+        self.goDark(at: host, &messages)
+        for note in self.ending {
+            self.append(.noteOff(note.note), at: host, &messages)
+        }
+        self.ending = []
+        return messages
+    }
+
+    // MARK: - Playing
+
+    private mutating func play(
+        _ moment: LightsMoment, at host: Double, until limit: Double, _ messages: inout [LightsMessage]
+    ) {
+        guard moment.transport == .playing, let clock = moment.clock, let live = clock.status.live else {
             self.stop(at: host, &messages)
-            return messages
+            return
+        }
+        self.followMix(clock.status, at: host, &messages)
+        guard let grid = live.grid else {
+            self.stop(at: host, &messages)
+            self.show(.home, at: host, &messages)
+            return
         }
         if let run = self.run?.following(clock.status) {
             self.run = run
@@ -103,36 +150,99 @@ struct LightsTimeline: Sendable {
             self.stop(at: host, &messages)
         }
 
-        let limit = host + Self.lookahead
         if self.run == nil {
+            let fileTime = clock.fileTime + (host - moment.host) * clock.rate
+            self.show(LightsLook(deck: live, beat: grid.beat(at: fileTime)), at: host, &messages)
             let earliest = max(host, self.lastSent) + Self.startLead
             let tick = grid.barLine(atOrAfter: clock.fileTime + (earliest - moment.host) * clock.rate)
-            guard moment.host(at: grid.time(ofTick: tick), clock) <= limit else { return messages }
+            guard moment.host(at: grid.time(ofTick: tick), clock) <= limit else { return }
             self.run = Run(status: clock.status, nextTick: tick, lastDue: host)
-            self.send(.start, at: moment.host(at: grid.time(ofTick: tick), clock) - Self.startLead, &messages)
         }
         while var run = self.run {
             let due = moment.host(at: grid.time(ofTick: run.nextTick), clock)
             guard due <= limit else { break }
-            if grid.isBarLine(run.nextTick), !run.clocksSinceStart.isMultiple(of: Self.ticksPerBar) {
+            let isBarLine = grid.isBarLine(run.nextTick)
+            let starts = isBarLine && run.clocksSinceStart.map { !$0.isMultiple(of: Self.ticksPerBar) } ?? true
+            if starts {
                 self.send(.start, at: due - Self.startLead, &messages)
                 run.clocksSinceStart = 0
             }
             self.send(.clock, at: due, &messages)
-            run.clocksSinceStart += 1
+            let changed = self.showSection(at: run.nextTick, clock.status, live, grid, due, &messages)
+            if starts || changed && isBarLine {
+                self.sendShort(LightsNote.downbeat, at: due, &messages)
+            }
+            run.clocksSinceStart = (run.clocksSinceStart ?? 0) + 1
             run.nextTick += 1
             run.lastDue = due
             self.run = run
         }
-        return messages
     }
 
-    /// Stop if running, then every held note off, now.
-    mutating func release(at host: Double) -> [LightsMessage] {
-        var messages: [LightsMessage] = []
-        self.transport = .stopped
-        self.stop(at: host, &messages)
-        return messages
+    /// The look at a tick, and the bass swap when it falls there. From the switch on, also before the player reports
+    /// it, the look is the next track's. True when the look changed.
+    private mutating func showSection(
+        at tick: Int, _ status: AutomixStatus, _ live: AutomixStatus.Deck, _ grid: MixGrid, _ host: Double,
+        _ messages: inout [LightsMessage]
+    ) -> Bool {
+        let beat = Double(tick) / Double(Self.ticksPerBeat)
+        guard !status.hasSwitched, status.phase == .mixing, let plan = status.plan, let next = status.next,
+              grid.time(ofTick: tick) >= plan.switchTime - 1e-6, let nextBeat = status.nextBeat(at: beat)
+        else { return self.show(LightsLook(deck: live, beat: beat), at: host, &messages) }
+        self.swapBass(at: host, &messages)
+        return self.show(LightsLook(deck: next, beat: nextBeat), at: host, &messages)
+    }
+
+    private mutating func followMix(_ status: AutomixStatus, at host: Double, _ messages: inout [LightsMessage]) {
+        let isMixing = status.phase == .mixing
+        if isMixing != self.holdsMix {
+            self.holdsMix = isMixing
+            self.send(isMixing ? .noteOn(LightsNote.mix) : .noteOff(LightsNote.mix), at: host, &messages)
+        }
+        if status.hasSwitched {
+            // Next can bring it forward.
+            self.swapBass(at: host, &messages)
+        } else if !isMixing {
+            self.bassSwap = .none
+        } else if self.bassSwap == .none, case .beatmatched(_, .bassSwap) = status.plan?.kind {
+            self.bassSwap = .ahead
+        }
+    }
+
+    private mutating func swapBass(at host: Double, _ messages: inout [LightsMessage]) {
+        guard self.bassSwap == .ahead else { return }
+        self.bassSwap = .sent
+        self.sendShort(LightsNote.bassSwap, at: host, &messages)
+    }
+
+    // MARK: - Messages
+
+    /// The new look goes on before the old one goes off. True when it changed.
+    @discardableResult
+    private mutating func show(_ look: LightsLook, at host: Double, _ messages: inout [LightsMessage]) -> Bool {
+        guard look != self.look else { return false }
+        self.send(.noteOn(look.rawValue), at: host, &messages)
+        if let old = self.look {
+            self.send(.noteOff(old.rawValue), at: host, &messages)
+        }
+        self.look = look
+        return true
+    }
+
+    private var isDark: Bool {
+        self.look == nil && !self.holdsMix
+    }
+
+    private mutating func goDark(at host: Double, _ messages: inout [LightsMessage]) {
+        if let look = self.look {
+            self.send(.noteOff(look.rawValue), at: host, &messages)
+        }
+        if self.holdsMix {
+            self.send(.noteOff(LightsNote.mix), at: host, &messages)
+        }
+        self.look = nil
+        self.holdsMix = false
+        self.bassSwap = .none
     }
 
     private mutating func stop(at host: Double, _ messages: inout [LightsMessage]) {
@@ -141,10 +251,39 @@ struct LightsTimeline: Sendable {
         self.send(.stop, at: host, &messages)
     }
 
-    /// Never before what was already sent.
+    private mutating func sendShort(_ note: UInt8, at host: Double, _ messages: inout [LightsMessage]) {
+        self.send(.noteOn(note), at: host, &messages)
+        self.ending.append((note, self.lastSent + Self.shortNote))
+    }
+
+    private mutating func endShortNotes(until host: Double, _ messages: inout [LightsMessage]) {
+        while let note = self.ending.first, note.host <= host {
+            self.ending.removeFirst()
+            self.append(.noteOff(note.note), at: note.host, &messages)
+        }
+    }
+
     private mutating func send(_ kind: LightsMessage.Kind, at host: Double, _ messages: inout [LightsMessage]) {
+        self.endShortNotes(until: host, &messages)
+        self.append(kind, at: host, &messages)
+    }
+
+    /// Never before what was already sent.
+    private mutating func append(_ kind: LightsMessage.Kind, at host: Double, _ messages: inout [LightsMessage]) {
         self.lastSent = max(self.lastSent, host)
         messages.append(LightsMessage(kind: kind, host: self.lastSent))
+    }
+}
+
+private extension AutomixStatus {
+    /// The next track's beat while the playing one is at `beat` of its own, in a beat-matched mix.
+    func nextBeat(at beat: Double) -> Double? {
+        guard let plan = self.plan, case .beatmatched = plan.kind, let from = self.now?.grid, let to = self.next?.grid
+        else { return nil }
+        let octave = TempoPlan.octaveFactor(
+            incoming: to.localBPM(at: plan.incomingStart), outgoing: from.localBPM(at: from.time(ofBeat: beat)) * self.outgoingRate
+        )
+        return to.beat(at: plan.incomingStart) + (beat - from.beat(at: plan.outgoingStart)) / octave
     }
 }
 
