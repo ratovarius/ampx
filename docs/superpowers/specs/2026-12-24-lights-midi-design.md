@@ -40,7 +40,9 @@ The user has two moving-head lights controlled by Lightkey on this Mac and wants
 
 A throwaway app with only the `app-sandbox` entitlement created a virtual source with `MIDISourceCreateWithProtocol` (`._1_0`) and sent Start, then 24 clocks per beat, with `MIDIReceivedEventList`. Lightkey 6.2.1 listed it by name, showed "Receiving" and read the correct 126 bpm. **No new entitlement is needed.** Each message was sent about 20 ms early with its exact host time as the timestamp.
 
-Not tested: notes, tempo changes, whether Start sets Lightkey's downbeat, and the delay between the sound and the light.
+The Lightkey session then tested all five looks against a stand-in for AmpX: they followed the tempo and changed without dark gaps. While Lightkey follows the clock, note 60 does nothing; Start sets the bar, also mid-track.
+
+Not tested: the real app, and the delay between the sound and the light.
 
 ## The MIDI contract
 
@@ -49,9 +51,9 @@ This is the interface with the Lightkey project. Change it only together with th
 | Message | Meaning | Lightkey side |
 |---|---|---|
 | Clock (`F8`), 24 per beat | The audible beat | Beat source: AmpX |
-| Start (`FA`) | The next clock is a downbeat | |
+| Start (`FA`) | The next clock is a downbeat. Also sent while the clock runs, without a Stop, when the bar position shifts | Sets the bar |
 | Stop (`FC`) | Paused, stopped, or no beat grid | |
-| Note 60, short | Downbeat, sent with every Start, and when the look changes on beat 1 of a bar | *Sync Downbeat* action |
+| Note 60, short | Downbeat, sent with every Start, and when the look changes on beat 1 of a bar | Optional: Lightkey ignores it while it follows AmpX's clock |
 | Note 61, held | Playing, but the track has no beat grid | Home look |
 | Note 62, held | **Groove**: intro, verse, outro, or sections unknown | Groove look |
 | Note 63, held | **Build** | Build look |
@@ -60,13 +62,13 @@ This is the interface with the Lightkey project. Change it only together with th
 | Note 66, held | A mix is running, from its start to its end | Optional |
 | Note 67, short | The bass swap | Optional |
 
-"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, or when Lights is turned off, release every held note. A short note is Note On, then Note Off 50 ms later.
+"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, send Stop at once and release every held note 0.5 s later, so a track change without a mix doesn't go dark. When Lights is turned off, release them at once. A short note is Note On, then Note Off 50 ms later.
 
 ## Behaviour
 
 - **Which track:** the live one, as in `MixClock`: `now`, then `next` once `hasSwitched` is true.
 - **Tempo:** `grid.localBPM × rate`, including Automix's easing back to the track's own tempo.
-- **Bass swap in a beat-matched mix:** the clock continues without a Stop or a gap.
+- **Bass swap in a beat-matched mix:** the clock continues without a Stop or a gap. If the new track's bars don't fall where the old one's did, Start is sent again at its next bar line. Automix lines up the bars, so this is rare: for example, Next pressed partway through a half- or double-tempo mix.
 - **Seek, a new track without a beat-matched mix, resume:** Stop, then Start at the next bar line.
 - **Sections:** change on the phrase's own beat, not on the next timer tick.
 
@@ -119,6 +121,8 @@ The user's answers, already applied above:
 1. An outro looks like Groove.
 2. When paused, the look freezes: Stop is sent and its note stays held. The first draft released it.
 3. Note 60 is sent at a section change only when the look changes and the beat is a downbeat. In the user's 2,222 analysed tracks, about 2% of phrases start off beat 1, where it would move Lightkey's downbeat, and about half of phrase changes keep the same look.
+4. After a stop, held notes are released 0.5 s later. The first draft released them at once.
+5. Start is sent again when the bar position shifts, and note 60 is optional in Lightkey, because the Lightkey session found that only Start sets the bar.
 
 ## Prompt for the agent
 

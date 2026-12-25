@@ -161,6 +161,7 @@ struct LightsTimeline: Sendable {
 - Running, and the next tick is more than `jump` before `host` or more than `jump` after its expected time: a seek, a new track or a sleep. Stop, then wait for a bar line. Smaller differences are absorbed.
 - Running, and not playing, no clock or no grid: Stop at once.
 - `hasSwitched` turned true with a beat-matched plan: keep running. Map the last tick of A to B by beats, not by time, since a reading can be a tick off: `beatB = gridB.beat(at: incomingStart) + (tickA / 24 - gridA.beat(at: outgoingStart)) / octave`, with `TempoPlan.octaveFactor` as in `DeckSync.incomingTime`. The next tick is `floor(beatB * 24 + 1e-6) + 1`.
+- Running, at a bar line of the live grid that is not a multiple of 96 clocks after the last Start: send Start again 1 ms before its clock, without a Stop. Lightkey takes the bar only from Start.
 - After a half- or double-tempo mix the clock follows the new track's own grid tempo (spec § Behaviour, Tempo).
 
 - [ ] **Step 1: Write the failing tests.** A helper advances in 5 ms steps over a host range with a closure `(Double) -> LightsMoment` and collects the messages. Unless noted: 120 BPM from 0 s, beat 1, rate 1, so a clock every 1/48 s.
@@ -171,6 +172,7 @@ struct LightsTimeline: Sendable {
   - `testJitterKeepsEveryClock`: moments off by ±10 ms alternately: no Stop, host times never go back, and the count after 60 s is within 1 of exact.
   - `testBeatmatchedSwitchHasNoGap`: A at 120, B at 124 played at 120/124, `hasSwitched` arriving 30 ms after the switch and B's first reading 12 ms off: no Stop or second Start, all intervals under 2/48 s, and counting clocks from the Start, B's bar lines fall on multiples of 96.
   - `testHalfTempoSwitch`: B at 60: clocks go on without a Stop, every 1/24 s after the switch.
+  - `testStartsAgainWhenTheBarShifts`: B at half of A's tempo, `hasSwitched` one A beat into a bar: no Stop, no gap, one more Start 1 ms before B's next bar line, and none after it. In `testHalfTempoSwitch`, which switches where both have a bar line, there is no second Start.
   - `testPlainCrossfadeRestartsOnABarLine`: one Stop at the switch, then Start 1 ms before a bar line of B.
   - `testSeekPauseAndResume`: each gives one Stop, and the next clock after it follows a Start on a bar line.
   - `testNoGridSendsNoClock`: neither clock nor Start; going from a grid to none gives one Stop.
