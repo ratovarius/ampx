@@ -1,9 +1,31 @@
 import Foundation
 
-enum RekordboxPhraseKind: UInt8, Sendable {
+/// Raw values are stored in `LibraryTrack.phrases`. Version 1 knew only the first three.
+enum RekordboxPhraseKind: UInt8, CaseIterable, Sendable {
     case other = 0
     case intro = 1
     case outro = 2
+    case up = 3
+    case down = 4
+    case chorus = 5
+    case verse = 6
+    case bridge = 7
+
+    /// rekordbox numbers the kinds differently for a high mood (1) than for mid and low.
+    init(number: Int, mood: Int) {
+        switch (mood == 1, number) {
+        case (_, 1): self = .intro
+        case (true, 2): self = .up
+        case (true, 3): self = .down
+        case (true, 5): self = .chorus
+        case (true, 6): self = .outro
+        case (false, 2 ... 7): self = .verse
+        case (false, 8): self = .bridge
+        case (false, 9): self = .chorus
+        case (false, 10): self = .outro
+        default: self = .other
+        }
+    }
 }
 
 struct RekordboxPhrase: Equatable, Sendable {
@@ -26,7 +48,7 @@ enum RekordboxAnalysisFile {
     private static let maskKey: [UInt8] = [
         0xCB, 0xE1, 0xEE, 0xFA, 0xE5, 0xEE, 0xAD, 0xEE, 0xE9, 0xD2, 0xE9, 0xEB, 0xE1, 0xE9, 0xF3, 0xE8, 0xE9, 0xF4, 0xE1,
     ]
-    private static let packVersion: UInt8 = 1
+    static let packVersion: UInt8 = 2
 
     /// The track path in an `ANLZ0000.DAT` (`PPTH` section), NFC-normalised, trailing NULs stripped.
     static func trackPath(dat: Data) -> String? {
@@ -71,13 +93,11 @@ enum RekordboxAnalysisFile {
         }
         let mood = Int(self.u16(body, 6))
         guard (1 ... 3).contains(mood) else { return nil }
-        let outroKind = mood == 1 ? 6 : 10
         let phrases = (0 ..< count).map { entry -> RekordboxPhrase in
             let offset = 20 + entry * 24
-            let kind = Int(self.u16(body, offset + 4))
             return RekordboxPhrase(
                 beat: Int(self.u16(body, offset + 2)),
-                kind: kind == 1 ? .intro : kind == outroKind ? .outro : .other
+                kind: RekordboxPhraseKind(number: Int(self.u16(body, offset + 4)), mood: mood)
             )
         }
         return RekordboxPhraseAnalysis(mood: mood, endBeat: Int(self.u16(body, 14)), phrases: phrases)
@@ -96,7 +116,7 @@ enum RekordboxAnalysisFile {
 
     static func unpack(_ data: Data) -> RekordboxPhraseAnalysis? {
         let bytes = [UInt8](data)
-        guard bytes.count >= 4, bytes[0] == self.packVersion, (bytes.count - 4).isMultiple(of: 3) else { return nil }
+        guard bytes.count >= 4, (1 ... self.packVersion).contains(bytes[0]), (bytes.count - 4).isMultiple(of: 3) else { return nil }
         var phrases: [RekordboxPhrase] = []
         for offset in stride(from: 4, to: bytes.count, by: 3) {
             guard let kind = RekordboxPhraseKind(rawValue: bytes[offset + 2]) else { return nil }

@@ -4,7 +4,7 @@ import XCTest
 /// DJ mode spec Revision 2 § rekordbox phrases (reading).
 final class RekordboxAnalysisFileTests: XCTestCase {
     private let highMood = RekordboxPhraseAnalysis(mood: 1, endBeat: 836, phrases: [
-        RekordboxPhrase(beat: 1, kind: .intro), RekordboxPhrase(beat: 65, kind: .other), RekordboxPhrase(beat: 785, kind: .outro),
+        RekordboxPhrase(beat: 1, kind: .intro), RekordboxPhrase(beat: 65, kind: .up), RekordboxPhrase(beat: 785, kind: .outro),
     ])
 
     func testHighMoodUnmasked() {
@@ -26,9 +26,18 @@ final class RekordboxAnalysisFileTests: XCTestCase {
         for mood in [2, 3] {
             let ext = ANLZTestData.ext(mood: mood, endBeat: 300, entries: [(1, 1), (129, 6), (257, 10)], masked: true)
             let analysis = try XCTUnwrap(RekordboxAnalysisFile.phrases(ext: ext))
-            XCTAssertEqual(analysis.phrases.map(\.kind), [.intro, .other, .outro], "mood \(mood)")
+            XCTAssertEqual(analysis.phrases.map(\.kind), [.intro, .verse, .outro], "mood \(mood)")
             XCTAssertEqual(analysis.mood, mood)
             XCTAssertEqual(analysis.endBeat, 300)
+        }
+    }
+
+    func testEveryKindOfEachMood() throws {
+        let high: [RekordboxPhraseKind] = [.intro, .up, .down, .other, .chorus, .outro, .other, .other, .other, .other]
+        let others: [RekordboxPhraseKind] = [.intro, .verse, .verse, .verse, .verse, .verse, .verse, .bridge, .chorus, .outro]
+        for (mood, kinds) in [(1, high), (2, others), (3, others)] {
+            let ext = ANLZTestData.ext(mood: mood, endBeat: 400, entries: (1 ... 10).map { ($0 * 16, $0) }, masked: true)
+            XCTAssertEqual(try XCTUnwrap(RekordboxAnalysisFile.phrases(ext: ext)).phrases.map(\.kind), kinds, "mood \(mood)")
         }
     }
 
@@ -65,5 +74,20 @@ final class RekordboxAnalysisFileTests: XCTestCase {
         XCTAssertEqual(RekordboxAnalysisFile.unpack(packed), self.highMood)
         XCTAssertNil(RekordboxAnalysisFile.unpack(Data([9]) + packed.dropFirst()))
         XCTAssertNil(RekordboxAnalysisFile.unpack(packed.dropLast()))
+
+        let every = RekordboxPhraseAnalysis(
+            mood: 2, endBeat: 400,
+            phrases: RekordboxPhraseKind.allCases.enumerated().map { RekordboxPhrase(beat: $0.offset * 32 + 1, kind: $0.element) }
+        )
+        let packedEvery = RekordboxAnalysisFile.pack(every)
+        XCTAssertEqual(packedEvery.first, 2)
+        XCTAssertEqual(RekordboxAnalysisFile.unpack(packedEvery), every)
+    }
+
+    func testReadsVersionOne() {
+        let stored = Data([1, 1, 0x44, 0x03, 1, 0, 1, 65, 0, 0, 0x11, 0x03, 2])
+        let analysis = RekordboxAnalysisFile.unpack(stored)
+        XCTAssertEqual(analysis?.endBeat, 836)
+        XCTAssertEqual(analysis?.phrases.map(\.kind), [.intro, .other, .outro])
     }
 }
