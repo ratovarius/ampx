@@ -119,7 +119,7 @@ final class LightsControllerTests: XCTestCase {
         let track = try self.silence()
         let lights = self.makeLights()
         lights.toggle()
-        let player = self.player!
+        let player = try XCTUnwrap(self.player)
         self.addTeardownBlock { @MainActor in player.stop() }
         await withCheckedContinuation { done in player.loadTrack(track) { _ in done.resume() } }
         player.play()

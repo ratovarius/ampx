@@ -4,15 +4,21 @@ import QuartzCore
 
 private let lightsLogger = Logger(subsystem: "com.ampx.macos", category: "Lights")
 
-/// Runs the timeline every few milliseconds, away from the main thread so that a busy interface can't hold up the beat.
+/// Runs the timeline every few milliseconds. The beat can't wait for a busy interface, nor for the threads that tasks
+/// share, which a library scan can fill: so it has a queue of its own instead of a sleeping task.
 actor LightsPump {
-    private static let interval = Duration.milliseconds(5)
+    private static let interval = DispatchTimeInterval.milliseconds(5)
+
+    private let queue = DispatchSerialQueue(label: "com.ampx.lights", qos: .userInteractive)
+    nonisolated var unownedExecutor: UnownedSerialExecutor {
+        self.queue.asUnownedSerialExecutor()
+    }
 
     private let makeOutput: @Sendable () throws -> any LightsOutput
     private var output: (any LightsOutput)?
     private var timeline = LightsTimeline()
     private var moment: LightsMoment?
-    private var loop: Task<Void, Never>?
+    private var timer: (any DispatchSourceTimer)?
 
     init(makeOutput: @escaping @Sendable () throws -> any LightsOutput) {
         self.makeOutput = makeOutput
@@ -28,8 +34,7 @@ actor LightsPump {
                 lightsLogger.error("No MIDI source: \(String(describing: error), privacy: .public)")
             }
         } else if !on, let output = self.output {
-            self.loop?.cancel()
-            self.loop = nil
+            self.stopTimer()
             let messages = self.timeline.release(at: CACurrentMediaTime())
             output.send(messages)
             // CoreMIDI holds each message until its time and drops the rest when the source closes. Blocking for these
@@ -49,25 +54,30 @@ actor LightsPump {
     func update(_ moment: LightsMoment) {
         guard self.output != nil, moment.host >= self.moment?.host ?? 0 else { return }
         self.moment = moment
-        guard self.loop == nil else { return }
-        self.loop = Task(priority: .high) {
-            while !Task.isCancelled, self.step() {
-                try? await Task.sleep(for: Self.interval, tolerance: .zero)
-            }
+        guard self.timer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: self.queue)
+        timer.schedule(deadline: .now(), repeating: Self.interval, leeway: .nanoseconds(0))
+        timer.setEventHandler { [weak self] in
+            self?.assumeIsolated { $0.step() }
         }
+        self.timer = timer
+        timer.resume()
     }
 
-    /// False once there is nothing to send until the next moment.
-    private func step() -> Bool {
-        guard let output = self.output, let moment = self.moment else { return false }
+    private func stopTimer() {
+        self.timer?.cancel()
+        self.timer = nil
+    }
+
+    private func step() {
+        guard let output = self.output, let moment = self.moment else { return }
         let messages = self.timeline.advance(to: CACurrentMediaTime(), moment)
         if !messages.isEmpty {
             output.send(messages)
         }
+        // Nothing more to send until the next moment.
         if self.timeline.isIdle {
-            self.loop = nil
-            return false
+            self.stopTimer()
         }
-        return true
     }
 }

@@ -109,6 +109,25 @@ final class LightsMIDITests: XCTestCase {
         await pump.setOn(false)
     }
 
+    /// Work that fills Swift's shared threads, such as a library scan, must not hold up the beat.
+    func testPumpRunsWhileEveryTaskThreadIsBusy() async {
+        let output = FakeLightsOutput()
+        let pump = LightsPump { output }
+        await pump.setOn(true)
+        await pump.update(self.moment())
+        let end = CACurrentMediaTime() + 0.5
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0 ..< 2 * ProcessInfo.processInfo.activeProcessorCount {
+                group.addTask {
+                    while CACurrentMediaTime() < end {}
+                }
+            }
+        }
+        let clocks = output.state.withLock { $0.sent.filter { $0.message.kind == .clock && $0.at < end } }
+        XCTAssertGreaterThanOrEqual(clocks.count, 20)
+        await pump.setOn(false)
+    }
+
     func testTurningOffReleasesThenCloses() async throws {
         let output = FakeLightsOutput()
         let pump = LightsPump { output }
