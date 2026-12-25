@@ -172,7 +172,7 @@ struct LightsTimeline: Sendable {
   - `testJitterKeepsEveryClock`: moments off by ±10 ms alternately: no Stop, host times never go back, and the count after 60 s is within 1 of exact.
   - `testBeatmatchedSwitchHasNoGap`: A at 120, B at 124 played at 120/124, `hasSwitched` arriving 30 ms after the switch and B's first reading 12 ms off: no Stop or second Start, all intervals under 2/48 s, and counting clocks from the Start, B's bar lines fall on multiples of 96.
   - `testHalfTempoSwitch`: B at 60: clocks go on without a Stop, every 1/24 s after the switch.
-  - `testStartsAgainWhenTheBarShifts`: B at half of A's tempo, `hasSwitched` one A beat into a bar: no Stop, no gap, one more Start 1 ms before B's next bar line, and none after it. In `testHalfTempoSwitch`, which switches where both have a bar line, there is no second Start.
+  - `testStartsAgainWhenTheBarShifts`: B at half of A's tempo, `hasSwitched` one A beat into a bar: no Stop, no gap, one more Start 1 ms before B's next bar line, and none after it.
   - `testPlainCrossfadeRestartsOnABarLine`: one Stop at the switch, then Start 1 ms before a bar line of B.
   - `testSeekPauseAndResume`: each gives one Stop, and the next clock after it follows a Start on a bar line.
   - `testNoGridSendsNoClock`: neither clock nor Start; going from a grid to none gives one Stop.

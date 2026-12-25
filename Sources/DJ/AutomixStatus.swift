@@ -33,6 +33,10 @@ struct AutomixStatus: Equatable, Sendable {
     /// 0…1 through the return to the track's own tempo; nil when not easing.
     var easing: Double?
     var canMixNow = false
+
+    var live: Deck? {
+        self.hasSwitched ? self.next : self.now
+    }
 }
 
 /// A status at one moment of playback. The live track is `now`, or `next` once a running mix has switched to it.

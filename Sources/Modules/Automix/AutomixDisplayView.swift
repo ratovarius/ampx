@@ -60,9 +60,7 @@ class AutomixDisplayView: AmpXContinuousView {
 extension AudioPlayer {
     /// The mix at host time `time`. Nil for the moment between another track starting and the coordinator noticing it.
     func mixClock(_ status: AutomixStatus, at time: TimeInterval) -> MixClock? {
-        if let track = self.currentTrack, status.now != nil,
-           track.id != (status.hasSwitched ? status.next : status.now)?.trackID
-        {
+        if let track = self.currentTrack, status.now != nil, track.id != status.live?.trackID {
             return nil
         }
         let live = self.liveClock(at: AVAudioTime.hostTime(forSeconds: time))
