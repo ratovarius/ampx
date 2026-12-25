@@ -11,9 +11,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
+    /// Playback ▸ Lights; created with the playback bindings.
+    var lights: LightsController?
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
 
+    private let lightsDefaults: UserDefaults
     private let playsStartupSound: Bool
     private var playbackCoordinationBound = false
     private lazy var shortcutsWindow = AmpXShortcutsWindow()
@@ -24,6 +27,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         hosts: AmpXHostCoordinator,
         libraryController: LibraryController? = nil,
         automixSettings: AutomixSettingsStore? = nil,
+        lightsDefaults: UserDefaults? = nil,
         playsStartupSound: Bool? = nil
     ) {
         self.audioPlayer = audioPlayer
@@ -33,6 +37,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         // Tests get a throwaway suite, so they never read or write the app's Automix settings.
         self.automixSettings = automixSettings
             ?? AutomixSettingsStore(defaults: UserDefaults(suiteName: "AmpX.automix.\(UUID().uuidString)") ?? .standard)
+        self.lightsDefaults = lightsDefaults ?? UserDefaults(suiteName: "AmpX.lights.\(UUID().uuidString)") ?? .standard
         self.playsStartupSound = playsStartupSound ?? !Self.isRunningUnderTest
         super.init()
     }
@@ -94,6 +99,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             return true
         case #selector(self.mixNow(_:)):
             return self.automix?.canMixNow ?? false
+        case #selector(self.toggleLights(_:)):
+            menuItem.state = self.lights?.isOn == true ? .on : .off
+            return true
         case #selector(self.toggleEqualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.equalizer) ? .off : .on
             return true
@@ -228,6 +236,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         Task { await self.automix?.mixNow() }
     }
 
+    @objc func toggleLights(_: Any?) {
+        self.lights?.toggle()
+    }
+
     @objc func chooseAutomixTransition(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: String.self).flatMap(TransitionStyle.init(rawValue:)) else { return }
         self.automixSettings.settings.transition = value
@@ -336,6 +348,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         )
         self.hosts.automix = self.automix
         if let automix = self.automix {
+            self.lights = LightsController(defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix)
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,
                 effectiveTempo: { [weak automix] in automix?.effectiveTempo },

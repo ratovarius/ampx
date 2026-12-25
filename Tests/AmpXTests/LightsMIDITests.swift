@@ -42,28 +42,6 @@ final class LightsMIDITests: XCTestCase {
         }
     }
 
-    private final class FakeOutput: LightsOutput {
-        struct State {
-            var sent: [(message: LightsMessage, at: Double)] = []
-            var isClosed = false
-            var sentAfterClose = 0
-        }
-
-        let state = OSAllocatedUnfairLock(initialState: State())
-
-        func send(_ messages: [LightsMessage]) {
-            let now = CACurrentMediaTime()
-            self.state.withLock { state in
-                state.sent += messages.map { ($0, now) }
-                state.sentAfterClose += state.isClosed ? messages.count : 0
-            }
-        }
-
-        func close() {
-            self.state.withLock { $0.isClosed = true }
-        }
-    }
-
     private let testID: MIDIUniqueID = 0x416D_7059
 
     private func source(_ id: MIDIUniqueID) -> MIDIEndpointRef? {
@@ -119,7 +97,7 @@ final class LightsMIDITests: XCTestCase {
     }
 
     func testPumpRunsWithoutTheMainThread() async {
-        let output = FakeOutput()
+        let output = FakeLightsOutput()
         let pump = LightsPump { output }
         let isOn = await pump.setOn(true)
         XCTAssertTrue(isOn)
@@ -132,7 +110,7 @@ final class LightsMIDITests: XCTestCase {
     }
 
     func testTurningOffReleasesThenCloses() async throws {
-        let output = FakeOutput()
+        let output = FakeLightsOutput()
         let pump = LightsPump { output }
         await pump.setOn(true)
         await pump.update(self.moment())
@@ -170,7 +148,7 @@ final class LightsMIDITests: XCTestCase {
 
     /// An idle pump wakes up for the next moment, and an older one doesn't replace a newer one.
     func testPumpFollowsTheNewestMoment() async throws {
-        let output = FakeOutput()
+        let output = FakeLightsOutput()
         let pump = LightsPump { output }
         await pump.setOn(true)
         let playing = self.moment()
