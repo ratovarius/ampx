@@ -17,6 +17,7 @@ struct AutomixStatus: Equatable, Sendable {
         let camelot: String?
         let grid: MixGrid?
         let duration: Double
+        var phrases: RekordboxPhraseAnalysis?
     }
 
     var phase = Phase.stopped
