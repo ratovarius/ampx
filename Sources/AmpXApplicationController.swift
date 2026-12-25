@@ -94,14 +94,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.toggleAutomixContinuation(_:)):
+             #selector(self.toggleAutomixContinuation(_:)), #selector(self.toggleLights(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
         case #selector(self.mixNow(_:)):
             return self.automix?.canMixNow ?? false
-        case #selector(self.toggleLights(_:)):
-            menuItem.state = self.lights?.isOn == true ? .on : .off
-            return true
         case #selector(self.toggleEqualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.equalizer) ? .off : .on
             return true
@@ -258,12 +255,13 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         (sender as? NSMenuItem)?.representedObject as? T
     }
 
-    /// Whether an Automix menu item is checked for the current settings.
+    /// Whether an Automix menu item, or Lights, is checked for the current settings.
     private func automixMenuState(_ item: NSMenuItem) -> Bool {
         let settings = self.automixSettings.settings
         let value = item.representedObject
         switch item.action {
         case #selector(self.toggleAutomix(_:)): return settings.enabled
+        case #selector(self.toggleLights(_:)): return self.lights?.isOn == true
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
