@@ -17,8 +17,15 @@ struct RekordboxPhraseWrite: Sendable, Equatable {
     let rowID: UUID
     /// Packed `RekordboxPhraseAnalysis`; nil when the file had none or did not decode.
     let phrases: Data?
-    /// JSON `RekordboxFileStamp` of the `.EXT` file.
+    /// JSON `RekordboxPhraseStamp`.
     let stamp: Data
+}
+
+/// When this changes, a row's phrases are read again. The format is part of it, so builds that pack phrases
+/// differently and share a library each read again what the other wrote.
+private struct RekordboxPhraseStamp: Encodable {
+    let file: RekordboxFileStamp
+    let format: UInt8
 }
 
 /// The granted rekordbox folder on disk, opened for one run.
@@ -205,8 +212,11 @@ actor RekordboxPhraseSync {
         guard let stamp = try? await source.stamp(ext) else { return nil }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        guard let stampData = try? encoder.encode(stamp), stored[rowID] != stampData else { return nil }
-        let analysis = await (try? source.read(ext)).flatMap(RekordboxAnalysisFile.phrases(ext:))
+        guard let stampData = try? encoder.encode(RekordboxPhraseStamp(file: stamp, format: RekordboxAnalysisFile.packVersion)),
+              stored[rowID] != stampData,
+              let data = try? await source.read(ext)
+        else { return nil }
+        let analysis = RekordboxAnalysisFile.phrases(ext: data)
         if analysis == nil, self.loggedFailures[rowID] != stampData {
             self.loggedFailures[rowID] = stampData
             phraseLogger.info("No phrases in \(ext.path, privacy: .public)")
