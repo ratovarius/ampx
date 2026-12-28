@@ -20,6 +20,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     private let playsStartupSound: Bool
     private var playbackCoordinationBound = false
+    /// The open DECKS window; released when it closes, so each opening starts a fresh console.
+    var decksWindow: DecksWindowController?
     /// The open Help window; released when it closes.
     var helpWindow: HelpWindowController?
 
@@ -52,6 +54,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         }
         self.wirePlayerMenuButton()
         self.hosts.showAll()
+        #if DEBUG
+            // `./scripts/shoot.sh -- -AmpXOpenDecksAtLaunch YES` screenshots the DECKS window.
+            if UserDefaults.standard.bool(forKey: "AmpXOpenDecksAtLaunch") {
+                self.showDecks(nil)
+            }
+        #endif
         if let libraryController = self.libraryController {
             self.libraryStartTask = Task(priority: .utility) {
                 await libraryController.startIfConfigured()
@@ -60,6 +68,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     }
 
     func terminate() {
+        self.decksWindow?.close()
         self.helpWindow?.close()
         self.hosts.flushLayoutPersistence()
         self.hosts.theaterController.handleApplicationTermination()
@@ -120,6 +129,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleAutomixWindow(_:)):
             menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
             return true
+        case #selector(self.showDecks(_:)):
+            menuItem.state = self.decksWindow == nil ? .off : .on
+            return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
             return self.hosts.isEntheaEnabled
@@ -130,12 +142,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.audioPlayer.volumeNormalizationEnabled ? .on : .off
             return true
         case #selector(self.minimize(_:)):
-            return self.keyHelpWindow != nil || self.hosts.window(for: .player)?.isVisible == true
+            return self.keyStandaloneWindow != nil || self.hosts.window(for: .player)?.isVisible == true
         case #selector(self.toggleCollapseModule(_:)):
             let module = self.hosts.focusedModuleID
             let verb = self.hosts.state.collapsed.contains(module) ? "Expand" : "Collapse"
             menuItem.title = "\(verb) \(module.title)"
-            return self.keyHelpWindow == nil
+            return self.keyStandaloneWindow == nil
         default:
             return true
         }
@@ -313,6 +325,28 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.toggleModule(.library)
     }
 
+    /// View ▸ Decks: opens the Practice Decks, or brings them forward. It never closes them: that would drop a practice mix.
+    @objc func showDecks(_: Any?) {
+        if let decksWindow = self.decksWindow {
+            decksWindow.showWindow(nil)
+            return
+        }
+        let source: DecksTrackSource = self.libraryController?.engine.map { LibraryDecksTrackSource(engine: $0) } ?? TagDecksTrackSource()
+        let controller = DecksController(playlist: self.playlistManager, source: source, engine: DecksAudioEngine())
+        let outputs = DecksOutputSession(hardware: DecksOutputDevices()) { [engine = controller.engine] device, routing in
+            if routing == .twoDevices {
+                try await engine.prepareTwoDevices()
+            }
+            try engine.setOutput(device: device, routing: routing)
+        }
+        let decksWindow = DecksWindowController(controller: controller, mainPlayer: self.audioPlayer, outputs: outputs)
+        decksWindow.onClose = { [weak self] in
+            self?.decksWindow = nil
+        }
+        self.decksWindow = decksWindow
+        decksWindow.showWindow(nil)
+    }
+
     /// The window only: Automix ▸ Automix On turns Automix itself on.
     @objc func toggleAutomixWindow(_: Any?) {
         self.toggleModule(.automix)
@@ -320,18 +354,18 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
 
     // MARK: - Window
 
-    /// Same as the Player's own button: the other windows hide with it. Help minimizes on its own.
+    /// Same as the Player's own button: the other windows hide with it. DECKS and Help minimize on their own.
     @objc func minimize(_: Any?) {
-        if let window = self.keyHelpWindow {
+        if let window = self.keyStandaloneWindow {
             window.miniaturize(nil)
             return
         }
         self.hosts.handlePlayerHeaderMinimize()
     }
 
-    /// Help, when it is the key window; the other windows are docked modules.
-    private var keyHelpWindow: NSWindow? {
-        self.helpWindow?.window.flatMap { $0.isKeyWindow ? $0 : nil }
+    /// DECKS or Help, when it is the key window; the other windows are docked modules.
+    private var keyStandaloneWindow: NSWindow? {
+        [self.decksWindow?.window, self.helpWindow?.window].compactMap(\.self).first(where: \.isKeyWindow)
     }
 
     @objc func showAllWindows(_: Any?) {

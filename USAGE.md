@@ -90,6 +90,16 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 - **Automix → Only Pairs Marked to Practise** skips the rest. It is available once a pair is marked `•`.
 - Choose **Rehearse Transitions** again to stop. Automix stays on.
 
+## Decks
+
+**View → Decks** (`⌘D`) opens a two-deck console laid out like the DDJ-FLX4, to practise mixing by hand. Opening it pauses the player. `⌘W` closes it.
+
+- **Load:** `↑` / `↓` choose a track of the playlist; `Tab` loads it into deck 1, `\` into deck 2. A playing deck can't be loaded.
+- **Mouse:** drag knobs, faders and the jog wheels. `⌥`-click a knob to reset it.
+- **OUTPUTS** on the screen chooses the main and headphones outputs. The headphones play the decks with **CUE** on; turn **MIX** to the right to add the main mix.
+- Hold `⌥` to see each control's key. **Help → Keyboard Shortcuts** shows them on a keyboard you can try.
+- Beat lines, **BEAT SYNC** and rekordbox's hot cues need tracks from the library (see Automix, steps 1 and 2).
+
 ## Keyboard shortcuts
 
 Also in the app, on a keyboard you can try: **Help → Keyboard Shortcuts**. Nothing you press there reaches the player.
@@ -109,6 +119,7 @@ Also in the app, on a keyboard you can try: **Help → Keyboard Shortcuts**. Not
 | `⌘L` / `⌘F` | Show or hide the library / find in it |
 | `⌥3` | Get info (selected track in the playlist, otherwise the current track) |
 | `⌘T` | Elapsed / remaining time |
+| `⌘D` | Open the Decks |
 
 With the playlist focused:
 

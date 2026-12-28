@@ -3,7 +3,7 @@ import AppKit
 /// One key of AmpX's, with what it does. `HelpKeyboardTests` holds the table against the app.
 struct HelpShortcut {
     enum Scope: CaseIterable {
-        case anywhere, playlist, library, rehearsal
+        case anywhere, playlist, library, rehearsal, decks
 
         var title: String {
             switch self {
@@ -11,6 +11,7 @@ struct HelpShortcut {
             case .playlist: "PLAYLIST"
             case .library: "LIBRARY"
             case .rehearsal: "REHEARSAL"
+            case .decks: "DECKS"
             }
         }
     }
@@ -23,7 +24,7 @@ struct HelpShortcut {
     let action: String
 
     static let all = Self.table(.anywhere, Self.anywhere) + Self.table(.playlist, Self.playlist)
-        + Self.table(.library, Self.library) + Self.table(.rehearsal, Self.rehearsal)
+        + Self.table(.library, Self.library) + Self.table(.rehearsal, Self.rehearsal) + Self.table(.decks, Self.decks)
 
     /// The modifier a key is, on either side of the keyboard.
     static func modifier(_ keyCode: UInt16) -> NSEvent.ModifierFlags? {
@@ -88,6 +89,7 @@ struct HelpShortcut {
         Row("⌘S", "Save", "Save the playlist"),
         Row("⌘L", "Library", "Show or hide the Library"),
         Row("⌘F", "Find", "Find in the Library"),
+        Row("⌘D", "Decks", "Open the Decks"),
         Row("⌘W", "Close", "Close the window (closing the Player quits AmpX)"),
         Row("⌘M", "Minimize", "Minimize"),
         Row("⌥3", "Info", "Details of the track"),
@@ -126,6 +128,51 @@ struct HelpShortcut {
         Row("R", "Redo", "Mark it to practise"),
         Row("Z", "Prev", "Previous pair"),
         Row("B", "Next", "Next pair"),
+    ]
+
+    private static let decks: [Row] = [
+        Row("Z", "Cue 1", "Deck 1: cue"),
+        Row("X", "Play 1", "Deck 1: play or pause"),
+        Row("A", "Slow 1", "Deck 1: slow down while held"),
+        Row("S", "Fast 1", "Deck 1: speed up while held"),
+        Row("Q", "Tmp−1", "Deck 1: tempo down"),
+        Row("W", "Tmp+1", "Deck 1: tempo up"),
+        Row("E", "Sync 1", "Deck 1: beat sync"),
+        Row("1", "Hot 1", "Deck 1: hot cue 1"),
+        Row("2", "Hot 1", "Deck 1: hot cue 2"),
+        Row("3", "Hot 1", "Deck 1: hot cue 3"),
+        Row("4", "Hot 1", "Deck 1: hot cue 4"),
+        Row("D", "Vol−1", "Deck 1: volume down"),
+        Row("F", "Vol+1", "Deck 1: volume up"),
+        Row("R", "Low−1", "Deck 1: bass down"),
+        Row("T", "Low+1", "Deck 1: bass up"),
+        Row("C", "Phones1", "Deck 1: listen in the headphones"),
+        Row("⇥", "Load 1", "Deck 1: load the chosen track"),
+        Row("M", "Cue 2", "Deck 2: cue"),
+        Row(",", "Play 2", "Deck 2: play or pause"),
+        Row("K", "Slow 2", "Deck 2: slow down while held"),
+        Row("L", "Fast 2", "Deck 2: speed up while held"),
+        Row("O", "Tmp−2", "Deck 2: tempo down"),
+        Row("P", "Tmp+2", "Deck 2: tempo up"),
+        Row("I", "Sync 2", "Deck 2: beat sync"),
+        Row("7", "Hot 2", "Deck 2: hot cue 1"),
+        Row("8", "Hot 2", "Deck 2: hot cue 2"),
+        Row("9", "Hot 2", "Deck 2: hot cue 3"),
+        Row("0", "Hot 2", "Deck 2: hot cue 4"),
+        Row("H", "Vol−2", "Deck 2: volume down"),
+        Row("J", "Vol+2", "Deck 2: volume up"),
+        Row("Y", "Low−2", "Deck 2: bass down"),
+        Row("U", "Low+2", "Deck 2: bass up"),
+        Row("N", "Phones2", "Deck 2: listen in the headphones"),
+        Row("\\", "Load 2", "Deck 2: load the chosen track"),
+        Row("←", "Fader", "Crossfader to the left"),
+        Row("→", "Fader", "Crossfader to the right"),
+        Row("Space", "Centre the crossfader", "Centre the crossfader"),
+        Row("↑", "Browse", "Choose a track in the Playlist"),
+        Row("↓", "Browse", "Choose a track in the Playlist"),
+        Row("↩", "Load", "Load the track into the free deck"),
+        Row("⇧", "SHIFT", "The console’s SHIFT"),
+        Row("⌥", "Keys", "Show every control’s key while held"),
     ]
 }
 

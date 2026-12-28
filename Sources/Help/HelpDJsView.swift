@@ -4,13 +4,14 @@ import AppKit
 final class HelpDJsView: HelpChapterView {
     static let cards = [
         CGRect(x: 0, y: 0, width: 380, height: 288), CGRect(x: 390, y: 0, width: 380, height: 288),
-        CGRect(x: 0, y: 298, width: 770, height: 288),
+        CGRect(x: 0, y: 298, width: 380, height: 288), CGRect(x: 390, y: 298, width: 380, height: 288),
     ]
 
     let showFoldersKey: AmpXButton
     let showAutomixKey: AmpXButton
     let howKey: AmpXButton
     let rehearsalKeysKey: AmpXButton
+    let decksKeysKey: AmpXButton
     var onShowMe: ((AmpXModuleID, HelpPart) -> Void)?
     var onHowItWorks: (() -> Void)?
     var onKeys: ((HelpShortcut.Scope) -> Void)?
@@ -20,6 +21,7 @@ final class HelpDJsView: HelpChapterView {
         self.showAutomixKey = .help("SHOW ME", skin: skin)
         self.howKey = .help("HOW IT WORKS", skin: skin)
         self.rehearsalKeysKey = .help("ITS KEYS", skin: skin)
+        self.decksKeysKey = .help("ITS KEYS", skin: skin)
         super.init(skin: skin)
         self.addCard(0, "Your rekordbox data", [
             "With it, AmpX knows every track’s beats, key and cue points.",
@@ -36,6 +38,13 @@ final class HelpDJsView: HelpChapterView {
             "Automix ▸ Rehearse Transitions plays only the mixes: 30 seconds before, the blend, and 15 seconds after. It turns Automix on.",
             "Mark each one with G for good or R to practise. You can then go through only the ones to practise.",
         ], keys: [self.rehearsalKeysKey])
+        self.addCard(3, "Decks", [
+            "Two decks laid out like the DDJ-FLX4, to practise mixing by hand. Opening them pauses the Player.",
+            "Choose View ▸ Decks. Hold ⌥ there to see every control’s key.",
+        ], keys: [self.decksKeysKey])
+        let caps = HelpKeyCaps(["⌘", "D"], skin: skin)
+        caps.place(right: Self.cards[3].maxX - 16, y: Self.cards[3].maxY - 39)
+        self.addSubview(caps)
         self.configureKeys()
     }
 
@@ -48,6 +57,8 @@ final class HelpDJsView: HelpChapterView {
         self.howKey.action = { [weak self] in self?.onHowItWorks?() }
         self.rehearsalKeysKey.accessibilityTitle = "The rehearsal’s keys"
         self.rehearsalKeysKey.action = { [weak self] in self?.onKeys?(.rehearsal) }
+        self.decksKeysKey.accessibilityTitle = "The Decks’ keys"
+        self.decksKeysKey.action = { [weak self] in self?.onKeys?(.decks) }
     }
 
     private func showMe(_ window: AmpXModuleID, _ name: String) {
@@ -78,7 +89,7 @@ final class HelpDJsView: HelpChapterView {
     }
 
     override var focusViews: [NSView] {
-        [self.showFoldersKey, self.showAutomixKey, self.howKey, self.rehearsalKeysKey]
+        [self.showFoldersKey, self.showAutomixKey, self.howKey, self.rehearsalKeysKey, self.decksKeysKey]
     }
 
     override func draw(_: NSRect) {

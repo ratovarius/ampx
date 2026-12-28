@@ -1,4 +1,5 @@
 @testable import AmpX
+import AVFoundation
 import Combine
 import XCTest
 
@@ -166,6 +167,51 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(window.item(withTitle: "Minimize")?.keyEquivalent, "m")
     }
 
+    func testViewMenuHasDecksWithCommandD() throws {
+        let menu = AmpXMenuBuilder.makeMainMenu(application: self.makeApplication())
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let decks = try XCTUnwrap(view.item(withTitle: "Decks"))
+        XCTAssertEqual(decks.keyEquivalent, "d")
+        XCTAssertEqual(decks.keyEquivalentModifierMask, .command)
+        XCTAssertEqual(decks.action, #selector(AmpXApplicationController.showDecks(_:)))
+    }
+
+    func testMenusFollowTheOpenDecks() throws {
+        let application = self.makeApplication()
+        let engine = AVAudioEngine()
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        let decks = DecksWindowController(
+            controller: DecksController(
+                playlist: application.playlistManager, source: TagDecksTrackSource(), engine: DecksAudioEngine(engine: engine)
+            ),
+            mainPlayer: application.audioPlayer
+        )
+        defer { decks.close() }
+        let decksItem = NSMenuItem(title: "Decks", action: #selector(AmpXApplicationController.showDecks(_:)), keyEquivalent: "")
+        XCTAssertTrue(application.validateMenuItem(decksItem))
+        XCTAssertEqual(decksItem.state, .off)
+        application.decksWindow = decks
+        XCTAssertTrue(application.validateMenuItem(decksItem))
+        XCTAssertEqual(decksItem.state, .on, "checked while the decks are open")
+        let window = KeyWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        decks.window = window
+        window.orderFront(nil)
+        let item = NSMenuItem(title: "", action: #selector(AmpXApplicationController.minimize(_:)), keyEquivalent: "")
+        XCTAssertTrue(application.validateMenuItem(item))
+        let collapse = NSMenuItem(title: "", action: #selector(AmpXApplicationController.toggleCollapseModule(_:)), keyEquivalent: "")
+        XCTAssertFalse(application.validateMenuItem(collapse), "it would collapse a window behind the decks")
+        application.minimize(nil)
+        waitForMainQueue(until: { window.isMiniaturized })
+        XCTAssertTrue(window.isMiniaturized)
+    }
+
     func testCollapseItemNamesTheFocusedWindowAndItsState() {
         let application = self.makeApplication()
         let item = NSMenuItem(title: "", action: #selector(AmpXApplicationController.toggleCollapseModule(_:)), keyEquivalent: "")
@@ -188,7 +234,7 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let menu = AmpXMenuBuilder.makePlayerMenu(application: application)
         let titles = menu.items.map(\.title)
         let start = try XCTUnwrap(titles.firstIndex(of: "Equalizer"))
-        let windows = ["Equalizer", "Playlist", "Library", "Automix"] + (application.hosts.isEntheaEnabled ? ["Visualizer"] : [])
+        let windows = ["Equalizer", "Playlist", "Library", "Automix", "Decks"] + (application.hosts.isEntheaEnabled ? ["Visualizer"] : [])
         XCTAssertEqual(Array(titles[start...]), windows + ["", "AmpX Help", "Keyboard Shortcuts", "", "Quit AmpX"])
         let library = try XCTUnwrap(menu.item(withTitle: "Library"))
         XCTAssertTrue(application.validateMenuItem(library))

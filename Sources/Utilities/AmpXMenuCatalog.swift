@@ -62,6 +62,8 @@ enum AmpXMenuCatalog {
         case playlist = "Playlist"
         case library = "Library"
         case automix = "Automix"
+        /// The Practice Decks (⌘D).
+        case decks = "Decks"
         case visualizer = "Visualizer"
     }
 

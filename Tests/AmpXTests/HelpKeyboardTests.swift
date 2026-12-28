@@ -49,7 +49,7 @@ final class HelpKeyboardTests: XCTestCase {
 
     func testTableMatchesTheApp() throws {
         let menuKeys = self.menuKeys()
-        for shortcut in Shortcut.all {
+        for shortcut in Shortcut.all where shortcut.scope != .decks {
             let event = try self.event(shortcut.keyCode, "", shortcut.modifiers)
             var context = AmpXFocusContext()
             switch shortcut.scope {
@@ -69,11 +69,14 @@ final class HelpKeyboardTests: XCTestCase {
                 XCTAssertTrue(works, shortcut.action)
             }
         }
+        let decks = Shortcut.all.filter { $0.scope == .decks }.map(\.keyCode)
+        XCTAssertEqual(decks.count, Set(decks).count)
+        XCTAssertEqual(Set(decks), Set(DecksKeyMap.bindings.map(\.keyCode) + [56, 58]))
 
         let table = Set(Shortcut.all.map { self.name($0.keyCode, $0.modifiers) })
         XCTAssertGreaterThan(menuKeys.count, 20)
         XCTAssertEqual(menuKeys.subtracting(table), [])
-        XCTAssertEqual(Shortcut.Scope.allCases.map { scope in Shortcut.all.count { $0.scope == scope } }, [24, 15, 5, 4])
+        XCTAssertEqual(Shortcut.Scope.allCases.map { scope in Shortcut.all.count { $0.scope == scope } }, [25, 15, 5, 4, 42])
     }
 
     /// A key's name with its modifiers, such as `⇧⌘L`.
@@ -122,7 +125,7 @@ final class HelpKeyboardTests: XCTestCase {
     func testPressingLightsTheKeyAndListsEveryUse() throws {
         let (content, view) = try self.openKeyboard()
         XCTAssertEqual(view.keyCode, 7)
-        XCTAssertEqual(self.rows(view), ["ANYWHERE Play, or start the track again *"])
+        XCTAssertEqual(self.rows(view), ["ANYWHERE Play, or start the track again *", "DECKS Deck 1: play or pause"])
 
         XCTAssertTrue(try content.performKeyEquivalent(with: self.event(11, "b")))
         XCTAssertEqual(view.keyCode, 11)
@@ -134,16 +137,16 @@ final class HelpKeyboardTests: XCTestCase {
         XCTAssertEqual(view.modifiers, .command)
         XCTAssertTrue(try content.performKeyEquivalent(with: self.event(37, "l")))
         XCTAssertEqual(self.rows(view).filter { $0.hasSuffix("*") }, ["ANYWHERE Show or hide the Library *"])
-        XCTAssertEqual(self.rows(view).count, 3)
+        XCTAssertEqual(self.rows(view).count, 4)
         view.press(54)
         XCTAssertEqual(view.modifiers, [])
 
         view.scopeKeys[1].action?()
         XCTAssertEqual(view.scope, .playlist)
         XCTAssertTrue(view.scopeKeys[1].isActive)
-        XCTAssertEqual(view.scopeKeys.map { $0.isAccessibilitySelected() }, [false, true, false, false])
+        XCTAssertEqual(view.scopeKeys.map { $0.isAccessibilitySelected() }, [false, true, false, false, false])
         view.press(3)
-        XCTAssertEqual(self.rows(view), ["ANYWHERE Find in the Library"])
+        XCTAssertEqual(self.rows(view), ["DECKS Deck 1: volume up", "ANYWHERE Find in the Library"])
         view.press(5)
         view.press(45)
         view.press(63)
@@ -169,6 +172,11 @@ final class HelpKeyboardTests: XCTestCase {
         try hold(.command)
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: self.application.helpWindow?.window)
         XCTAssertEqual(view.modifiers, [], "⌘ was let go in another app")
+
+        view.scopeKeys[4].action?()
+        try hold(.shift)
+        XCTAssertEqual(self.rows(view), ["DECKS The console’s SHIFT *"])
+        XCTAssertNotNil(view.keyViews.first { $0.key.label == "Z" }?.shortcut, "SHIFT changes no key")
     }
 
     /// After a click nothing in Help has the focus.
@@ -195,6 +203,7 @@ final class HelpKeyboardTests: XCTestCase {
         }
         XCTAssertFalse(try content.performKeyEquivalent(with: self.event(27, "?", [.command, .shift])), "⌘? on a Spanish keyboard")
         XCTAssertTrue(self.application.hosts.state.closed.contains(.library))
+        XCTAssertNil(self.application.decksWindow)
     }
 
     func testTheKeyboardIsNoTrap() throws {
