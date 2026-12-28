@@ -13,11 +13,13 @@ enum RekordboxDatabaseError: Error, Equatable {
 final class SQLCipherConnection {
     enum Mode {
         case readOnly, readWrite, create
+        /// `.inUse` while anything else has the file open, even idle; nothing can open it until this connection closes.
+        case exclusive
 
         fileprivate var flags: Int32 {
             switch self {
             case .readOnly: SQLITE_OPEN_READONLY
-            case .readWrite: SQLITE_OPEN_READWRITE
+            case .readWrite, .exclusive: SQLITE_OPEN_READWRITE
             case .create: SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
             }
         }
@@ -37,6 +39,10 @@ final class SQLCipherConnection {
         self.key = key
         sqlite3_busy_timeout(opened, 1000)
         _ = try self.query("pragma key = '\(key.replacingOccurrences(of: "'", with: "''"))'")
+        if mode == .exclusive {
+            // Before the first read: later, an idle connection elsewhere would go unnoticed.
+            _ = try self.query("pragma locking_mode = exclusive")
+        }
         // The key is only checked when something is read.
         _ = try self.query("select count(*) from sqlite_master")
     }
