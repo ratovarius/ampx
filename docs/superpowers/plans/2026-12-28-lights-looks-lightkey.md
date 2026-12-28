@@ -87,10 +87,10 @@ Keep the note of each existing look. Priorities: Groove, Build, Drop A and Drop 
 | Bass swap | 67 | Skip unless Task 2 shows that a short note can swap both heads' colors until the next look *(the spec's effect; the note is already optional)* |
 | No strobe | – | A button that holds both shutters open. Off at startup |
 
-- [ ] **Step 1:** Build the cues, buttons and triggers.
-- [ ] **Step 2:** Run `sim 150 "0:63+ 24:69+ 32:64+ 32:63- 32:69- 60:70+ 64:68+ 64:64- 64:70-"`. Expected: dark for beat 31 only, Drop at full brightness within 50 ms of beat 32, and strobe values only in beats 28 to 30 and 60 to 63.
-- [ ] **Step 3:** Repeat with **No strobe** on. Expected: no strobe value on either head, and the pulses are still there.
-- [ ] **Step 4:** Send Stop and release in the middle of Build end. Expected: dark and no strobe within 1 s.
+- [x] **Step 1:** Build the cues, buttons and triggers.
+- [x] **Step 2:** Run `sim 150 "0:63+ 24:69+ 32:64+ 32:63- 32:69- 60:70+ 64:68+ 64:64- 64:70-"`. Expected: dark for beat 31 only, Drop at full brightness within 50 ms of beat 32, and strobe values only in beats 28 to 30 and 60 to 63.
+- [x] **Step 3:** Repeat with **No strobe** on. Expected: no strobe value on either head, and the pulses are still there.
+- [x] **Step 4:** Send Stop and release in the middle of Build end. Expected: dark and no strobe within 1 s.
 
 ### Task 5: Tune with the user
 
