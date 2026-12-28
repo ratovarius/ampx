@@ -1,6 +1,6 @@
 # Direct Ratings in rekordbox: Design
 
-**Date:** 2026-12-28 · **Status:** Approved 2026-12-28 · **Branch:** `feature/rekordbox-direct-ratings`, from `feature/track-ratings` (#26)
+**Date:** 2026-12-28 · **Status:** Approved 2026-12-28, built · **Branch:** `feature/rekordbox-direct-ratings`, from `feature/track-ratings` (#26)
 **Builds on:** [Track ratings](./2026-12-23-track-ratings-design.md), which left this as a possible later step.
 **Changes:** its rule that AmpX never touches rekordbox's database.
 
@@ -49,6 +49,8 @@ The rekordbox report lists the waiting tracks and any problem.
 - **Reads** at launch, when AmpX comes to the front and when rekordbox quits.
 - **Writes** when rekordbox is closed: two seconds after the last rating change, at launch and when rekordbox quits.
 - If AmpX isn't running when rekordbox quits, the ratings are written the next time AmpX opens with rekordbox closed.
+- A folder whose drive is away takes no part until it is back. Ratings given there meanwhile are written then.
+- After rekordbox quits, its helper app can hold the database a little longer: AmpX tries again every five seconds for a minute.
 
 ### Which tracks
 

@@ -48,9 +48,27 @@ Click the stars beside a track in the Playlist or in the library's **RATING** co
 
 Any track can be rated. The stars are also saved in MP3, AIFF, WAV and FLAC files; for M4A, Ogg and Opus they stay in AmpX.
 
-### Send ratings to rekordbox
+### Keep ratings in sync with rekordbox
 
-In every library folder that holds a rekordbox export, AmpX keeps a file named `AmpX for rekordbox.xml`. It holds one playlist, **From AmpX**: new tracks with 3 stars or more, and tracks whose rating you changed.
+In the library, choose **ROOTS → Sync Ratings with rekordbox…** and then the folder it opens at, `~/Library/Pioneer/rekordbox`. From then on, tracks that are already in rekordbox have the same stars in both:
+
+- **From AmpX:** your stars are written when rekordbox is closed. While it is open the footer says how many are `WAITING`, and they are written when you quit it.
+- **From rekordbox:** AmpX reads its stars at launch, when you switch to AmpX and when rekordbox quits.
+- If you changed the same track in both, AmpX's rating wins and the report lists the track. Click `REKORDBOX` in the footer to see it.
+
+Only the rating is written. Choose the menu item again to turn the sync off. The menu item is there only if AmpX was built with rekordbox's database key (see [BUILDING.md](./BUILDING.md)); without it, all ratings go through the XML file below.
+
+Before its first write of each day, AmpX copies rekordbox's collection and keeps the last five copies in `~/Library/Containers/com.ampx.macos/Data/Library/Application Support/AmpX/rekordbox backups`. To put one back:
+
+1. Quit rekordbox and AmpX.
+2. In `~/Library/Pioneer/rekordbox`, move `master.db` to another place, and `master.db-wal` and `master.db-shm` too if they are there.
+3. Copy the backup there and name it `master.db`.
+
+Everything changed in rekordbox after that copy is lost, and AmpX takes over the stars in it.
+
+### Send new tracks to rekordbox
+
+In every library folder that holds a rekordbox export, AmpX keeps a file named `AmpX for rekordbox.xml`. It holds one playlist, **From AmpX**: new tracks with 3 stars or more and, without the sync above, tracks whose rating you changed.
 
 Set it up once, in rekordbox's **Preferences → Advanced**:
 
@@ -65,7 +83,7 @@ Then, whenever the library's footer says `TO IMPORT`:
 
 Cues, beat grids, comments and genres stay as they are. The title, artist, track and disc numbers and play count go back to what the last export said, so quit rekordbox after editing those and before importing.
 
-Ratings changed in rekordbox reach AmpX with the next export. If you changed the same track in both since the last export, AmpX's rating wins.
+Without the sync, ratings changed in rekordbox reach AmpX with the next export. If you changed the same track in both since the last export, AmpX's rating wins.
 
 ## Automix
 
