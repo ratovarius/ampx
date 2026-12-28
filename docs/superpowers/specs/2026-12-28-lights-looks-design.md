@@ -90,8 +90,8 @@ Approved by the user on 2026-12-28. Channel 1, velocity 127, all held. Notes 60 
 
 **Lightkey.** Work in a copy of the project, so the current one stays usable. Lightkey resolves overlapping cues by priority, then by the most recent:
 
-- **Look cues** hold movement, brightness and pattern, but no color, except Break and Vocals.
-- **Color cues**, one for each genre, sit below them.
+- **Look cues** hold movement, brightness, pattern and the techno colors, so those need no note of their own.
+- **Psytrance colors**, 71, sit above the looks, but below Break and Vocals, which keep their own color.
 - **Accents**, 69 and 70, sit above them, and **No strobe** above everything.
 
 **AmpX.**
