@@ -424,7 +424,9 @@ final class LibraryEngineTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) async rethrows {
-        for _ in 0 ..< 300 {
+        // The ratings sync waits 2 s after a change, and a busy Mac adds to that.
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
             if try await condition() {
                 return
             }
