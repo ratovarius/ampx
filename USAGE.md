@@ -52,9 +52,12 @@ Any track can be rated. The stars are also saved in MP3, AIFF, WAV and FLAC file
 
 In the library, choose **ROOTS → Sync Ratings with rekordbox…** and then the folder it opens at, `~/Library/Pioneer/rekordbox`. From then on, tracks that are already in rekordbox have the same stars in both:
 
-- **From AmpX:** your stars are written when rekordbox is closed. While it is open the footer says how many are `WAITING`, and they are written when you quit it.
+- **From AmpX:** your stars are written when rekordbox is closed. While it is open the footer says how many are `WAITING`, and they are written when you quit it, or the next time you open AmpX.
 - **From rekordbox:** AmpX reads its stars at launch, when you switch to AmpX and when rekordbox quits.
+- **The first time:** where the two differ, stars you gave in AmpX replace those in rekordbox, which can be many tracks at once.
 - If you changed the same track in both, AmpX's rating wins and the report lists the track. Click `REKORDBOX` in the footer to see it.
+
+If the footer says `RATINGS NOT SYNCED`, click it to see why. AmpX then writes nothing to rekordbox.
 
 Only the rating is written. Choose the menu item again to turn the sync off. The menu item is there only if AmpX was built with rekordbox's database key (see [BUILDING.md](./BUILDING.md)); without it, all ratings go through the XML file below.
 

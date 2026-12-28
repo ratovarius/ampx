@@ -55,12 +55,14 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         return lines
     }
 
-    static func message(_ problem: RekordboxRatingSyncState.Problem) -> String {
-        switch problem {
-        case .unknownDatabase: "AmpX doesn't know this version of rekordbox's collection. Ratings go through From AmpX."
-        case .noAccess: "AmpX can't open rekordbox's collection. Ratings go through From AmpX."
-        case .undone: "The last write to rekordbox was undone. Ratings go through From AmpX."
+    /// Without an export there is no From AmpX either.
+    static func message(_ problem: RekordboxRatingSyncState.Problem, hasExport: Bool) -> String {
+        let cause = switch problem {
+        case .unknownDatabase: "AmpX doesn't know this version of rekordbox's collection."
+        case .noAccess: "AmpX can't open rekordbox's collection."
+        case .undone: "The last write to rekordbox was undone."
         }
+        return cause + (hasExport ? " Ratings go through From AmpX." : " Ratings stay in AmpX.")
     }
 
     static let headings: Set<String> = [
@@ -101,7 +103,10 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         ratings: RekordboxRatingSyncState = RekordboxRatingSyncState()
     ) {
         self.report = report
-        self.summaryLines = (report.map(Self.summary) ?? ["rekordbox ratings"]) + (ratings.problem.map { [Self.message($0)] } ?? [])
+        self.summaryLines = report.map(Self.summary) ?? ["rekordbox ratings"]
+        if let problem = ratings.problem {
+            self.summaryLines.append(Self.message(problem, hasExport: report != nil))
+        }
         self.entryLines = Self.entries(report, tags: tags, toImport: toImport, ratings: ratings)
         self.scrollOffset = 0
         needsLayout = true

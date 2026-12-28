@@ -18,6 +18,7 @@ actor FakeLibraryFileSystem: LibraryFileSystem {
     var volume = LibraryVolume(caseSensitive: true, typeName: "apfs")
     var reachable = true
     var walkBarrier: TestBarrier?
+    var volumeBarrier: TestBarrier?
     private(set) var walkCount = 0
     private(set) var statCount = 0
     private(set) var fingerprintCount = 0
@@ -49,8 +50,13 @@ actor FakeLibraryFileSystem: LibraryFileSystem {
         }
     }
 
+    func block(volume barrier: TestBarrier) {
+        self.volumeBarrier = barrier
+    }
+
     func volume(at _: URL) async throws -> LibraryVolume {
-        self.volume
+        await self.volumeBarrier?.wait()
+        return self.volume
     }
 
     func walk(root _: URL, volume: LibraryVolume) async throws -> LibraryWalk {

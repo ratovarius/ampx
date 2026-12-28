@@ -50,17 +50,15 @@ enum RekordboxRatingPlanner {
         case keepLibrary(conflict: Bool)
     }
 
-    /// The side that changed since they last agreed wins; AmpX does when both did. Before the first sync, stars in AmpX
-    /// count as a change there, unless they came from rekordbox or from a tag that rekordbox has its own rating for.
+    /// The side that changed since they last agreed wins; AmpX does when both did. When it isn't known what rekordbox last
+    /// had, stars in AmpX count as a change there, unless they came from rekordbox and it still has some. Stars from a file's
+    /// tag never do.
     static func outcome(library: Int, source: RatingSource?, lastSeen: Int?, rekordbox: Int) -> Outcome {
         guard library != rekordbox else { return .same }
-        let agreed = lastSeen ?? {
-            switch source {
-            case .rekordbox: library
-            case .fileTag where rekordbox > 0: library
-            default: 0
-            }
-        }()
+        if source == .fileTag {
+            return rekordbox == lastSeen ?? 0 ? .keepLibrary(conflict: false) : .takeRekordbox
+        }
+        let agreed = lastSeen ?? (source == .rekordbox && rekordbox > 0 ? library : 0)
         return library == agreed ? .takeRekordbox : .keepLibrary(conflict: rekordbox != agreed)
     }
 

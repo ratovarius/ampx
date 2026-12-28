@@ -38,6 +38,7 @@ rekordbox also has a private local service that its own helper app uses. It need
 REKORDBOX 14:30                              everything is in rekordbox
 REKORDBOX 14:30 · 3 WAITING                  rekordbox is open; written when it quits
 REKORDBOX 14:30 · 3 WAITING · 7 TO IMPORT    7 new tracks are in From AmpX
+REKORDBOX 14:30 · RATINGS NOT SYNCED         a problem; the report says which
 ```
 
 The rekordbox report lists the waiting tracks and any problem.
@@ -60,7 +61,7 @@ The rekordbox report lists the waiting tracks and any problem.
 
 ### Who wins
 
-The rules of the ratings design stay: the side that changed wins, and AmpX wins when both did. Stars that only came from a file's tag are never written. Clearing a rating writes 0. While the sync is on, ratings in an XML export are ignored, because the database is newer. BPM, key, grids and cues still come from the export.
+The rules of the ratings design stay: the side that changed wins, and AmpX wins when both did. Stars that only came from a file's tag are never written, and any stars given in rekordbox replace them. A track taken out of rekordbox and added again without stars gets back those AmpX has. Clearing a rating writes 0. While the sync is on, ratings in an XML export are ignored, because the database is newer. BPM, key, grids and cues still come from the export.
 
 ### Writing safely
 

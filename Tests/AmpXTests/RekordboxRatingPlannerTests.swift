@@ -37,6 +37,11 @@ final class RekordboxRatingPlannerTests: XCTestCase {
         self.assertOutcome(4, .user, lastSeen: nil, rekordbox: 2, .keepLibrary(conflict: true))
         self.assertOutcome(4, .fileTag, lastSeen: nil, rekordbox: 2, .takeRekordbox)
         self.assertOutcome(0, nil, lastSeen: nil, rekordbox: 2, .takeRekordbox)
+        // Tag stars aren't a change in AmpX, also once rekordbox is known to have had none.
+        self.assertOutcome(4, .fileTag, lastSeen: 0, rekordbox: 3, .takeRekordbox)
+        self.assertOutcome(4, .fileTag, lastSeen: 0, rekordbox: 0, .keepLibrary(conflict: false))
+        self.assertOutcome(4, .rekordbox, lastSeen: nil, rekordbox: 2, .takeRekordbox)
+        self.assertOutcome(5, .rekordbox, lastSeen: nil, rekordbox: 0, .keepLibrary(conflict: false))
     }
 
     private func assertOutcome(
@@ -72,6 +77,22 @@ final class RekordboxRatingPlannerTests: XCTestCase {
         let plan = self.plan([("1", "/Music/DJ/a.mp3", 0)], [self.row("a.mp3", 4, .fileTag)])
         XCTAssertEqual(plan.databaseWrites, [])
         XCTAssertEqual(plan.waiting, [])
+    }
+
+    func testRekordboxStarsReplaceTagStars() {
+        let plan = self.plan([("1", "/Music/DJ/a.mp3", 3)], [self.row("a.mp3", 4, .fileTag, lastSeen: 0)])
+        XCTAssertEqual(plan.libraryWrites.map(\.rating), [3])
+        XCTAssertEqual(plan.databaseWrites, [])
+    }
+
+    /// Taken out of rekordbox and added again without stars: AmpX has the only copy.
+    func testStarsGoBackToATrackAddedAgain() {
+        let gone = self.plan([], [self.row("a.flac", 5, .rekordbox, lastSeen: 5)])
+        XCTAssertEqual(gone.libraryWrites.map(\.rekordboxRating), [nil])
+        XCTAssertEqual(gone.libraryWrites.map(\.rating), [nil])
+        let back = self.plan([("2", "/Music/DJ/a.flac", 0)], [self.row("a.flac", 5, .rekordbox)])
+        XCTAssertEqual(back.databaseWrites.map(\.stars), [5])
+        XCTAssertEqual(back.libraryWrites.map(\.rating), [nil])
     }
 
     func testNothingChangedPlansNothing() {

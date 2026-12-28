@@ -56,6 +56,8 @@ final class LibraryRatingSyncUITests: XCTestCase {
         )
         view.show(nil, ratings: RekordboxRatingSyncState(isOn: true, waiting: ["/w.mp3"]))
         XCTAssertEqual(view.summaryLines, ["rekordbox ratings"])
+        view.show(nil, ratings: RekordboxRatingSyncState(isOn: true, problem: .noAccess))
+        XCTAssertEqual(view.summaryLines, ["rekordbox ratings", "AmpX can't open rekordbox's collection. Ratings stay in AmpX."])
     }
 
     func testToggleRatingSync() async throws {
@@ -98,7 +100,7 @@ final class LibraryRatingSyncUITests: XCTestCase {
         await content.toggleRatingSync()
         XCTAssertFalse(settings.isOn)
         XCTAssertEqual(
-            self.panels.errors.last, "AmpX doesn't know this version of rekordbox's collection. Ratings go through From AmpX."
+            self.panels.errors.last, "AmpX doesn't know this version of rekordbox's collection. Ratings stay in AmpX."
         )
         await sync.stop()
     }

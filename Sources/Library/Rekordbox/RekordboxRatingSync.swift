@@ -13,7 +13,7 @@ struct RekordboxRatingSyncState: Sendable, Equatable {
     var isOn = false
     var problem: Problem?
     var lastRead: Date?
-    /// Paths; see `RekordboxRatingPlan`. The conflicts are the latest found.
+    /// Paths; see `RekordboxRatingPlan`. The conflicts are all those found since AmpX started or the sync was turned on.
     var waiting: [String] = []
     var duplicates: [String] = []
     var conflicts: [String] = []
@@ -231,17 +231,17 @@ actor RekordboxRatingSync {
             let plan = try await RekordboxRatingPlanner.plan(
                 tracks, library: self.store.rekordboxRatingLibrary(caseSensitivity: caseSensitivity)
             )
+            try self.checkIsOn()
             try await self.store.applyRekordboxRatings(plan.libraryWrites)
             tookStars = plan.libraryWrites.contains { $0.rating != nil }
             let now = Date()
             self.configuration.settings.lastRead = now
             self.current.lastRead = now
+            try self.checkIsOn()
             self.current.problem = nil
             self.current.waiting = plan.waiting
             self.current.duplicates = plan.duplicates
-            if !plan.conflicts.isEmpty {
-                self.current.conflicts = plan.conflicts
-            }
+            self.add(conflicts: plan.conflicts)
             if !plan.waiting.isEmpty, !self.configuration.isRekordboxRunning() {
                 try await self.write(database, caseSensitivity: caseSensitivity)
             }
@@ -257,6 +257,7 @@ actor RekordboxRatingSync {
     /// Plans again with the ratings the database has once nothing else can change them.
     private func write(_ database: RekordboxDatabase, caseSensitivity: [UUID: Bool]) async throws {
         let library = try await self.store.rekordboxRatingLibrary(caseSensitivity: caseSensitivity)
+        try self.checkIsOn()
         var plan = RekordboxRatingPlan()
         let written = try database.write { tracks in
             plan = RekordboxRatingPlanner.plan(tracks, library: library)
@@ -264,10 +265,21 @@ actor RekordboxRatingSync {
         }
         ratingLogger.info("Wrote \(written.count) ratings to rekordbox")
         self.current.waiting = []
+        self.add(conflicts: plan.conflicts)
         try await self.store.applyRekordboxRatings(plan.afterWriting)
     }
 
+    /// The sync can be turned off while a run waits for the library.
+    private func checkIsOn() throws {
+        guard self.current.isOn else { throw CancellationError() }
+    }
+
+    private func add(conflicts: [String]) {
+        self.current.conflicts = Set(self.current.conflicts).union(conflicts).sorted()
+    }
+
     private func handle(_ error: any Error) {
+        guard self.current.isOn else { return }
         switch error as? RekordboxDatabaseError {
         case .inUse:
             // rekordbox itself is waited for; a helper that outlives it closes within seconds.

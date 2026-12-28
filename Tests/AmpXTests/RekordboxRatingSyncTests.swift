@@ -273,6 +273,38 @@ final class RekordboxRatingSyncTests: XCTestCase {
         XCTAssertEqual(try self.stored(), "0")
     }
 
+    func testTurningOffDuringARunWritesNothing() async throws {
+        try await self.rate(4)
+        let barrier = TestBarrier()
+        await self.h.fileSystem.block(volume: barrier)
+        let sync = try XCTUnwrap(self.sync)
+        let start = Task { await sync.start() }
+        try await self.eventually { self.world.opens.withLock { $0 } == 1 }
+        _ = await self.sync.setOn(false)
+        await barrier.open()
+        await start.value
+        XCTAssertEqual(try self.stored(), "0")
+        let state = await self.sync.state()
+        XCTAssertFalse(state.isOn)
+        XCTAssertEqual(state.waiting, [])
+    }
+
+    func testConflictsAddUp() async throws {
+        let b = UUID()
+        try LibraryTestSupport.seedTrack(self.h.container, id: b, rootID: self.h.rootID, path: "b.mp3")
+        self.folder = try LibraryTestSupport.temporaryDirectory(self)
+        let other = self.h.rootURL.appendingPathComponent("b.mp3").path
+        self.database = try S.make(in: self.folder, tracks: [("1", self.path, 0), ("2", other, 0)])
+        await self.makeSync()
+        for (id, row) in try [("1", XCTUnwrap(self.a)), ("2", b)] {
+            try S.open(self.database).execute("update djmdContent set Rating = 2 where ID = '\(id)'")
+            try await self.h.store.setRating(4, rowIDs: [row])
+            await self.sync.start()
+        }
+        let conflicts = await self.sync.state().conflicts
+        XCTAssertEqual(conflicts.map { ($0 as NSString).lastPathComponent }, ["a.mp3", "b.mp3"])
+    }
+
     func testStopWritesAStarStillInItsDelay() async throws {
         await self.makeSync(delay: .seconds(60))
         await self.sync.start()

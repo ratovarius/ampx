@@ -69,8 +69,10 @@ final class SQLCipherConnection {
         guard let backup = sqlite3_backup_init(copy.handle, "main", self.handle, "main") else {
             throw Self.error(sqlite3_errcode(copy.handle))
         }
-        sqlite3_backup_step(backup, -1)
-        let code = sqlite3_backup_finish(backup)
+        let code = withExtendedLifetime(copy) {
+            sqlite3_backup_step(backup, -1)
+            return sqlite3_backup_finish(backup)
+        }
         guard code == SQLITE_OK else { throw Self.error(code) }
     }
 
