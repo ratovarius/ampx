@@ -1,6 +1,6 @@
 import AppKit
 
-/// The footer's ROOTS ▾ menu (Library Module spec § Behaviour): Add Folder…, then one submenu per root with
+/// The footer's FOLDERS ▾ menu (Library Module spec § Behaviour): Add Folder…, then one submenu per root with
 /// its path, status, Relocate… and Remove…, then, only while a rekordbox export is shown, a rekordbox section
 /// (DJ mode spec Revision 2 § Delivery 1).
 enum LibraryRootsMenu {

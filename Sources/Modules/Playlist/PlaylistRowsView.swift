@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 @MainActor
 final class PlaylistRowsView: AmpXControlView {
@@ -26,7 +25,6 @@ final class PlaylistRowsView: AmpXControlView {
         super.init(skin: skin)
         setAccessibilityRole(.list)
         setAccessibilityLabel("Playlist tracks")
-        registerForDraggedTypes([.fileURL])
     }
 
     @available(*, unavailable)
@@ -62,6 +60,7 @@ final class PlaylistRowsView: AmpXControlView {
         var isSelected: Bool
         var isCurrent: Bool
         var isAuto = false
+        var pairMark: PairMark?
     }
 
     private func displayRows() -> [DisplayRow] {
@@ -83,7 +82,8 @@ final class PlaylistRowsView: AmpXControlView {
                 duration: AmpXTimeFormatting.format(track.duration),
                 isSelected: selection.selectedIDs.contains(track.id),
                 isCurrent: index == manager.currentIndex,
-                isAuto: manager.autoTrackIDs.contains(track.id)
+                isAuto: manager.autoTrackIDs.contains(track.id),
+                pairMark: manager.pairMark(forIncoming: track)
             )
         }
     }
@@ -127,6 +127,12 @@ final class PlaylistRowsView: AmpXControlView {
                 titleClip.size.width = max(0, min(titleClip.maxX, tag.minX - 4) - titleClip.minX)
                 AmpXLabel(text: PlaylistRowLayout.autoTag, color: skin.green, fontSize: size)
                     .draw(x: tag.minX, baseline: text.baseline, context: context, skin: skin)
+            }
+            if let glyph = PlaylistRowLayout.pairMarkGlyph(item.pairMark) {
+                let mark = PlaylistRowLayout.pairMarkRect(in: row)
+                titleClip.size.width = max(0, min(titleClip.maxX, mark.minX - 2) - titleClip.minX)
+                AmpXLabel(text: glyph, color: item.pairMark == .good ? skin.green : color, fontSize: size)
+                    .draw(x: mark.minX, baseline: text.baseline, context: context, skin: skin)
             }
             context.saveGState()
             context.clip(to: titleClip)
@@ -297,24 +303,6 @@ final class PlaylistRowsView: AmpXControlView {
         guard next != self.scrollOffset else { return }
         self.scrollOffset = next
         self.onScrollOffsetChange?(next)
-    }
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true,
-        ]) ? .copy : []
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let manager else { return false }
-        let pasteboard = sender.draggingPasteboard
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true,
-        ]) as? [URL], !urls.isEmpty
-        else { return false }
-
-        manager.importDroppedURLs(urls)
-        return true
     }
 
     override func isAccessibilityElement() -> Bool {

@@ -76,6 +76,21 @@ enum PlaylistRowLayout {
         CGRect(x: self.durationRect(in: row).minX - 4 - self.autoTagWidth, y: row.minY, width: self.autoTagWidth, height: row.height)
     }
 
+    static let pairMarkWidth: CGFloat = 10
+
+    /// Rehearse Transitions' mark on the incoming track, just left of where `AUTO` sits (which never moves).
+    static func pairMarkRect(in row: CGRect) -> CGRect {
+        CGRect(x: self.autoTagRect(in: row).minX - 2 - self.pairMarkWidth, y: row.minY, width: self.pairMarkWidth, height: row.height)
+    }
+
+    static func pairMarkGlyph(_ mark: PairMark?) -> String? {
+        switch mark {
+        case .good: "✓"
+        case .practise: "•"
+        case nil: nil
+        }
+    }
+
     static func font(skin: any AmpXSkin) -> NSFont {
         skin.font(size: AmpXMetrics.playlistRowFontSize, weight: .regular)
     }
