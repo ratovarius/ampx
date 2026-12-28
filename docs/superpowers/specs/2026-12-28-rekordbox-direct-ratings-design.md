@@ -1,6 +1,6 @@
 # Direct Ratings in rekordbox: Design
 
-**Date:** 2026-12-28 · **Status:** Approved 2026-12-28, built · **Branch:** `feature/rekordbox-direct-ratings`, from `feature/track-ratings` (#26)
+**Date:** 2026-12-28 · **Status:** Approved 2026-12-28, built and tested on the real library · **Branch:** `feature/rekordbox-direct-ratings`, from `feature/track-ratings` (#26)
 **Builds on:** [Track ratings](./2026-12-23-track-ratings-design.md), which left this as a possible later step.
 **Changes:** its rule that AmpX never touches rekordbox's database.
 
@@ -25,6 +25,7 @@ rekordbox also has a private local service that its own helper app uses. It need
 - For a track synced to rekordbox's cloud (`usn` is not 0) the program also sets `rb_data_status` to 257. This comes from its own SQL and is untested: no track in the library is synced.
 - **On the real database:** rekordbox showed 2 stars written this way, and then saved a change to 3 as usual.
 - After rekordbox quits, its helper app is gone and nothing holds the database.
+- With the finished build: the first sync wrote six ratings; one given while rekordbox was open was written after it quit; 5 stars given in rekordbox showed in AmpX; a cleared rating (0) shows as no stars in rekordbox. Only those tracks' rating columns and the counter changed, besides what rekordbox updates itself at start-up.
 - Another program can read the database while rekordbox is open. Exclusive use is refused while anything has it open, even idle.
 - Reading 2,405 ratings takes 4 ms, and an integrity check 0.12 s.
 
