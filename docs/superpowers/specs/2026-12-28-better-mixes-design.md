@@ -1,0 +1,99 @@
+# Better mixes
+
+**Date:** 2026-12-28 · **Status:** Draft, not approved. The mockup and the builder check are still to do · **Branch:** `feature/better-mixes`
+**Uses:** [What rekordbox's analysis holds](./2026-12-28-rekordbox-analysis-data.md)
+**Changes:** [DJ mode](./2026-09-11-dj-mode-design.md) § MIXES WELL and [Automix sound](./2026-12-22-automix-sound-design.md) § Blend. Where they differ, this one applies.
+
+## Intent
+
+Automix sets should play evenly and without two voices at once, and MIXES WELL should put the tracks that sound alike first. rekordbox has already measured what this needs.
+
+Measured on the user's collection (2,344 tracks, read only):
+
+| Problem | Result |
+|---|---|
+| Loudness step between a track and the one AmpX would pick (599 mixes) | Over 2 dB in 40%, over 3 dB in 22% |
+| Vocals over each other for more than 4 s (same mixes) | 6%; 0% if the best of the 10 closest tempos is taken |
+| Tracks that fit by key and BPM | About 200 for each track (median) |
+| Five nearest tracks by sound that share the genre | 54%; chance gives 8% |
+
+## Goals
+
+1. With Automix on, all tracks with rekordbox data play at one loudness.
+2. MIXES WELL and AUTO-ADD rank by sound, among tracks that fit by key and BPM.
+3. AUTO-ADD avoids vocal clashes. For tracks the user queued, Automix moves the mix **(user)**.
+
+## Non-goals
+
+A new setting; similarity without a matching key and BPM; AmpX's own vocal, loudness or sound analysis; writing anything to rekordbox.
+
+## Anti-goals
+
+Changing playback when Automix is off. Changing the user's Playlist order.
+
+## Approaches
+
+| Question | Options | Outcome |
+|---|---|---|
+| Clash between queued tracks | **Move the mix**; only warn | Move (user) |
+| Where the data lives | **Copy it into the library on sync**, so it also works with rekordbox's folder unavailable; read the files at each mix | Copy (my call) |
+| Common loudness | rekordbox's own level, about −10 LUFS: 21% of tracks can't reach it within 2 dB without distorting; **4 dB lower, about −14 LUFS**: 3% | −14 LUFS (my call) |
+| Ranking | **Key and BPM as a filter, then sound**; one mixed score, hard to explain | Filter, then sound (my call) |
+
+## Design
+
+### Loudness
+
+- Gain = rekordbox's gain − 4 dB. A boost never takes the track's peak over full scale; rekordbox's peak gives the limit.
+- It applies on each deck's player, where ReplayGain does now, and replaces ReplayGain while Automix is on. ReplayGain aims at another level, so the two are never added.
+- Without rekordbox data a track uses its ReplayGain tag, brought to the same level, else it plays unchanged.
+- Turning Automix on or off doesn't change the playing track's level. The next track starts with the new rule.
+
+### Suggestions by sound
+
+- The key and ±6% BPM rules decide what is listed, as today. The order is by sound, closest first. Tracks without a fingerprint follow in today's order.
+- Closeness: the 64 numbers for the whole track, each scaled to the library's mean and spread, compared by angle.
+- AUTO-ADD keeps its groups (same genre and key, then key, then any). In each it takes the closest sound whose mix has no clash; if all clash, the closest sound.
+
+### Vocal clashes
+
+- A stretch is vocal by rekordbox's own rule (see the reference). A clash is more than 4 s of both tracks' vocals inside the blend, at the blend's tempo.
+- When the planned mix clashes, Automix takes the first of these that doesn't:
+  1. The same blend 16, 32, 48 or 64 bars earlier, never in the first half of the track.
+  2. An 8-bar blend at its normal place.
+  3. The planned mix, with a warning.
+- In 900 random pairs with matching tempo, 39 clashed: moving or shortening cleared 29, and 10 keep the warning.
+- MIX NOW starts where the user asked and is never moved.
+- Tracks without vocal data never count as a clash.
+
+### On screen
+
+Text only, in the existing places. A mockup comes before building.
+
+```
+MIXES WELL                        Automix window
+Artist – Title                    16 BARS · BASS SWAP
+SAME KEY  +1%  VOCALS             MOVED 32 BARS EARLIER: VOCALS
+```
+
+- `VOCALS` in a suggestion: its mix with the reference would clash even after moving. Orange, as other warnings.
+- Automix window: `MOVED 32 BARS EARLIER: VOCALS` or `SHORTENED TO 8 BARS: VOCALS` in the normal color, `VOCALS OVERLAP` in orange.
+
+### Data
+
+- A new library version (V6) stores for each track the vocal stretches, the 64 sound numbers, and rekordbox's gain and peak.
+- Vocals (`.2EX`) and sound (`.3EX`) are read by the job that reads phrases, only for files that changed. Gain and peak come with the direct read of the database, so without the database key only loudness is missing.
+- Any unexpected value means no data for that track, never a guess.
+
+## Left to the builder
+
+Names, storage format, and where the fingerprint comparison runs, as long as MIXES WELL updates without a visible delay.
+
+## Testing
+
+- **Loudness:** boost held at the peak; ReplayGain fallback; Automix toggled while playing; both decks in a blend.
+- **Ranking:** order, tracks without a fingerprint, AUTO-ADD groups, all candidates clashing.
+- **Clashes:** each step in order, the half-track limit, different tempos, no vocal data, MIX NOW.
+- **Files:** damaged, missing and changed `.2EX` and `.3EX`.
+- **Real collection (opt-in):** repeat the measurements above with the app's own code.
+- **By ear (user):** whether rekordbox's vocal positions are right, before the clash part is built; then one set for loudness and moved mixes.
