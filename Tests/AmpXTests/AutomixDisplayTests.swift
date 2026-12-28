@@ -49,6 +49,15 @@ final class AutomixDisplayTests: XCTestCase {
         }
     }
 
+    override func tearDown() async throws {
+        self.window = nil
+        self.module = nil
+        self.compact = nil
+        self.content = nil
+        self.coordinator = nil
+        self.player = nil
+    }
+
     // MARK: - Synthetic mix
 
     /// Kicks at 128 or 127 BPM with a breakdown, hats between them.

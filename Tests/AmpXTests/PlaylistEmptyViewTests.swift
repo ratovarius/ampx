@@ -17,7 +17,15 @@ final class PlaylistEmptyViewTests: XCTestCase {
         }
     }
 
-    private let audio = AudioPlayer(installRemoteCommands: false)
+    private var audio: AudioPlayer!
+
+    override func setUp() async throws {
+        self.audio = AudioPlayer(installRemoteCommands: false)
+    }
+
+    override func tearDown() async throws {
+        self.audio = nil
+    }
 
     private func makeContent(_ manager: PlaylistManager? = nil) -> (PlaylistModuleContent, PlaylistManager) {
         let manager = manager ?? PlaylistManager(

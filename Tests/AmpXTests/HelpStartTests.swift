@@ -31,6 +31,10 @@ final class HelpStartTests: XCTestCase {
     override func tearDown() async throws {
         self.help.close()
         self.hosts.hideAllWindowsForTesting()
+        self.help = nil
+        self.hosts = nil
+        self.playlist = nil
+        self.player = nil
     }
 
     private func open(step: Int, reducesMotion: Bool = false) throws -> HelpStartView {

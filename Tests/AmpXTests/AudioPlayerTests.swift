@@ -14,6 +14,10 @@ final class AudioPlayerTests: XCTestCase {
         )
     }
 
+    override func tearDownWithError() throws {
+        self.player = nil
+    }
+
     private func waitForLoad(_ track: Track, timeout: TimeInterval = 5.0) -> Bool {
         let loadExpectation = expectation(description: "loadTrack-\(UUID().uuidString)")
         let outcome = SendableBox(false)

@@ -28,6 +28,10 @@ final class HelpShowMeTests: XCTestCase {
     override func tearDown() async throws {
         self.help.close()
         self.hosts.hideAllWindowsForTesting()
+        self.help = nil
+        self.hosts = nil
+        self.playlist = nil
+        self.player = nil
     }
 
     private func part(_ name: String, _ id: AmpXModuleID) throws -> HelpPart {

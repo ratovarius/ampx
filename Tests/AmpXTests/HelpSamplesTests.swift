@@ -22,6 +22,13 @@ final class HelpSamplesTests: XCTestCase {
         self.window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
     }
 
+    override func tearDown() async throws {
+        self.window = nil
+        self.samples = nil
+        self.playlist = nil
+        self.player = nil
+    }
+
     private func stage(_ id: AmpXModuleID, scale: CGFloat = 1, clickable: (AmpXModuleView) -> [NSView] = { _ in [] }) -> HelpStageView {
         let module = self.samples.module(id)
         let stage = HelpStageView(module: module, scale: scale, clickable: clickable(module))
