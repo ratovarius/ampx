@@ -503,6 +503,42 @@ final class RekordboxImportPlannerTests: XCTestCase {
         XCTAssertEqual(plan.report.noLongerInRekordbox, ["/Music/DJ/gone.mp3"])
     }
 
+    // MARK: - From rekordbox's database (direct sync spec)
+
+    private func directPlan(_ tracks: [RekordboxTrack], rows: [RekordboxRowSnapshot]) -> RekordboxImportPlan {
+        RekordboxImportPlanner.plan(
+            RekordboxCollection(productVersion: nil, tracks: tracks, droppedWithoutLocation: 0),
+            fileName: "rekordbox", sourceRootID: nil,
+            library: RekordboxLibrarySnapshot(roots: self.roots(), rows: rows), readsRatings: false
+        )
+    }
+
+    func testUnknownGridKeepsTheLibrarys() throws {
+        var known = self.track("/Music/DJ/a.mp3", bpm: 120, beatGrid: [RekordboxBeat(start: 1, bpm: 120, meter: "4/4", beat: 1)])
+        let first = try XCTUnwrap(self.directPlan([known], rows: [self.row(1, "a.mp3")]).writes.first)
+        var row = self.row(1, "a.mp3")
+        row.beatGrid = try XCTUnwrap(first.values.beatGrid)
+
+        known = self.track("/Music/DJ/a.mp3", bpm: 125)
+        known.keepsBeatGrid = true
+        let kept = try XCTUnwrap(self.directPlan([known], rows: [row]).writes.first)
+        XCTAssertEqual(kept.values.beatGrid, row.beatGrid)
+        XCTAssertEqual(kept.values.bpm, 125)
+
+        known.keepsBeatGrid = false
+        XCTAssertNil(try XCTUnwrap(self.directPlan([known], rows: [row]).writes.first).values.beatGrid)
+    }
+
+    func testNoSourceRootReportsEveryFolder() {
+        let rows = [
+            self.row(1, "a.mp3", source: .rekordbox, lastSeen: 3),
+            self.row(2, root: self.other, "b.mp3", source: .rekordbox, lastSeen: 4),
+        ]
+        let plan = self.directPlan([], rows: rows)
+        XCTAssertEqual(plan.report.noLongerInRekordbox, ["/Music/DJ/a.mp3", "/Music/Other/b.mp3"])
+        XCTAssertTrue(plan.writes.isEmpty, "ratings belong to the ratings sync")
+    }
+
     func testCuesWrittenPackedAndStable() throws {
         let cues = [RekordboxCue(number: 0, type: 0, start: 0.165, end: nil, name: "")]
         var withCues = self.track("/Music/DJ/a.mp3")

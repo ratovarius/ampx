@@ -331,6 +331,68 @@ final class LibraryStoreRekordboxTests: XCTestCase {
         XCTAssertEqual(track.rekordboxRating, 5)
     }
 
+    // MARK: - Without an export (direct sync spec)
+
+    private func tokens(_ store: LibraryStore) async throws -> [RekordboxSyncToken] {
+        try await [store.beginRekordboxSync(rootID: self.dj), store.beginRekordboxSync(rootID: self.other)]
+    }
+
+    private func directPlan() -> RekordboxImportPlan {
+        self.plan([(self.a, self.dj), (self.b, self.other)].map {
+            var write = RekordboxRowWrite(rowID: $0, rootID: $1, values: self.values())
+            write.writesRatings = false
+            return write
+        })
+    }
+
+    func testDirectImportLeavesExportRecordsAlone() async throws {
+        let store = T.makeStore(self, container: self.container)
+        try await store.applyRekordbox(
+            self.plan([], matched: 7), fileName: "collection.xml", stamp: self.stamp, token: store.beginRekordboxSync(rootID: self.dj)
+        )
+        let before = try await store.rekordboxSources()
+        try await store.applyRekordbox(self.directPlan(), tokens: self.tokens(store))
+        let after = try await store.rekordboxSources()
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(try self.track(self.a).bpm, 126)
+        XCTAssertEqual(try self.track(self.b).bpm, 126)
+    }
+
+    func testDirectImportNeverChangesAStar() async throws {
+        let store = T.makeStore(self, container: self.container)
+        try await store.applyRekordboxRatings([self.write(rating: 4, rekordbox: 4)])
+        let plan = self.directPlan(), tokens = try await self.tokens(store)
+        try await store.setRating(5, rowIDs: [self.a])
+        try await store.applyRekordbox(plan, tokens: tokens)
+        let track = try self.track(self.a)
+        XCTAssertEqual(track.bpm, 126)
+        XCTAssertEqual(track.rating, 5)
+        XCTAssertEqual(track.ratingSource, .user)
+        XCTAssertEqual(track.rekordboxRating, 4)
+    }
+
+    func testDirectImportWritesUnavailableFolders() async throws {
+        let context = ModelContext(self.container)
+        try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryRoot>()).first { $0.id == self.other }).isAvailable = false
+        try context.save()
+        let store = T.makeStore(self, container: self.container)
+        try await store.applyRekordbox(self.directPlan(), tokens: self.tokens(store))
+        XCTAssertEqual(try self.track(self.b).bpm, 126)
+    }
+
+    func testDirectImportNeedsEveryToken() async throws {
+        let store = T.makeStore(self, container: self.container)
+        let tokens = try await self.tokens(store)
+        await store.revokeRekordboxSync(rootID: self.other)
+        do {
+            try await store.applyRekordbox(self.directPlan(), tokens: tokens)
+            XCTFail("revoked")
+        } catch {
+            XCTAssertEqual(error as? LibraryStoreError, .revokedToken)
+        }
+        XCTAssertNil(try self.track(self.a).bpm)
+    }
+
     // MARK: - Ratings from rekordbox's database (direct ratings spec)
 
     private func write(rating: Int?, rekordbox: Int?, seen: Int = 0) -> RekordboxRatingWrite {

@@ -94,27 +94,7 @@ extension LibraryStore {
         try self.checkRekordbox(token)
         let report = try JSONEncoder().encode(plan.report)
         try self.commit(nil) {
-            let rows = try Dictionary(
-                uniqueKeysWithValues: self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map { ($0.id, $0) }
-            )
-            var roots: [UUID] = []
-            for write in plan.writes {
-                guard let row = rows[write.rowID] else { continue }
-                var values = write.values
-                if row.rating != write.seenRating || row.ratingSource != write.seenSource {
-                    values.rating = row.rating
-                    values.ratingSource = row.ratingSource
-                }
-                if !write.writesRatings {
-                    values.rating = row.rating
-                    values.ratingSource = row.ratingSource
-                    values.rekordboxRating = row.rekordboxRating
-                }
-                try Self.apply(values, to: row)
-                if !roots.contains(row.rootID) {
-                    roots.append(row.rootID)
-                }
-            }
+            let roots = try self.writeRekordbox(plan.writes)
             let source = try self.rekordboxSource(token.rootID) ?? {
                 let created = RekordboxSource(rootID: token.rootID, fileName: fileName)
                 self.modelContext.insert(created)
@@ -128,6 +108,43 @@ extension LibraryStore {
             source.lastReport = report
             return roots.map { .rowsChanged(rootID: $0) } + [.rekordboxSourcesChanged]
         }
+    }
+
+    /// The same for an import that read rekordbox directly: every folder's token must hold, and no export is recorded.
+    func applyRekordbox(_ plan: RekordboxImportPlan, tokens: [RekordboxSyncToken]) throws {
+        for token in tokens {
+            try self.checkRekordbox(token)
+        }
+        guard !plan.writes.isEmpty else { return }
+        try self.commit(nil) {
+            try self.writeRekordbox(plan.writes).map { .rowsChanged(rootID: $0) }
+        }
+    }
+
+    /// The folders it wrote in.
+    private func writeRekordbox(_ writes: [RekordboxRowWrite]) throws -> [UUID] {
+        let rows = try Dictionary(
+            uniqueKeysWithValues: self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map { ($0.id, $0) }
+        )
+        var roots: [UUID] = []
+        for write in writes {
+            guard let row = rows[write.rowID] else { continue }
+            var values = write.values
+            if row.rating != write.seenRating || row.ratingSource != write.seenSource {
+                values.rating = row.rating
+                values.ratingSource = row.ratingSource
+            }
+            if !write.writesRatings {
+                values.rating = row.rating
+                values.ratingSource = row.ratingSource
+                values.rekordboxRating = row.rekordboxRating
+            }
+            try Self.apply(values, to: row)
+            if !roots.contains(row.rootID) {
+                roots.append(row.rootID)
+            }
+        }
+        return roots
     }
 
     /// Each row's stored phrase stamp (JSON `RekordboxFileStamp` of its `.EXT`), for rows that have one.
