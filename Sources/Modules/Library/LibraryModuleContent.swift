@@ -385,7 +385,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.reportView.isHidden = false
     }
 
-    /// ROOTS ▸ Allow Access to rekordbox Analysis…: a folder panel at `~/Library/Pioneer/rekordbox`.
+    /// FOLDERS ▸ Allow Access to rekordbox Analysis…: a folder panel at `~/Library/Pioneer/rekordbox`.
     func allowRekordboxAnalysis() async {
         guard let folder = await self.chooseRekordboxFolder() else { return }
         self.grantRekordboxFolder(folder)
@@ -418,7 +418,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.injectedRatingSync ?? self.controller?.engine?.ratingSync
     }
 
-    /// ROOTS ▸ Sync Ratings with rekordbox…. Turning it on always asks for the folder: the access given for the analysis
+    /// FOLDERS ▸ Sync Ratings with rekordbox…. Turning it on always asks for the folder: the access given for the analysis
     /// doesn't turn it on. Turning it off is immediate.
     func toggleRatingSync() async {
         guard let sync = self.ratingSync else { return }
@@ -446,7 +446,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.injectedTagWriter ?? self.controller?.engine?.tagWriter
     }
 
-    /// ROOTS ▸ Keep rekordbox Data in File Tags. Turning it on shows the summary first; turning it off is immediate.
+    /// FOLDERS ▸ Keep rekordbox Data in File Tags. Turning it on shows the summary first; turning it off is immediate.
     func toggleTagWriting() async {
         guard let writer = self.tagWriter else { return }
         if writer.isEnabled {
@@ -456,7 +456,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         await self.confirmTagWrite(rowIDs: nil, writer: writer) { writer.setEnabled(true) }
     }
 
-    /// ROOTS ▸ Write rekordbox Tags to Selected Tracks: the same summary, for the selection only; the setting stays.
+    /// FOLDERS ▸ Write rekordbox Tags to Selected Tracks: the same summary, for the selection only; the setting stays.
     func writeTagsForSelection() async {
         let ids = self.table.selection.ids
         guard let writer = self.tagWriter, !ids.isEmpty else { return }
@@ -737,7 +737,7 @@ final class LibraryModuleContent: AmpXModuleContent {
     }
 
     func addFolder() async {
-        guard let controller = self.controller, let url = await self.panels.chooseFolder(title: "Add Library Folder") else { return }
+        guard let controller = self.controller, let url = await self.panels.chooseFolder(title: "Add Folder to Library") else { return }
         do {
             let engine = try await controller.ensureEngine()
             _ = try await engine.addRoot(url: url)

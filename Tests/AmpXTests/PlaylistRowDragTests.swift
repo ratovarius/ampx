@@ -89,6 +89,11 @@ final class PlaylistRowDragTests: XCTestCase {
             FakeDrag(file, at: rows.convert(NSPoint(x: 40, y: row * PlaylistRowLayout.rowHeight), to: nil))
         }
 
+        XCTAssertTrue(rows.registeredDraggedTypes.contains(.fileURL))
+        let picture = FakeDrag(URL(fileURLWithPath: "/Pictures/cover.jpg"), at: rows.convert(NSPoint(x: 40, y: 0), to: nil))
+        XCTAssertEqual(rows.draggingEntered(picture), [])
+        XCTAssertNil(rows.dropIndex)
+        XCTAssertFalse(rows.performDragOperation(picture))
         XCTAssertEqual(rows.draggingEntered(fileDrag(row: 0.2)), .copy)
         XCTAssertEqual(rows.dropIndex, 0)
         XCTAssertEqual(rows.draggingUpdated(fileDrag(row: 7)), .copy)

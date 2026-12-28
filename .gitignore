@@ -81,3 +81,6 @@ docs/superpowers/
 
 # The key of rekordbox's database (see BUILDING.md)
 Config/Local.xcconfig
+
+# Local secrets
+.env

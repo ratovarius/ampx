@@ -22,6 +22,19 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         return coordinator
     }
 
+    func testPlayersLibraryKeyFollowsTheWindow() throws {
+        let coordinator = self.makeCoordinator()
+        coordinator.showAll()
+        let player = try XCTUnwrap(coordinator.moduleView(for: .player)?.content)
+        let key = try XCTUnwrap(player.subviews.compactMap { $0 as? AmpXButton }.first { $0.label == "LIB" })
+        XCTAssertFalse(key.isActive)
+        key.action?()
+        XCTAssertFalse(coordinator.state.closed.contains(.library))
+        XCTAssertTrue(key.isActive)
+        coordinator.closeModule(.library)
+        XCTAssertFalse(key.isActive)
+    }
+
     private func entheaOpenState() -> AmpXModuleState {
         var state = AmpXModuleState()
         state.reopen(.enthea)

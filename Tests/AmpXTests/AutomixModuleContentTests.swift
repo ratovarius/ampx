@@ -1,5 +1,6 @@
 @testable import AmpX
 import AppKit
+import Combine
 import XCTest
 
 /// Automix window spec § Keys.
@@ -68,6 +69,54 @@ final class AutomixModuleContentTests: XCTestCase {
         }
         XCTAssertEqual(self.deck.prepared.map(\.track.id), [tracks[1].id])
         XCTAssertFalse(self.content.mixNowKey.isEnabled)
+    }
+
+    // MARK: - Setup steps
+
+    func testSetupShowsOnlyWithoutAnExportWhileIdle() async {
+        let export = CurrentValueSubject<Bool?, Never>(nil)
+        self.content.follow(export: export.eraseToAnyPublisher())
+        func assertSetup(_ shown: Bool, _ message: String) {
+            XCTAssertEqual(self.content.setupView.isHidden, !shown, message)
+            XCTAssertEqual(self.content.waveformView.isHidden, shown, message)
+        }
+        XCTAssertEqual(self.coordinator.status.phase, .stopped)
+        assertSetup(false, "not known yet")
+        export.send(true)
+        assertSetup(false, "there is an export")
+        export.send(false)
+        assertSetup(true, "nothing playing")
+
+        let tracks = ["A", "B"].map { Track(title: $0, artist: "Artist", duration: 375, url: URL(fileURLWithPath: "/Music/\($0).mp3")) }
+        self.playlist.addTracks(tracks)
+        self.playlist.currentIndex = 0
+        self.deck.currentTrack = tracks[0]
+        await self.coordinator.tick()
+        XCTAssertEqual(self.coordinator.status.phase, .off)
+        assertSetup(true, "Automix is off")
+
+        self.settings.settings.enabled = true
+        await self.coordinator.tick()
+        XCTAssertEqual(self.coordinator.status.phase, .planned)
+        assertSetup(false, "a mix is planned")
+        export.send(true)
+        self.settings.settings.enabled = false
+        await self.coordinator.tick()
+        assertSetup(false, "there is an export")
+    }
+
+    func testSetupKeyAddsALibraryFolder() {
+        var presses = 0
+        self.content.onAddLibraryFolder = { presses += 1 }
+        let setup = self.content.setupView
+        setup.addFolderKey.action?()
+        XCTAssertEqual(presses, 1)
+        XCTAssertEqual(setup.addFolderKey.accessibilityTitle, "Add Folder to Library")
+        XCTAssertFalse(setup.addFolderKey.toolTip?.isEmpty ?? true)
+        XCTAssertTrue(setup.accessibilityLabel()?.contains("Export Collection in xml format") ?? false)
+        XCTAssertEqual(setup.frame, self.content.waveformView.frame)
+        XCTAssertTrue(setup.bounds.contains(setup.addFolderKey.frame))
+        XCTAssertTrue(setup.addFolderKey.bounds.insetBy(dx: 6, dy: 0).contains(setup.addFolderKey.labelRect))
     }
 
     func testEveryKeyIsNamedAndFitsTheWindow() {

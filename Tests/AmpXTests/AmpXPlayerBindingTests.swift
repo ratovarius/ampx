@@ -22,12 +22,61 @@ final class AmpXPlayerBindingTests: XCTestCase {
             playlistManager: self.playlistManager,
             onToggleModule: { _ in }
         )
-        self.content.updateModuleToggleStates(eqOpen: true, plOpen: true)
+        self.content.updateModuleToggleStates(eqOpen: true, plOpen: true, libraryOpen: false)
     }
 
     func testPlayButtonCallsPlayOrResume() {
+        self.playlistManager.tracks = [Track(title: "A", artist: "Artist")]
+        self.playlistManager.currentIndex = 0
         self.tapTransport(accessibilityTitle: "Play")
         XCTAssertEqual(self.audioPlayer.playOrResumeCallCount, 1)
+    }
+
+    func testPlayWithAnEmptyPlaylistShowsFilePicker() {
+        self.tapTransport(accessibilityTitle: "Play")
+        XCTAssertEqual(self.playlistManager.showFilePickerCallCount, 1)
+        XCTAssertEqual(self.audioPlayer.playOrResumeCallCount, 0)
+    }
+
+    /// Space and X do the same as the key.
+    func testPlayKeysWithAnEmptyPlaylistShowFilePicker() throws {
+        for (count, key) in [UInt16(49), 7].enumerated() {
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key
+            ))
+            XCTAssertTrue(AmpXKeyRouter.dispatch(
+                event, context: AmpXFocusContext(module: .player, control: nil), window: nil,
+                audioPlayer: self.audioPlayer, playlistManager: self.playlistManager, entheaTheater: nil
+            ))
+            XCTAssertEqual(self.playlistManager.showFilePickerCallCount, count + 1)
+        }
+        XCTAssertEqual(self.audioPlayer.playOrResumeCallCount, 0)
+    }
+
+    /// The Playlist's own Play key.
+    func testPlaylistPlayKeyWithAnEmptyPlaylistShowsFilePicker() throws {
+        let playlist = PlaylistModuleContent(
+            skin: ClassicModernSkin(), manager: self.playlistManager, audioPlayer: self.audioPlayer
+        )
+        try XCTUnwrap(self.subviews(ofType: AmpXButton.self, in: playlist).first { $0.accessibilityTitle == "Play" }).action?()
+        XCTAssertEqual(self.playlistManager.showFilePickerCallCount, 1)
+        XCTAssertEqual(self.audioPlayer.playOrResumeCallCount, 0)
+    }
+
+    /// The Playback and Dock menus.
+    func testMenuPlayWithAnEmptyPlaylistShowsFilePicker() {
+        let application = AmpXApplicationController(
+            audioPlayer: self.audioPlayer, playlistManager: self.playlistManager,
+            hosts: AmpXHostCoordinator(
+                state: AmpXModuleState(), skin: ClassicModernSkin(), layoutStore: makeIsolatedLayoutStore(),
+                audioPlayer: self.audioPlayer, playlistManager: self.playlistManager, entheaEnabled: false
+            )
+        )
+        application.togglePlayPause(nil)
+        application.play(nil)
+        XCTAssertEqual(self.playlistManager.showFilePickerCallCount, 2)
+        XCTAssertEqual(self.audioPlayer.playOrResumeCallCount, 0)
     }
 
     func testPauseButtonCallsPause() {
