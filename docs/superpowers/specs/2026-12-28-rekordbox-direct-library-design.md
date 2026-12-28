@@ -42,6 +42,12 @@ Copies of the database, compared with exports of the same 2,405 tracks:
 - 2,393 grids, each beat within 2 ms of its analysis file. No track changes between steady and variable tempo.
 - The first read takes 2.9 s. A second read with nothing changed takes 0.3 s, and 0.7 s with its import, so it needs no skip.
 
+**In the app, with rekordbox open, 2026-12-28:**
+
+- A track added and analyzed in rekordbox showed its BPM, key, grid and phrases in AmpX, with no export that had it.
+- The first sync changed 960 grids and no BPM or rating. No track lost its grid.
+- 23 of 2,213 steady tracks have beats that don't agree with the BPM rekordbox shows, by 0.03 to 0.08 BPM. An export has the BPM, the analysis file has the beats, and rekordbox draws the file's. Against the kick in the audio the file is right in 13, the BPM in 5, and 5 are unclear. AmpX uses the file, so it shows what rekordbox shows.
+
 ## What the user sees
 
 The menu item becomes Library ▸ FOLDERS ▸ **Sync with rekordbox…**. It is the same switch: if the ratings sync is on, this is on too. Turning it on and off, and the folder it asks for, stay as they are.
@@ -123,7 +129,7 @@ AmpX reads at the same moments as for ratings: at launch, when it comes to the f
 
 - **One switch for everything.** Separate switches for ratings and the rest would add a choice without a clear use.
 - **All or nothing on an unknown database.** A rekordbox update that changes only the cue table also stops the ratings until AmpX is updated. The alternative is two sets of checks and two kinds of problem to explain.
-- **The more exact grid replaces the export's.** The first sync rewrites about 700 grids, mostly by a few milliseconds.
+- **The more exact grid replaces the export's.** The first sync rewrote 960 grids, mostly by a few milliseconds.
 
 ## Known limits
 
