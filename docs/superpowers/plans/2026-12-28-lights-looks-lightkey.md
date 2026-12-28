@@ -73,10 +73,10 @@ Keep the note of each existing look. Priorities: Groove, Build, Drop A and Drop 
 | Break | 65 | Curve, 16 beats a round, Drop's width | Curve, 16 beats, from the center up to the ceiling | Deep blue, the pattern picked in Task 2, slow dots |
 | Psytrance colors | 71 | – | – | Green, magenta, cyan and violet. MH2 every beat, MH1 every 4 beats |
 
-- [ ] **Step 1:** Build the six cues, each with a button in the control panel, and the triggers for 68 and 71 from source `AmpX`.
-- [ ] **Step 2:** Run each look for 16 beats with `sim` at 130 and at 155. Expected: every pan end is within 40 ms of its beat, and nothing goes below the tilt limit.
-- [ ] **Step 3:** Run `64` to `68` and back every 32 beats, without and with 71. Expected: the brightness never reaches 0 at a change, and the first swing is no wider than Drop A's.
-- [ ] **Step 4:** Save, and check in the file that the old notes still start the same cues.
+- [x] **Step 1:** Build the six cues, each with a button in the control panel, and the triggers for 68 and 71 from source `AmpX`.
+- [x] **Step 2:** Run each look for 16 beats with `sim` at 130 and at 155. Expected: every pan end is within 40 ms of its beat, and nothing goes below the tilt limit.
+- [x] **Step 3:** Run `64` to `68` and back every 32 beats, without and with 71. Expected: the brightness never reaches 0 at a change, and the first swing is no wider than Drop A's.
+- [x] **Step 4:** Save, and check in the file that the old notes still start the same cues.
 
 ### Task 4: The accents
 
