@@ -279,6 +279,51 @@ final class LibraryEngineTests: XCTestCase {
         try await self.eventually { try await engine.index.query(LibraryQuery(), generation: 0).rows.first?.bpm == 133 }
     }
 
+    /// Direct ratings spec: with the sync on, a changed rating goes to the database and not to the XML.
+    func testRatingsGoToTheDatabaseInsteadOfTheXML() async throws {
+        let none = try await self.open()
+        XCTAssertNil(none.ratingSync, "only the app passes the user's rekordbox folder")
+
+        let folder = try self.folder("DJ"), rekordboxFolder = try self.folder("rekordbox")
+        let fake = FakeLibraryFileSystem(root: folder)
+        await fake.set("a.mp3", stat: T.stat(100, 1), fingerprint: Data([1]))
+        // An old export, with a rating rekordbox no longer has.
+        let export = String(bytes: RekordboxXML.make([.init(path: fake.root.path + "/a.mp3")]), encoding: .utf8)
+        let rated = try XCTUnwrap(export).replacingOccurrences(of: " Location=", with: " Rating=\"51\" Location=")
+        await fake.setTopLevel(fake.root.path + "/collection.xml", data: Data(rated.utf8), modified: 100)
+        let database = try RekordboxDatabaseTestSupport.make(in: rekordboxFolder, tracks: [("1", fake.root.path + "/a.mp3", 2)])
+        let settings = RekordboxRatingSyncSettings(defaults: T.isolatedDefaults(self))
+        settings.isOn = true
+        var configuration = self.configuration(fileSystem: fake)
+        configuration.storeURL = nil
+        configuration.ratingSync = RekordboxRatingSyncConfiguration(
+            settings: settings, folder: { rekordboxFolder }, database: { _ in database }, isRekordboxRunning: { false },
+            triggers: { AsyncStream { _ in } }, delay: .milliseconds(50)
+        )
+        let engine = try await LibraryEngine.open(configuration)
+        self.engines.append(engine)
+        let rootID = try await engine.addRoot(url: folder)
+        try await self.eventually { try await engine.index.everyRow().first?.rating == 2 }
+        await engine.waitUntilIdle()
+
+        let rows = try await engine.index.everyRow()
+        let row = try XCTUnwrap(rows.first)
+        try await engine.store.setRating(4, rowIDs: [row.id])
+        // Not by reading the database, which would keep AmpX from writing to it.
+        try await self.eventually {
+            try await engine.store.rekordboxRatingLibrary(caseSensitivity: [rootID: true]).rows.first?.lastSeen == 4
+        }
+        await engine.waitUntilIdle()
+        XCTAssertEqual(try RekordboxDatabaseTestSupport.ratings(database), ["1": "4"])
+        let file = folder.appendingPathComponent(RekordboxExportWriter.fileName)
+        XCTAssertEqual(try RekordboxCollectionParser.parse(Data(contentsOf: file)).tracks, [])
+
+        _ = await engine.ratingSync?.setOn(false)
+        await engine.waitUntilIdle()
+        let after = try await engine.index.everyRow()
+        XCTAssertEqual(after.first?.rating, 4, "the export is older than the last read")
+    }
+
     private func eventually(
         _ condition: @escaping () async throws -> Bool,
         file: StaticString = #filePath,

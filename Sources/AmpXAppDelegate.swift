@@ -36,6 +36,7 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
         )
         libraryConfiguration.analysisSource = LibraryEngineConfiguration.liveAnalysisSource
         libraryConfiguration.tagWriteSettings = TagWriteSettings(defaults: .standard)
+        libraryConfiguration.ratingSync = .live(access: RekordboxAnalysisAccess(defaults: .standard))
         let outsideRatings = OutsideRatingStore(fileURL: OutsideRatingStore.defaultURL, writer: TagFileWriter(files: .live))
         libraryConfiguration.initialRating = InitialRating.reader(outsideRatings)
         let libraryController = LibraryController(configuration: libraryConfiguration)

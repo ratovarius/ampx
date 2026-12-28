@@ -151,7 +151,7 @@ final class LibraryRootsMenuTests: XCTestCase {
         XCTAssertFalse(hidden.items.map(\.title).contains("Allow Access to rekordbox Analysis…"))
     }
 
-    func testRekordboxSectionOffersAccess() throws {
+    func testRekordboxSectionOffersAccess() {
         let dj = self.root("/Users/me/Music/DJ")
         var allowed = 0
         var actions = self.actions()
@@ -187,8 +187,33 @@ final class LibraryRootsMenuTests: XCTestCase {
         state.hasSelection = true
         menu = LibraryRootsMenu.make(roots: [dj], rekordboxSources: [dj.id: self.source(dj.id)], rekordbox: state, actions: actions)
         XCTAssertEqual(try XCTUnwrap(menu.items.first { $0.title == "Keep rekordbox Data in File Tags" }).state, .on)
-        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "Keep rekordbox Data in File Tags" }))
-        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "Write rekordbox Tags to Selected Tracks" }))
+        try menu.performActionForItem(at: XCTUnwrap(menu.items.firstIndex { $0.title == "Keep rekordbox Data in File Tags" }))
+        try menu.performActionForItem(at: XCTUnwrap(menu.items.firstIndex { $0.title == "Write rekordbox Tags to Selected Tracks" }))
         XCTAssertEqual(events, ["toggle", "selection"])
+    }
+
+    /// Direct ratings spec: there even with no export; nil is a build without rekordbox's key.
+    func testRatingSyncItem() throws {
+        let dj = self.root("/Users/me/Music/DJ")
+        let title = "Sync Ratings with rekordbox…"
+        let withoutKey = LibraryRootsMenu.make(roots: [dj], actions: self.actions())
+        XCTAssertFalse(withoutKey.items.map(\.title).contains(title))
+        for isOn in [false, true] {
+            var toggles = 0
+            var actions = self.actions()
+            actions.toggleRatingSync = { toggles += 1 }
+            let menu = LibraryRootsMenu.make(roots: [dj], rekordbox: .init(ratingSync: isOn), actions: actions)
+            XCTAssertEqual(menu.items.map(\.title), ["Add Folder…", "", "DJ", "", title])
+            let item = try XCTUnwrap(menu.items.last)
+            XCTAssertEqual(item.state, isOn ? .on : .off)
+            menu.performActionForItem(at: 4)
+            XCTAssertEqual(toggles, 1)
+        }
+        let both = LibraryRootsMenu.make(
+            roots: [dj], rekordboxSources: [dj.id: self.source(dj.id)], rekordbox: .init(ratingSync: true), actions: self.actions()
+        )
+        XCTAssertEqual(both.items.map(\.title).suffix(5), [
+            "", title, "Keep rekordbox Data in File Tags", "Write rekordbox Tags to Selected Tracks", "Allow Access to rekordbox Analysis…",
+        ])
     }
 }

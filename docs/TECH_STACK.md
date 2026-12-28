@@ -4,7 +4,12 @@
 
 - Decoding: AVFoundation and CoreAudio (`AVAudioFile`). This covers MP3, FLAC, WAV, AIFF, M4A, and Ogg Opus and Vorbis, with no bundled decoder.
 - Tag writing: vendored TagLib (MP3, WAV, AIFF, FLAC and MP4 only).
-- Star ratings in files: `POPM` in MP3, WAV and AIFF, the `RATING` comment in FLAC. rekordbox gets them through an XML file that AmpX writes, never through its database.
+- Star ratings in files: `POPM` in MP3, WAV and AIFF, the `RATING` comment in FLAC. rekordbox gets new tracks through an XML file that AmpX writes, and changed ratings directly in its database when the user turns that on.
+
+## rekordbox
+
+- Its database is encrypted with SQLCipher 4, so AmpX includes SQLCipher 4.22.0, built from source like TagLib. The official Swift package is a prebuilt framework, which the ad-hoc signed release build refuses to load.
+- The database key comes from `Config/Local.xcconfig`, which git ignores. A build without it only offers the XML.
 
 ## Test fixtures
 

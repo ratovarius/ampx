@@ -35,12 +35,7 @@ extension LibraryStore {
     /// Every root, available or not, and every row. `caseSensitivity` comes from the roots' volumes; a root
     /// missing from it is treated as case-sensitive.
     func rekordboxSnapshot(caseSensitivity: [UUID: Bool] = [:]) throws -> RekordboxLibrarySnapshot {
-        let roots = try self.modelContext.fetch(FetchDescriptor<LibraryRoot>()).map {
-            RekordboxRootPath(
-                id: $0.id, path: $0.displayPath.precomposedStringWithCanonicalMapping,
-                caseSensitive: caseSensitivity[$0.id] ?? true
-            )
-        }
+        let roots = try self.rekordboxRootPaths(caseSensitivity: caseSensitivity)
         let rows = try self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map {
             RekordboxRowSnapshot(
                 id: $0.id, rootID: $0.rootID, relativePath: $0.relativePath, fileSize: $0.fileSize, duration: $0.duration,
@@ -52,6 +47,15 @@ extension LibraryStore {
             )
         }
         return RekordboxLibrarySnapshot(roots: roots, rows: rows)
+    }
+
+    func rekordboxRootPaths(caseSensitivity: [UUID: Bool]) throws -> [RekordboxRootPath] {
+        try self.modelContext.fetch(FetchDescriptor<LibraryRoot>()).map {
+            RekordboxRootPath(
+                id: $0.id, path: $0.displayPath.precomposedStringWithCanonicalMapping,
+                caseSensitive: caseSensitivity[$0.id] ?? true
+            )
+        }
     }
 
     func rekordboxSources() throws -> [RekordboxSourceSnapshot] {
@@ -100,6 +104,11 @@ extension LibraryStore {
                 if row.rating != write.seenRating || row.ratingSource != write.seenSource {
                     values.rating = row.rating
                     values.ratingSource = row.ratingSource
+                }
+                if !write.writesRatings {
+                    values.rating = row.rating
+                    values.ratingSource = row.ratingSource
+                    values.rekordboxRating = row.rekordboxRating
                 }
                 try Self.apply(values, to: row)
                 if !roots.contains(row.rootID) {

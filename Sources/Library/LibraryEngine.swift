@@ -22,6 +22,9 @@ struct LibraryEngineConfiguration: Sendable {
     /// A new file's stars. None by default: only the app passes its own ratings store and reads tags.
     var initialRating: @Sendable (URL, Data?) async -> InitialRating? = { _, _ in nil }
 
+    /// Direct ratings in rekordbox's database. None by default: only the app passes the user's rekordbox folder.
+    var ratingSync: RekordboxRatingSyncConfiguration?
+
     static let liveAnalysisSource: @Sendable () -> (any RekordboxAnalysisSource)? = {
         RekordboxAnalysisAccess(defaults: .standard).resolve().map { RekordboxAnalysisDirectory(folder: $0) }
     }
@@ -47,6 +50,8 @@ actor LibraryEngine {
     nonisolated let tagWriter: TagWriteService
     /// Lists ratings to import in rekordbox, beside each export (track ratings spec).
     nonisolated let rekordboxExporter: RekordboxExporter
+    /// Keeps ratings the same in rekordbox's database (direct ratings spec); nil in a build without its key.
+    nonisolated let ratingSync: RekordboxRatingSync?
     private var watchedURLs: [UUID: URL] = [:]
     private var listener: Task<Void, Never>?
     private var pendingRewatches: [Task<Void, Never>] = []
@@ -61,10 +66,12 @@ actor LibraryEngine {
         rekordbox: RekordboxSync,
         phraseSync: RekordboxPhraseSync,
         tagWriter: TagWriteService,
+        ratingSync: RekordboxRatingSync?,
         bookmarkStore: SecurityScopedBookmarkStore
     ) {
         self.rekordbox = rekordbox
-        self.rekordboxExporter = RekordboxExporter(store: store)
+        self.ratingSync = ratingSync
+        self.rekordboxExporter = RekordboxExporter(store: store) { await ratingSync?.state().isActive ?? false }
         self.phraseSync = phraseSync
         self.tagWriter = tagWriter
         self.store = store
@@ -100,16 +107,23 @@ actor LibraryEngine {
             // Never call back into the watcher synchronously from its queue.
             Task { await reference.engine?.handle(event) }
         }
+        let ratingSync = configuration.ratingSync.map {
+            RekordboxRatingSync(store: store, fileSystem: configuration.fileSystem, configuration: $0)
+        }
         let engine = LibraryEngine(
             store: store,
             index: index,
             scanner: scanner,
             watcher: watcher,
-            rekordbox: RekordboxSync(store: store, scanner: scanner, fileSystem: configuration.fileSystem),
+            rekordbox: RekordboxSync(store: store, scanner: scanner, fileSystem: configuration.fileSystem) { stamp in
+                guard let state = await ratingSync?.state() else { return true }
+                return !state.isActive && stamp.modifiedAt > state.lastRead ?? .distantPast
+            },
             phraseSync: RekordboxPhraseSync(
                 store: store, scanner: scanner, fileSystem: configuration.fileSystem, source: configuration.analysisSource
             ),
             tagWriter: TagWriteService(store: store, scanner: scanner, settings: configuration.tagWriteSettings),
+            ratingSync: ratingSync,
             bookmarkStore: configuration.bookmarkStore
         )
         reference.engine = engine
@@ -132,14 +146,31 @@ actor LibraryEngine {
             tagWriter.requestAutomaticWrite()
         }
         await self.rekordbox.start()
-        await self.rekordboxExporter.start()
         await phraseSync.requestRun()
-        for root in try await self.store.startAccessForAvailableRoots() {
+        let roots = try await self.store.startAccessForAvailableRoots()
+        await self.startRatingSync()
+        await self.rekordboxExporter.start()
+        for root in roots {
             self.availableRoots.insert(root.id)
             self.watch(root)
             await self.scanner.requestScan(rootID: root.id)
         }
         tagWriter.resumeRatingWrites()
+    }
+
+    /// Before the exporter and the launch scans, so both know whether ratings go through the XML.
+    private func startRatingSync() async {
+        guard let ratingSync = self.ratingSync else { return }
+        let store = self.store, rekordbox = self.rekordbox, exporter = self.rekordboxExporter, tagWriter = self.tagWriter
+        await ratingSync.setOnActiveChanged { isActive in
+            await exporter.refresh()
+            guard !isActive else { return }
+            for source in await (try? store.rekordboxSources()) ?? [] where source.isPresent {
+                await rekordbox.requestCheck(rootID: source.rootID, force: true)
+            }
+        }
+        await ratingSync.setOnLibraryChanged { tagWriter.requestAutomaticWrite() }
+        await ratingSync.start()
     }
 
     // MARK: - Roots
@@ -221,6 +252,7 @@ actor LibraryEngine {
                 await task.value
             }
         }
+        await self.ratingSync?.waitUntilIdle()
         await self.rekordboxExporter.waitUntilIdle()
     }
 
@@ -237,6 +269,7 @@ actor LibraryEngine {
         await self.phraseSync.waitUntilIdle()
         await self.tagWriter.waitUntilIdle()
         // Before the ratings: writing many files can outlast the time the app has to quit.
+        await self.ratingSync?.stop()
         await self.rekordboxExporter.stop()
         await self.tagWriter.flushRatings()
         await self.watcher.stop()

@@ -313,4 +313,83 @@ final class LibraryStoreRekordboxTests: XCTestCase {
 
         XCTAssertNil(try self.track(self.a).tempoSpread)
     }
+
+    /// The database was read while the export was being imported.
+    func testImportWithoutRatingsLeavesThemAlone() async throws {
+        let store = T.makeStore(self, container: self.container)
+        try await store.applyRekordboxRatings([self.write(rating: 5, rekordbox: 5)])
+        let write = RekordboxRowWrite(
+            rowID: self.a, rootID: self.dj, values: self.values(), seenRating: 5, seenSource: .rekordbox, writesRatings: false
+        )
+        try await store.applyRekordbox(
+            self.plan([write]),
+            fileName: "collection.xml", stamp: self.stamp, token: store.beginRekordboxSync(rootID: self.dj)
+        )
+        let track = try self.track(self.a)
+        XCTAssertEqual(track.bpm, 126)
+        XCTAssertEqual(track.rating, 5)
+        XCTAssertEqual(track.rekordboxRating, 5)
+    }
+
+    // MARK: - Ratings from rekordbox's database (direct ratings spec)
+
+    private func write(rating: Int?, rekordbox: Int?, seen: Int = 0) -> RekordboxRatingWrite {
+        RekordboxRatingWrite(rowID: self.a, rekordboxRating: rekordbox, rating: rating, seenRating: seen, seenSource: nil)
+    }
+
+    func testRatingLibraryHasWhatMatchingNeeds() async throws {
+        let context = ModelContext(self.container)
+        let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == self.a })
+        track.rating = 4
+        track.ratingSource = .user
+        track.rekordboxRating = 2
+        track.rekordboxEntry = try JSONEncoder().encode(
+            RekordboxEntry(location: "file://localhost/old.mp3", title: "", artist: "", trackNumber: 0, discNumber: 0, playCount: 0)
+        )
+        try context.save()
+        let library = try await T.makeStore(self, container: self.container).rekordboxRatingLibrary(caseSensitivity: [self.dj: false])
+        XCTAssertEqual(library.roots.first { $0.id == self.dj }, RekordboxRootPath(id: self.dj, path: "/Music/DJ", caseSensitive: false))
+        XCTAssertEqual(library.rows.first { $0.id == self.a }, RekordboxRatingRow(
+            id: self.a, rootID: self.dj, relativePath: "a.mp3", rating: 4, source: .user, lastSeen: 2, location: "file://localhost/old.mp3"
+        ))
+        XCTAssertEqual(library.rows.count, 1, "nothing is known about the other folder: its drive may be away")
+        XCTAssertEqual(library.roots.map(\.id), [self.dj])
+    }
+
+    func testAppliesStarsFromRekordbox() async throws {
+        let store = T.makeStore(self, container: self.container)
+        var changes = await store.changes().makeAsyncIterator()
+        try await store.applyRekordboxRatings([self.write(rating: 5, rekordbox: 5)])
+        let track = try self.track(self.a)
+        XCTAssertEqual(track.rating, 5)
+        XCTAssertEqual(track.ratingSource, .rekordbox)
+        XCTAssertEqual(track.rekordboxRating, 5)
+        let change = await changes.next()
+        XCTAssertEqual(change, .rowsChanged(rootID: self.dj))
+
+        try await store.applyRekordboxRatings([
+            RekordboxRatingWrite(rowID: self.a, rekordboxRating: nil, rating: nil, seenRating: 5, seenSource: .rekordbox),
+        ])
+        XCTAssertNil(try self.track(self.a).rekordboxRating)
+        XCTAssertEqual(try self.track(self.a).rating, 5)
+    }
+
+    func testStarClickedSinceThePlanStays() async throws {
+        let store = T.makeStore(self, container: self.container)
+        try await store.setRating(2, rowIDs: [self.a])
+        try await store.applyRekordboxRatings([self.write(rating: 5, rekordbox: 5)])
+        let track = try self.track(self.a)
+        XCTAssertEqual(track.rating, 2)
+        XCTAssertEqual(track.ratingSource, .user)
+        XCTAssertEqual(track.rekordboxRating, 5)
+    }
+
+    func testNoWritesPublishNothing() async throws {
+        let store = T.makeStore(self, container: self.container)
+        var changes = await store.changes().makeAsyncIterator()
+        try await store.applyRekordboxRatings([])
+        try await store.setRating(1, rowIDs: [self.b])
+        let change = await changes.next()
+        XCTAssertEqual(change, .rowsChanged(rootID: self.other))
+    }
 }
