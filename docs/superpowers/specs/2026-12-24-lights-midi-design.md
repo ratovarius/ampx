@@ -1,8 +1,9 @@
 # Lights: AmpX drives Lightkey over MIDI
 
 **Date:** 2026-12-24
-**Status:** Planned in [the implementation plan](../plans/2026-12-24-lights-midi.md). The user chose the approach (§ Approaches) and answered the open questions (§ Decisions). Items marked *(my call)* were not discussed with them.
+**Status:** Built and checked with the user's lights on 2026-12-28 (§ What the check found), except the comparison with rekordbox's phrase display. Planned in [the implementation plan](../plans/2026-12-24-lights-midi.md). The user chose the approach (§ Approaches) and answered the open questions (§ Decisions). Items marked *(my call)* were not discussed with them.
 **Branch:** `feature/lights-midi` from `develop`, in its own worktree. The main checkout and the other worktrees are in use.
+**Next:** [Richer looks](./2026-12-28-lights-looks-design.md)
 **Related:** [DJ mode](./2026-09-11-dj-mode-design.md) (this reverses "no MIDI" in its *Non-goals*, for output only), [Automix window](./2026-12-22-automix-window-design.md)
 
 ## Intent
@@ -42,7 +43,7 @@ A throwaway app with only the `app-sandbox` entitlement created a virtual source
 
 The Lightkey session then tested all five looks against a stand-in for AmpX: they followed the tempo and changed without dark gaps. While Lightkey follows the clock, note 60 does nothing; Start sets the bar, also mid-track.
 
-Not tested: the real app, and the delay between the sound and the light.
+The real app, and the delay between the sound and the light, were tested on 2026-12-28 (§ What the check found).
 
 ## The MIDI contract
 
@@ -113,6 +114,30 @@ Follow `AGENTS.md` and `docs/PROCESS.md`. Add tests for:
 - `MixPoints` results unchanged.
 
 Then check with the user, in Lightkey: tempo and beat over a full mix, and whether the light lands on the beat by eye. If it is consistently early or late, add one fixed offset. Don't guess a value in advance.
+
+## What the check found (2026-12-28)
+
+Four filmed rounds with techno and psytrance at 130 to 155 bpm, on a build that also had `feature/track-ratings`. AmpX's MIDI, the values Lightkey sent to the lights and the video were compared.
+
+- **Beat:** AmpX's kick stayed 84 to 88 ms after its MIDI beat in the video, also through a bass swap, while a track was stretched and while the tempo eased back. The phone recorded sound about 68 ms after the picture (measured with claps), so the real gap is about 20 ms.
+- **Light against sound:** MH2's colors change within about 10 ms of the kick. **No offset is needed.** Without the claps they had looked 75 ms early.
+- **Looks:** every look, pause, jump and stop arrived on time. The lights go dark about 1 s after a stop: 0.5 s in AmpX, then Lightkey's own fade.
+- **Mixes:** two crossfades between tempos 7 to 8% apart, a full bass swap, and Next pressed before the bass swap. The values sent had no jumps and the lights never went dark.
+- **Lightkey** starts a swing 8 to 33 ms after the beat on average, 42 ms at worst, and reconnects by itself after AmpX restarts.
+- **Not checked:** the section names against rekordbox's own phrase display.
+
+**Lightkey settings that work** (6.2.1):
+
+| Sequence | Beat multiplier | Fade | MH1 |
+|---|---|---|---|
+| Groove sweep | ×2 | 0.6 s | |
+| Build sweep | ×1 | 0.3 s | Covers about two thirds of its small swing |
+| Drop sweep | ×2 | 0.3 s | Finishes in 0.45 to 0.48 s, then rests. At ×1 it turns back halfway |
+| Break sweep | ×8 | 3.0 s | |
+
+- **Smooth movements** is off for all four.
+- Lightkey doesn't apply a new multiplier to a look that is already running. Set it before the look starts.
+- In the drawing, the top is the TV side. MH2's beam direction was corrected to match the room. The values sent didn't change.
 
 ## Decisions (2026-12-24)
 

@@ -1,0 +1,118 @@
+# Lights: richer looks for techno and psytrance
+
+**Date:** 2026-12-28
+**Status:** Approved by the user on 2026-12-28, with the new notes. Items marked *(my call)* were in the approved draft but not discussed.
+**Builds on:** [Lights over MIDI](./2026-12-24-lights-midi-design.md), which must be finished first
+**Data:** `2026-12-28-rekordbox-analysis-data.md` on `feature/rekordbox-library`
+
+## Intent
+
+The user wants the two moving heads to give a great room show for techno and psytrance, and asked for recommendations. Today's four looks use one tilt, no patterns, no strobe and no spin, and every drop section looks the same.
+
+**Success:** the lights visibly follow the track's energy, a long drop doesn't repeat one look, techno and psytrance look different, and everything still lands on the beat.
+
+## Goals
+
+- Use the unused features: tilt, strobe, MH1's patterns, pattern shake and LED strip, MH2's dot rotation and white LEDs.
+- The looks and accents below, all following AmpX's clock.
+- Looks that also work by hand, for a set played from rekordbox.
+- Strobe the user can switch off with one click.
+
+## Non-goals
+
+- MH2's green laser. A moving beam could hit someone's eyes.
+- Reacting to live sound, or to the 3-band waveforms. Maybe later.
+- Sound fingerprint and loudness. They help mixes, not lights.
+- DMX in AmpX.
+
+## The looks
+
+| Moment | Movement | Light |
+|---|---|---|
+| **Groove** | Slow figure-eights, heads mirrored, 8 beats a round | Two colors, slow dot rotation |
+| **Build** | Swings on every beat, narrower than today so MH1 finishes them | Brightness pulses on every beat |
+| **Build end**, last 8 beats before a drop | Heads close in on the center | Pulses on half beats, then a strobe for 3 beats, then 1 beat dark |
+| **Drop A** | Today's wide crossing swings, every 2 beats | Heads flash in turn, colors change on the beat |
+| **Drop B** | Short swings on every beat | Fast dot rotation, shaking pattern |
+| **Break** | Slow, tall sweeps up to the ceiling, 16 beats | One deep color, a pattern, slow dots |
+| **Vocals in a break** | Almost still | Soft white |
+| **Fill**, 2 to 4 beats | Unchanged | A short white accent |
+| **Bass swap** | Unchanged | Both heads swap colors |
+
+Beat counts are starting values *(my call)*. Tune them on the real lights.
+
+- Drop A and B alternate at each new drop section, counted from the start of the track, so a seek gives the same look as playing through.
+- **Techno:** few colors, white and red, hard cuts. **Psytrance:** more colors, more rotation.
+
+## Limits to design within
+
+- **Motors:** MH1 needs 0.45 to 0.48 s for Drop's full swing. A beat is 0.46 s at 130 bpm and 0.39 s at 155. In Build, at one swing a beat, it covers about two thirds of a swing a third as wide. High speed must come from strobe, rotation and brightness.
+- **Color wheel:** MH1 takes about 0.1 to 0.25 s to change color and shows two colors meanwhile. MH2's LEDs change at once. Put on-the-beat color accents on MH2.
+- **Beams:** never tilt a beam down to face height.
+- **Strobe:** it can trigger seizures in people with photosensitive epilepsy. Use it only in Build end and Fill, for at most 4 beats at a time. A **No strobe** button in Lightkey overrides both.
+- **Channels:** the project uses 24, which is the limit without a Lightkey license.
+
+## Approaches
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| **Lightkey looks, then a few new notes from AmpX** | Keeps the timing already measured on the real lights. Movement needs hand-drawn curves | **Chosen** |
+| Lightkey only | No AmpX work, but no Drop B, build end, fills or genre by itself | First step of the chosen one |
+| Move to QLC+ | See below | Rejected |
+
+**QLC+ 5.3.1**, checked in its documentation and source code. The user asked to move only if it adds value:
+
+- **For it:** free without a channel limit, open source, and ready-made movement shapes such as figure-eight and Lissajous.
+- **Against it:** its movement effects have no beat mode (`efx.cpp`, `efxfixture.cpp`). They run on a duration in milliseconds, so they would drift as Automix changes the tempo. Its chasers can follow beats.
+- Its documentation says it takes no notice of bars, so AmpX's Start would not set beat 1.
+- Every look, trigger and timing check would have to be redone.
+
+Lightkey's ready-made movement paths can't follow the beat either. Its **curve effects** can, and they can drive pan and tilt. A figure-eight is one pan curve plus a tilt curve at twice the speed.
+
+## New notes in the MIDI contract
+
+Approved by the user on 2026-12-28. Channel 1, velocity 127, all held. Notes 60 to 67 don't change, except that exactly one of 61 to 65 **or 68** is now held while playing.
+
+| Note | Held while | If Lightkey has no cue for it |
+|---|---|---|
+| 68 | **Drop B**, in place of 64 | Lights go dark, so add the cue first |
+| 69 | **Build end**: the last 8 beats of a Build that leads into a Drop, or all of a shorter one | Build continues |
+| 70 | **Fill**: from the fill's first beat to the section's end | Nothing happens |
+| 71 | **Psytrance**: the live track's genre is Psy-Trance, Psychedelic or Trance | Techno colors stay |
+| 72 | **Vocals** during a Break | Break continues |
+
+- 69 and 70 are never held together. Build end wins.
+- Pause keeps them. Stop, a seek and turning Lights off treat them like the look notes.
+- A bass swap or a new track updates all of them for the new track.
+- Trance counting as psytrance is *(my call)*. Every other genre gets the techno colors.
+
+## How it fits
+
+**Lightkey.** Work in a copy of the project, so the current one stays usable. Lightkey resolves overlapping cues by priority, then by the most recent:
+
+- **Look cues** hold movement, brightness and pattern, but no color, except Break and Vocals.
+- **Color cues**, one for each genre, sit below them.
+- **Accents**, 69 and 70, sit above them, and **No strobe** above everything.
+
+**AmpX.**
+
+- `LightsLook` gains Drop B, and `LightsTimeline` schedules the accents on their own beats, as it does for sections.
+- Fills come from `PSSI` bytes 21 to 23, which `RekordboxAnalysisFile.phrases(ext:)` skips today. Ignore a fill that doesn't start inside its section.
+- Stored phrases need pack version 3. Versions 1 and 2 must stay readable until the tracks are read again.
+- Genre comes from the library row.
+- Vocals come from `PVDI` in the `.2EX` file, with rekordbox's own rule for joining and dropping short stretches.
+
+## Order of work
+
+1. **Try what is unknown**, on the real lights: how fast MH2 pans and both heads tilt, whether pan and tilt curves stay on the beat through a tempo change, whether a cue's 8-beat pattern starts at its first step when its note arrives, whether priorities layer as described, and how the strobe and patterns look.
+2. **Build the looks in Lightkey.** Groove, Build, Drop A and Break improve at once with today's notes. The rest get buttons to press by hand. Film and tune them with a techno and a psytrance track.
+3. **AmpX sends 68 to 71**, on a new branch *(my call: `feature/lights-looks`)*, after the first Lights version is merged.
+4. **Vocals, note 72**, last. First check by ear on about ten tracks that rekordbox's vocal data is right and on time.
+
+If step 1 shows that an 8-beat pattern can't start with its note, split Build end into separate notes and ask the user again.
+
+## Checks
+
+- Tests: Drop A and B alternate and survive a seek; Build end and Fill start and end on their beats, also while the tempo eases; never two looks held; every note released after a stop; phrases in versions 1 and 2 still work; `MixPoints` results unchanged.
+- On the real lights, by video: MH1 finishes its swings in every look at 130 and 155 bpm, accents land on the beat, and **No strobe** stops every strobe.
+- By eye, with the user: a long drop doesn't feel repetitive, and the two genres look different.
