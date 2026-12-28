@@ -75,15 +75,16 @@ enum AmpXMetrics {
     static let playerBitrateWell = CGRect(x: 191, y: 47.5, width: 40, height: 24)
     static let playerBitrateInk = CGRect(x: 196.5, y: 53.5, width: 25.5, height: 12.5)
     static let playerKbpsInk = CGRect(x: 235, y: 55, width: 26.5, height: 13.5)
-    static let playerSampleRateWell = CGRect(x: 277, y: 47.5, width: 34, height: 24)
-    static let playerSampleRateInk = CGRect(x: 285, y: 53.5, width: 16.5, height: 12.5)
-    static let playerKHzInk = CGRect(x: 315.5, y: 55, width: 20.5, height: 11.5)
+    static let playerSampleRateWell = CGRect(x: 269, y: 47.5, width: 34, height: 24)
+    static let playerSampleRateInk = CGRect(x: 277, y: 53.5, width: 16.5, height: 12.5)
+    static let playerKHzInk = CGRect(x: 307.5, y: 55, width: 20.5, height: 11.5)
+    static let playerAutomixKey = CGRect(x: 333, y: 49, width: 50, height: 21)
     static let playerMonoInk = CGRect(x: 387.5, y: 57, width: 30.0, height: 9.0)
     static let playerStereoInk = CGRect(x: 427.5, y: 55, width: 41.0, height: 11.0)
 
     /// Slider frames enclose the visible track and thumb; hit areas expand from these.
-    static let playerVolume = CGRect(x: 207, y: 79, width: 86, height: 24)
-    static let playerBalance = CGRect(x: 299, y: 79, width: 68, height: 24)
+    static let playerVolume = CGRect(x: 207, y: 79, width: 64, height: 24)
+    static let playerBalance = CGRect(x: 277, y: 79, width: 44, height: 24)
     static let playerSliderTrackHeight: CGFloat = 12
     static let playerSliderThumbSize = CGSize(width: 20, height: 20)
     /// Handles sit centered on their tracks.
@@ -93,13 +94,12 @@ enum AmpXMetrics {
     static let playerPositionThumbSize = CGSize(width: 44, height: 20)
     static let playerPositionThumbOffset: CGFloat = 0
 
-    static let playerEQToggle = CGRect(x: 373, y: 77, width: 48, height: 28)
-    static let playerPLToggle = CGRect(x: 425, y: 77, width: 48, height: 28)
+    static let playerEQToggle = CGRect(x: 327, y: 77, width: 43, height: 28)
+    static let playerPLToggle = CGRect(x: 374, y: 77, width: 43, height: 28)
+    static let playerLIBToggle = CGRect(x: 421, y: 77, width: 52, height: 28)
     /// Button-local indicator lamps and label ink (left edge, baseline).
-    static let playerEQIndicator = CGRect(x: 10, y: 10, width: 8, height: 8)
-    static let playerPLIndicator = CGRect(x: 10, y: 10, width: 8, height: 8)
-    static let playerEQLabelInk = CGPoint(x: 24, y: 18.5)
-    static let playerPLLabelInk = CGPoint(x: 24, y: 18.5)
+    static let playerToggleIndicator = CGRect(x: 7, y: 10, width: 8, height: 8)
+    static let playerToggleLabelInk = CGPoint(x: 20, y: 18.5)
     static let playerShuffleIndicator = CGRect(x: 8.5, y: 14, width: 8, height: 8)
     static let playerShuffleLabelInk = CGPoint(x: 22.5, y: 22.5)
 

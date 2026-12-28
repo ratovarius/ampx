@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 @MainActor
 final class PlaylistRowsView: AmpXControlView {
@@ -90,6 +89,7 @@ final class PlaylistRowsView: AmpXControlView {
         /// nil: not a file, so it can't be rated.
         var rating: Int?
         var id: UUID?
+        var pairMark: PairMark?
     }
 
     private func displayRows() -> [DisplayRow] {
@@ -113,7 +113,8 @@ final class PlaylistRowsView: AmpXControlView {
                 isCurrent: index == manager.currentIndex,
                 isAuto: manager.autoTrackIDs.contains(track.id),
                 rating: self.canRate(track) ? self.ratings?.stars(for: track.url) : nil,
-                id: track.id
+                id: track.id,
+                pairMark: manager.pairMark(forIncoming: track)
             )
         }
     }
@@ -160,6 +161,12 @@ final class PlaylistRowsView: AmpXControlView {
                 titleClip.size.width = max(0, min(titleClip.maxX, tag.minX - 4) - titleClip.minX)
                 AmpXLabel(text: PlaylistRowLayout.autoTag, color: skin.green, fontSize: size)
                     .draw(x: tag.minX, baseline: text.baseline, context: context, skin: skin)
+            }
+            if let glyph = PlaylistRowLayout.pairMarkGlyph(item.pairMark) {
+                let mark = PlaylistRowLayout.pairMarkRect(in: row, hasStars: hasStars)
+                titleClip.size.width = max(0, min(titleClip.maxX, mark.minX - 2) - titleClip.minX)
+                AmpXLabel(text: glyph, color: item.pairMark == .good ? skin.green : color, fontSize: size)
+                    .draw(x: mark.minX, baseline: text.baseline, context: context, skin: skin)
             }
             context.saveGState()
             context.clip(to: titleClip)
@@ -403,14 +410,14 @@ final class PlaylistRowsView: AmpXControlView {
         self.onScrollOffsetChange?(next)
     }
 
+    // A drop on the rows lands between them; the window takes the rest (`AmpXModuleView`).
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         self.draggingUpdated(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true,
-        ]) else { return [] }
+        guard !AmpXModuleView.files(in: sender).isEmpty else { return [] }
         self.dropIndex = self.dropIndex(at: convert(sender.draggingLocation, from: nil))
         return .copy
     }
@@ -421,14 +428,9 @@ final class PlaylistRowsView: AmpXControlView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         self.dropIndex = nil
-        guard let manager else { return false }
-        let pasteboard = sender.draggingPasteboard
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true,
-        ]) as? [URL], !urls.isEmpty
-        else { return false }
-
-        manager.importDroppedURLs(urls, at: self.dropIndex(at: convert(sender.draggingLocation, from: nil)))
+        let files = AmpXModuleView.files(in: sender)
+        guard let manager, !files.isEmpty else { return false }
+        manager.importDroppedURLs(files, at: self.dropIndex(at: convert(sender.draggingLocation, from: nil)))
         return true
     }
 

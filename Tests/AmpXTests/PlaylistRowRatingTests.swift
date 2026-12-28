@@ -144,7 +144,9 @@ final class PlaylistRowRatingTests: XCTestCase {
         XCTAssertEqual(stars.maxX, PlaylistRowLayout.durationRect(in: row).minX - 6)
         XCTAssertEqual(stars.height, row.height)
         XCTAssertLessThanOrEqual(PlaylistRowLayout.titleRect(in: row, hasStars: true).maxX, stars.minX - 4)
-        XCTAssertLessThanOrEqual(PlaylistRowLayout.autoTagRect(in: row, hasStars: true).maxX, stars.minX - 4)
+        let auto = PlaylistRowLayout.autoTagRect(in: row, hasStars: true)
+        XCTAssertLessThanOrEqual(auto.maxX, stars.minX - 4)
+        XCTAssertLessThanOrEqual(PlaylistRowLayout.pairMarkRect(in: row, hasStars: true).maxX, auto.minX)
     }
 
     func testMenuRatesEverySelectedRow() throws {

@@ -43,6 +43,8 @@ final class AmpXCompactPlayerTests: XCTestCase {
                 restorePlaylist: false,
                 alertPresenter: SilentPlaylistAlertPresenter()
             )
+            playlist.tracks = [Track(title: "A", artist: "Artist")]
+            playlist.currentIndex = 0
             let player = self.makePlayer(audio: audio, playlist: playlist)
             player.transportButtons[index].action?()
             XCTAssertEqual(
@@ -50,6 +52,19 @@ final class AmpXCompactPlayerTests: XCTestCase {
                 (0 ..< 5).map { $0 == index ? 1 : 0 }
             )
         }
+    }
+
+    func testPlayWithAnEmptyPlaylistAsksForFiles() {
+        let audio = CompactAudioSpy(installRemoteCommands: false)
+        let playlist = CompactPlaylistSpy(
+            audioPlayer: MockAudioPlayer(),
+            restoreBookmarks: false,
+            restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        self.makePlayer(audio: audio, playlist: playlist).transportButtons[1].action?()
+        XCTAssertEqual(playlist.filePickerCount, 1)
+        XCTAssertEqual(audio.playCount, 0)
     }
 
     func testMeasuredControlsStayInsideTheirCellsAndCannotOverlapChrome() throws {
@@ -139,6 +154,11 @@ private final class CompactAudioSpy: AudioPlayer {
 private final class CompactPlaylistSpy: PlaylistManager {
     var previousCount = 0
     var nextCount = 0
+    var filePickerCount = 0
+    override func showFilePicker() {
+        self.filePickerCount += 1
+    }
+
     override func previous() {
         self.previousCount += 1
     }

@@ -1,9 +1,9 @@
 import AppKit
 
-/// Footer row (Library Module spec § Layout): result summary LCD, scan status LED, n MISSING, ROOTS ▾, ENQUEUE.
+/// Footer row (Library Module spec § Layout): result summary LCD, scan status LED, n MISSING, FOLDERS ▾, ADD TO PLAYLIST.
 final class LibraryFooterView: AmpXDrawingView {
     static let height: CGFloat = 34
-    /// Room right of ENQUEUE for the window's resize grip.
+    /// Room right of ADD TO PLAYLIST for the window's resize grip.
     private static let gripClearance: CGFloat = 16
     private static let summaryFontSize: CGFloat = 12
     private static let summaryInset: CGFloat = 10
@@ -28,12 +28,12 @@ final class LibraryFooterView: AmpXDrawingView {
         self.rekordboxButton = AmpXButton(skin: skin)
         super.init(skin: skin)
         self.rekordboxButton.isHidden = true
-        self.rootsButton.label = "ROOTS"
+        self.rootsButton.label = "FOLDERS"
         self.rootsButton.icon = .dropdown
         self.rootsButton.iconColor = skin.faceInk
-        self.rootsButton.iconRect = CGRect(x: 66, y: 11, width: 8, height: 6)
+        self.rootsButton.iconRect = CGRect(x: 80, y: 11, width: 8, height: 6)
         self.rootsButton.labelBaselineOrigin = CGPoint(x: 14, y: 19)
-        self.enqueueButton.label = "ENQUEUE"
+        self.enqueueButton.label = "ADD TO PLAYLIST"
         self.missingButton.showsActiveIndicator = true
         self.missingButton.isToggle = true
         self.missingButton.isHidden = true
@@ -125,7 +125,7 @@ final class LibraryFooterView: AmpXDrawingView {
         var x = bounds.width - Self.gripClearance
         let rekordboxWidth = max(150, ceil(self.rekordboxButton.labelRect.width) + 24)
         let buttons = [
-            (self.enqueueButton, CGFloat(96)), (self.rootsButton, 88), (self.rekordboxButton, rekordboxWidth), (self.missingButton, 120),
+            (self.enqueueButton, CGFloat(136)), (self.rootsButton, 102), (self.rekordboxButton, rekordboxWidth), (self.missingButton, 120),
         ]
         for (button, width) in buttons where !button.isHidden {
             x -= width
