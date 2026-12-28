@@ -48,7 +48,7 @@ xcodebuild test -project AmpX.xcodeproj -scheme AmpX -destination "platform=macO
 | Create `Sources/Library/Rekordbox/RekordboxExporter.swift` | Decides when to write the XML; publishes what is waiting |
 | Modify | `RekordboxImportPlanner`, `LibraryStore+Rekordbox`, `LibraryValues`, `LibraryIndex`, `LibraryQuery`, `LibraryScanner`, `LibraryEngine`, `AmpXTagFile`, `TagFileIO`, `TagWriteService`, `PlaylistRowLayout`, `PlaylistRowsView`, `LibraryColumns`, `LibraryTrackTableView`, `LibraryModuleContent`, `LibraryFooterView`, `LibraryRekordboxReportView`, `AmpXHostCoordinator`, `AmpXAppDelegate` |
 
-**Base:** before Task 2, merge `feature/practice-decks` and `feature/playlist-drag` into `feature/track-ratings` (Task 7 edits the same rows view as playlist-drag). Build once to confirm.
+**Base:** `develop`. The branch was first built on `feature/practice-decks` and moved to `develop` on 2026-12-28 so it can merge without it.
 
 ---
 

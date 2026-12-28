@@ -1,6 +1,6 @@
 # Track ratings, in sync with rekordbox
 
-**Date:** 2026-12-23 · **Status:** Approved 2026-12-23 · **Branch:** `feature/track-ratings`, from `feature/practice-decks`
+**Date:** 2026-12-23 · **Status:** Approved 2026-12-23 · **Branch:** `feature/track-ratings`, from `develop`
 **Builds on:** [rekordbox Collection Sync](./2026-09-28-rekordbox-sync-design.md) (import) and [DJ mode Revision 2](./2026-09-11-dj-mode-design.md) § Tag writing.
 **Changes:** DJ mode's rule that ratings never go into files, and both specs' rule that nothing goes back to rekordbox. AmpX still never touches rekordbox's database.
 
@@ -41,7 +41,7 @@ An existing FLAC and M4A kept their key although the XML had none. Existing trac
 - **Rating is by clicking the stars.** Empty stars are always visible. Those up to the pointer light up; a click sets them, and clicking the current rating clears it. There are no keyboard shortcuts (the user's decision).
 - **Where:** the Library and the Playlist ([mockup](./track-ratings/stars-mockup.png)). The Player has no stars (the user's decision).
 - **Library:** a sortable RATING column after TITLE, visible by default. Right-click ▸ Rating applies to all selected rows.
-- **Playlist:** stars in every row, left of the duration, so a song can be rated without playing it. The title is clipped before them, and the `AUTO` and rehearsal marks move left of them. Right-click ▸ Rating applies to the selected rows.
+- **Playlist:** stars in every row, left of the duration, so a song can be rated without playing it. The title is clipped before them, and the `AUTO` mark moves left of them. Right-click ▸ Rating applies to the selected rows.
 - **A click on a star** only rates: it never selects, plays or drags the row. The second click of a double-click counts only on the same track, because rating can move the rows.
 - **Any track can be rated**, inside or outside the Library folders. See "Tracks outside the Library".
 - **Colours:** green for lit stars and a dim green outline for empty ones, like the other displays. Gold stays reserved for menus and branding.
