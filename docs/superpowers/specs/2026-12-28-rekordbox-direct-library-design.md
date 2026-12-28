@@ -50,7 +50,7 @@ REKORDBOX 14:30 · NOT SYNCED                 a problem; the report says which
 
 - XML Auto Export is no longer needed while the sync is on.
 - A track imported from **From AmpX** leaves the list when AmpX next reads rekordbox, with no new export.
-- The Automix window doesn't ask for an export once the sync has brought data.
+- The Automix window doesn't ask for an export while the sync works: it would be ignored.
 - Without the key, as in the downloaded version, or with the sync off, everything works as today.
 
 ## Rules

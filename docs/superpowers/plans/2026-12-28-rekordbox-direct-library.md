@@ -194,7 +194,7 @@ Both `applyRekordbox` functions share the row writing.
 
 ### Task 6: When it runs
 
-**Files:** Modify `RekordboxSync.swift`, `RekordboxRatingSync.swift`, `LibraryEngine.swift`. Tests `RekordboxSyncTests.swift`, `RekordboxRatingSyncTests.swift`, the engine's tests.
+**Files:** Modify `RekordboxSync.swift`, `RekordboxRatingSync.swift`, `LibraryEngine.swift`. Tests `RekordboxSyncTests.swift`, `RekordboxRatingSyncTests.swift`, `LibraryEngineIntegrationTests.swift`.
 
 **Produces:**
 
@@ -221,7 +221,7 @@ func setOnRead(_ handler: @escaping @Sendable () async -> Void)   // after each 
 - [ ] **Step 1: Write the failing tests.**
   - `RekordboxSyncTests`: `testDirectImportWritesTheRows`, `testDirectImportWithoutChangesIsQuiet` (second run: no `.syncing` state, `onImported` not called), `testRefusedExportChangesNothing`, `testNewerExportIsReadAfterTheDirectSyncEnds`, `testFolderRemovedDuringADirectImport` (the other folder's rows are imported in the end), `testStopDuringADirectImport` (nothing written, `stop()` returns), `testFailedDirectReadKeepsTheLibrary`.
   - `RekordboxRatingSyncTests`: `testOnReadFollowsEachRead`, `testOnReadIsNotCalledWithAProblem`.
-  - Engine: `testNewFileGetsItsDataWithoutAnExport` (scan adds a file rekordbox has → BPM, grid and cues arrive), `testImportedTrackLeavesFromAmpX` (a rated new track is pending; add it to the test database → no longer pending), `testUnknownDatabaseGoesBackToANewerExport`.
+  - `LibraryEngineIntegrationTests`: `testNewFileGetsItsDataWithoutAnExport` (scan adds a file rekordbox has → BPM, grid and cues arrive), `testImportedTrackLeavesFromAmpX` (a rated new track is pending; add it to the test database → no longer pending), `testUnknownDatabaseGoesBackToANewerExport`.
 - [ ] **Step 2:** Run the three suites. Expected: compile errors for the new functions.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run the three suites, `T(RekordboxExporterTests)` and `T(RekordboxPhraseSyncTests)`. Expected: `TEST SUCCEEDED` each time.
@@ -229,7 +229,7 @@ func setOnRead(_ handler: @escaping @Sendable () async -> Void)   // after each 
 
 ### Task 7: What the user sees
 
-**Files:** Modify the five UI files in *Files*, `AmpXHostCoordinator.swift` for the rename, `USAGE.md`, `BUILDING.md`, Help's rekordbox texts. Tests: `LibraryRatingSyncUITests`, `LibraryChromeTests`, `LibraryControllerTests` and the suites of any Help text changed.
+**Files:** Modify the five UI files in *Files*, `AmpXHostCoordinator.swift` for the rename, `USAGE.md`, `BUILDING.md`, Help's rekordbox texts. Tests: `LibraryRatingSyncUITests`, `LibraryRootsMenuTests`, `LibraryChromeTests`, `LibraryControllerTests` and the suites of any Help text changed.
 
 | Where | Text or rule |
 |---|---|
