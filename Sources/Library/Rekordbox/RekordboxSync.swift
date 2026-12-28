@@ -229,10 +229,10 @@ actor RekordboxSync {
             guard !self.stopped, !Task.isCancelled else { return }
             let source = sources[root.id]
             guard await self.readsExport(file.stamp) else {
-                // Its folder still takes part in `AmpX for rekordbox.xml`, which needs a record of an export.
-                if let report = self.directReport, report.matched > 0, source?.isShown != true, let token = self.jobTokens[root.id] {
-                    let plan = RekordboxImportPlan(writes: [], report: report)
-                    try? await self.store.applyRekordbox(plan, fileName: file.name, stamp: file.stamp, token: token)
+                // A relocated folder's record has no stamp.
+                let isRecorded = source?.isShown == true && source?.stamp != nil
+                if !isRecorded, let report = self.directReport, report.matched > 0, let token = self.jobTokens[root.id] {
+                    try? await self.store.recordUnreadExport(fileName: file.name, stamp: file.stamp, report: report, token: token)
                 }
                 continue
             }
@@ -267,7 +267,12 @@ actor RekordboxSync {
             }
             try await self.store.applyRekordbox(plan, tokens: Array(self.jobTokens.values))
             guard self.isDirectOn else { return }
-            self.directReport = plan.report
+            var report = plan.report
+            if plan.writes.isEmpty {
+                // Each import is followed by a read that finds nothing new.
+                report.updated = self.directReport?.updated ?? 0
+            }
+            self.directReport = report
             syncLogger.info("Read rekordbox: \(plan.report.matched) matched, \(plan.report.updated) updated")
             if !plan.writes.isEmpty {
                 await self.onImported?()

@@ -52,7 +52,7 @@ final class LibraryRatingSyncUITests: XCTestCase {
         XCTAssertEqual(view.summaryLines.count, 3)
         view.show(report, ratings: RekordboxRatingSyncState(isOn: true, problem: .unknownDatabase))
         XCTAssertEqual(
-            view.summaryLines.last, "AmpX doesn't know this version of rekordbox's collection. AmpX reads your export instead."
+            view.summaryLines.last, "AmpX doesn't know this version of rekordbox's collection. Export your collection to update AmpX."
         )
         view.show(nil, ratings: RekordboxRatingSyncState(isOn: true, waiting: ["/w.mp3"]))
         XCTAssertEqual(view.summaryLines, ["rekordbox"])

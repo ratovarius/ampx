@@ -92,22 +92,46 @@ extension LibraryStore {
         token: RekordboxSyncToken
     ) throws {
         try self.checkRekordbox(token)
-        let report = try JSONEncoder().encode(plan.report)
         try self.commit(nil) {
             let roots = try self.writeRekordbox(plan.writes)
-            let source = try self.rekordboxSource(token.rootID) ?? {
-                let created = RekordboxSource(rootID: token.rootID, fileName: fileName)
-                self.modelContext.insert(created)
-                return created
-            }()
-            source.fileName = fileName
-            source.isPresent = true
-            source.stampSize = stamp.size
-            source.stampModifiedAt = stamp.modifiedAt
-            source.lastImportAt = self.dependencies.now()
-            source.lastReport = report
+            try self.recordExport(fileName, stamp: stamp, report: plan.report, rootID: token.rootID)
+                .lastImportAt = self.dependencies.now()
             return roots.map { .rowsChanged(rootID: $0) } + [.rekordboxSourcesChanged]
         }
+    }
+
+    /// An export that is not read, because rekordbox is read directly. Its folder still takes part in
+    /// `AmpX for rekordbox.xml`, which needs a record of an export.
+    func recordUnreadExport(
+        fileName: String,
+        stamp: RekordboxFileStamp,
+        report: RekordboxSyncReport,
+        token: RekordboxSyncToken
+    ) throws {
+        try self.checkRekordbox(token)
+        try self.commit(nil) {
+            _ = try self.recordExport(fileName, stamp: stamp, report: report, rootID: token.rootID)
+            return [.rekordboxSourcesChanged]
+        }
+    }
+
+    private func recordExport(
+        _ fileName: String,
+        stamp: RekordboxFileStamp,
+        report: RekordboxSyncReport,
+        rootID: UUID
+    ) throws -> RekordboxSource {
+        let source = try self.rekordboxSource(rootID) ?? {
+            let created = RekordboxSource(rootID: rootID, fileName: fileName)
+            self.modelContext.insert(created)
+            return created
+        }()
+        source.fileName = fileName
+        source.isPresent = true
+        source.stampSize = stamp.size
+        source.stampModifiedAt = stamp.modifiedAt
+        source.lastReport = try JSONEncoder().encode(report)
+        return source
     }
 
     /// The same for an import that read rekordbox directly: every folder's token must hold, and no export is recorded.

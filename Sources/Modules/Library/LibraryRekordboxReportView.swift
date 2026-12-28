@@ -55,13 +55,14 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         return lines
     }
 
-    static func message(_ problem: RekordboxRatingSyncState.Problem, hasExport: Bool) -> String {
+    static func message(_ problem: RekordboxRatingSyncState.Problem) -> String {
         let cause = switch problem {
         case .unknownDatabase: "AmpX doesn't know this version of rekordbox's collection."
         case .noAccess: "AmpX can't open rekordbox's collection."
         case .undone: "The last write to rekordbox was undone."
         }
-        return cause + (hasExport ? " AmpX reads your export instead." : " Export your collection to update AmpX.")
+        // An export from before the last direct read is ignored, so one at hand may not help.
+        return cause + " Export your collection to update AmpX."
     }
 
     static let headings: Set<String> = [
@@ -104,7 +105,7 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         self.report = report
         self.summaryLines = report.map(Self.summary) ?? ["rekordbox"]
         if let problem = ratings.problem {
-            self.summaryLines.append(Self.message(problem, hasExport: report != nil))
+            self.summaryLines.append(Self.message(problem))
         }
         self.entryLines = Self.entries(report, tags: tags, toImport: toImport, ratings: ratings)
         self.scrollOffset = 0

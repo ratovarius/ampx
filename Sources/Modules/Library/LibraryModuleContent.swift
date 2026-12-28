@@ -439,9 +439,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         guard self.grantRekordboxFolder(folder) else { return }
         if let problem = await sync.setOn(true).problem {
-            self.panels.showError(LibraryRekordboxReportView.message(
-                problem, hasExport: self.rekordboxState.sources.contains(where: \.isShown)
-            ))
+            self.panels.showError(LibraryRekordboxReportView.message(problem))
         }
     }
 

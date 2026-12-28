@@ -528,6 +528,8 @@ final class RekordboxSyncTests: XCTestCase {
         seen.cancel()
         let statuses = await seen.value
         XCTAssertFalse(statuses.contains(.syncing))
+        let updated = await self.sync.state().direct?.updated
+        XCTAssertEqual(updated, 1, "each import is followed by a read that changes nothing")
         XCTAssertEqual(rekordbox.state.withLock { $0.imports }, 1)
         XCTAssertEqual(rekordbox.state.withLock { $0.reads }, 2)
     }
@@ -564,6 +566,31 @@ final class RekordboxSyncTests: XCTestCase {
         XCTAssertEqual(try self.track(id).bpm, 126)
         let reads = await self.h.fileSystem.fullReads
         XCTAssertEqual(reads, 0)
+        let sources = try await self.sources()
+        let source = try XCTUnwrap(sources.first)
+        XCTAssertNil(source.lastImportAt, "it was never read")
+    }
+
+    func testRelocatedFolderStillTakesPart() async throws {
+        let isActive = Mutex(false)
+        let rekordbox = await self.makeDirectSync { _ in !isActive.withLock { $0 } }
+        _ = try self.seed(["a.mp3"])
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)])
+        await self.check()
+        let imported = try await self.sources().first?.lastImportAt
+        XCTAssertNotNil(imported)
+
+        isActive.withLock { $0 = true }
+        let folder = try T.temporaryDirectory(self).resolvingSymlinksInPath()
+        try await self.h.store.relocateRoot(id: self.h.rootID, to: folder)
+        await self.export([.init(path: folder.path + "/a.mp3", bpm: 110)], in: folder.path)
+        let track = self.direct(folder.path + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        await self.readDirectly()
+        let pending = try await self.h.store.rekordboxPending(rootID: self.h.rootID)
+        XCTAssertEqual(pending, [])
+        let after = try await self.sources().first?.lastImportAt
+        XCTAssertEqual(after, imported)
     }
 
     /// An export from before the last direct read must not bring old data or stars back.
