@@ -103,6 +103,27 @@ final class RekordboxExporterTests: XCTestCase {
         XCTAssertEqual(paths?.map { ($0 as NSString).lastPathComponent }, ["changed.mp3", "cleared.mp3", "new3.mp3"])
     }
 
+    func testPendingLeavesChangedTracksOut() async throws {
+        try self.seed("new3.mp3", rating: 3)
+        try self.seed("changed.mp3", rating: 1, inRekordbox: 4)
+        try await self.importExport()
+        let pending = try await self.h.store.rekordboxPending(rootID: self.h.rootID, includesChanged: false)
+        XCTAssertEqual(pending?.map { ($0.path as NSString).lastPathComponent }, ["new3.mp3"])
+    }
+
+    /// Imported since the last export: only the database knows it.
+    func testTrackFoundInTheDatabaseIsNotNew() async throws {
+        let id = try self.seed("imported.mp3", rating: 5)
+        try await self.importExport()
+        try await self.h.store.applyRekordboxRatings([
+            RekordboxRatingWrite(rowID: id, rekordboxRating: 0, rating: nil, seenRating: 5, seenSource: .user),
+        ])
+        let changedOut = try await self.h.store.rekordboxPending(rootID: self.h.rootID, includesChanged: false)
+        XCTAssertEqual(changedOut, [])
+        let all = try await self.h.store.rekordboxPending(rootID: self.h.rootID)
+        XCTAssertEqual(all?.map(\.rating), [5], "changed there, so the XML still brings it")
+    }
+
     func testRootWithoutExportGetsNoFile() async throws {
         try self.seed("a.mp3", rating: 5)
         await self.exporter.start()
