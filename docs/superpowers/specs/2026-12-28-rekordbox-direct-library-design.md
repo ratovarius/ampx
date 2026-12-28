@@ -1,6 +1,6 @@
 # Direct Sync with rekordbox: Design
 
-**Date:** 2026-12-28 · **Status:** For review · **Branch:** `feature/rekordbox-library`, from `develop` (after #28)
+**Date:** 2026-12-28 · **Status:** Approved 2026-12-28 · **Branch:** `feature/rekordbox-library`, from `develop` (after #28)
 **Builds on:** [Direct ratings](./2026-12-28-rekordbox-direct-ratings-design.md) and [rekordbox sync](./2026-09-28-rekordbox-sync-design.md).
 **Changes:** the first one's rule that BPM, key, grids and cues still come from the export.
 
