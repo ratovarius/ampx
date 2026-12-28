@@ -30,12 +30,17 @@ Copies of the database, compared with exports of the same 2,405 tracks:
 - Every exported grid is in 4/4. The analysis file doesn't name a meter.
 - All 2,392 grids are 24 MB of files.
 
-**Not known yet:**
+**Confirmed with a test track, 2026-12-28:**
 
-- whether rekordbox saves an analysis at once or only when it quits
-- loops and memory cues: the library has none. Hot cues A to D and F are confirmed.
+- rekordbox saves an analysis at once, while it is open: BPM, key, cues and all analysis files. The `.DAT` and `.EXT` files were written 1 ms apart.
+- A memory cue is `Kind` 0 with `OutMsec` -1. A loop has its end in `OutMsec`: `Kind` 7 for hot cue F, `Kind` 0 for a memory loop. An export of the same track says the same.
+- Slots E, G and H follow from the others; no track with one was seen.
 
-Both are tested with the user on the real library before the import is built. The first only decides whether new data can show while rekordbox is open; the design works either way.
+**A copy of the whole collection against an export saved at the same time, 2026-12-28:**
+
+- 2,406 tracks in both. Every field is equal, apart from the spacing in one title and the order of one track's cues.
+- 2,393 grids, each beat within 2 ms of its analysis file. No track changes between steady and variable tempo.
+- The first read takes 2.9 s. A second read with nothing changed takes 0.3 s, and 0.7 s with its import, so it needs no skip.
 
 ## What the user sees
 

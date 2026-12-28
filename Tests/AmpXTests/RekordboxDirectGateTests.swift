@@ -119,17 +119,21 @@ final class RekordboxDirectGateTests: XCTestCase {
         XCTAssertEqual(report.updatedAgain, 0)
     }
 
-    /// An export says 0 for the BPM of a track that is not analyzed.
+    /// An export says 0 for the BPM of a track that is not analyzed, writes a run of tabs in a title as one space and
+    /// lists cues in the order they were made.
     private func compare(_ track: RekordboxTrack, _ other: RekordboxTrack, _ report: inout Report) {
         func title(_ track: RekordboxTrack) -> String? {
-            track.entry?.title.replacingOccurrences(of: "\t", with: " ")
+            track.entry?.title.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        }
+        func cues(_ track: RekordboxTrack) -> [RekordboxCue] {
+            track.cues.sorted { ($0.number, $0.start) < ($1.number, $1.start) }
         }
         let fields: [(String, Bool)] = [
             ("size", track.size == other.size), ("duration", track.duration == other.duration), ("bpm", track.bpm ?? 0 == other.bpm),
             ("key", track.tonality == other.tonality), ("rating", track.rating == other.rating),
             ("playCount", track.playCount == other.playCount), ("label", track.label == other.label),
             ("remixer", track.remixer == other.remixer), ("composer", track.composer == other.composer),
-            ("grouping", track.grouping == other.grouping), ("mix", track.mix == other.mix), ("cues", track.cues == other.cues),
+            ("grouping", track.grouping == other.grouping), ("mix", track.mix == other.mix), ("cues", cues(track) == cues(other)),
             ("title", title(track) == title(other)), ("artist", track.entry?.artist == other.entry?.artist),
             ("location", track.entry?.location == other.entry?.location),
             ("numbers", track.entry?.trackNumber == other.entry?.trackNumber && track.entry?.discNumber == other.entry?.discNumber),
