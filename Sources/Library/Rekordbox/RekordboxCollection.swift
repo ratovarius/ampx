@@ -38,6 +38,8 @@ struct RekordboxTrack: Equatable, Sendable {
     let playCount: Int?
     let label, remixer, composer, grouping, mix: String?
     let beatGrid: [RekordboxBeat]
+    /// The grid is unknown, not empty: the library keeps the one it has.
+    var keepsBeatGrid = false
     var cues: [RekordboxCue] = []
     var entry: RekordboxEntry?
 }
