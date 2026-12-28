@@ -86,6 +86,39 @@ Approved by the user on 2026-12-28. Channel 1, velocity 127, all held. Notes 60 
 - A bass swap or a new track updates all of them for the new track.
 - Trance counting as psytrance is *(my call)*. Every other genre gets the techno colors.
 
+## What the lights can do
+
+Measured on 2026-12-28 from Lightkey's output and one filmed run at 60 frames a second.
+
+**Lightkey**
+
+- **Curves** keep the beat through a tempo change, within 20 ms from 130 to 139 bpm. They follow Lightkey's own 8-beat grid, not the moment their note arrives, so Build end has to be a sequence.
+- **Sequences** begin at step 1 on their note's beat, 20 of 20. The first step comes 27 to 69 ms after the beat, the later ones are on time. **Build end** therefore leaves its first half beat without a flash *(my call)*.
+- **Notes 68 to 72 must never be sent before their beat.** A note 32 ms early shifts the whole sequence one beat early. Up to 88 ms late is fine.
+- **Priorities** work: 8 over 5 and 9 over 8, also when the lower cue starts later, and the lower one is back about 50 ms after the higher one ends. 6 and 7 were not tried against each other.
+- **A color cue** over a look changes the colors without restarting its movement or brightness.
+
+**Movement**, from the command to 90% of the move:
+
+| Step (DMX) | MH1 pan | MH1 tilt | MH2 pan | MH2 tilt |
+|---|---|---|---|---|
+| 8 | 0.24 s | 0.20 s | – | – |
+| 16 | 0.28 s | 0.20 s | – | – |
+| 33 | 0.43 s | 0.28 s | 0.34 to 0.49 s | 0.30 s |
+
+MH2's small steps could not be read. A swing on every beat may be 16 wide, wider ones need two beats.
+
+**Tilt:** at today's tilt (MH1 196, MH2 219) MH1's spot stays on the ceiling over the whole pan range. Nothing lower was tried, so this is the limit. MH2's dots spread so wide that a few reach the furniture.
+
+**Light**
+
+- **Strobe:** MH1 flashes 1.3 times a second at 63 and 5 times at 127, and is steady at 255. MH2 flashes 1.7 times at 22, 3 at 71, 4.6 at 132 and about 24 at 255. The 8 to 12 a second that suit a build are still to be found, between 128 and 254.
+- **MH1's shutter:** Lightkey's profile has no "open" for it, and sends 255 instead. **No strobe** and every accent must use 0.
+- **MH1's patterns:** 1 open, 2 sun, 3 star of lines, 4 rose, 5 swirl, 6 flower, 7 small stars, 8 broken glass. Shake runs at 3 or 8.7 times a second.
+- **MH2's dots** turn at a speed from 128 to 191. At 128 a dot moves its own width in 0.2 s, at 169 in 0.07 s.
+
+**Picks, to be tuned with the user** *(my calls)*: swirl in Break, broken glass with the fast shake in Drop B, dots at 128 in Groove and Break and at 169 in the drops. LED strip steady red in Groove and Build, white in the drops, blue in Break: its chases can't follow the beat.
+
 ## How it fits
 
 **Lightkey.** Work in a copy of the project, so the current one stays usable. Lightkey resolves overlapping cues by priority, then by the most recent:

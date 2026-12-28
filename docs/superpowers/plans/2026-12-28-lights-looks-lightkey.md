@@ -55,7 +55,7 @@ Record DMX for every test. Tests 5 to 7 also need the user to film or look.
 | 6 | Strobe at four speeds for 4 beats each, the 8 patterns, pattern shake, LED strip, dot rotation at four speeds | The user has picked what looks good | |
 | 7 | Lowest tilt that keeps both beams above head height across the whole pan range | A tilt limit for each head, set in Lightkey | |
 
-- [ ] **Step 1:** Tests 1 to 4, without the user. Delete the test cues afterwards.
+- [x] **Step 1:** Tests 1 to 4, without the user. Delete the test cues afterwards.
 - [ ] **Step 2:** Tell the user about the strobe, then do tests 5 to 7 in one filmed run of about 3 minutes.
 - [ ] **Step 3:** Add the results to the spec under `## What the lights can do`, and show the user anything that changes the design.
 - [ ] **Step 4:** Commit `docs(lights): record what the lights can do`.
