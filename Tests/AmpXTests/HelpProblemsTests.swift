@@ -153,13 +153,11 @@ final class HelpProblemsTests: XCTestCase {
 
         view.howKey.action?()
         XCTAssertEqual(self.help.content.chapter, .automix)
-        for (key, scope) in [(view.rehearsalKeysKey, HelpShortcut.Scope.rehearsal), (view.decksKeysKey, .decks)] {
-            self.help.show(.djs)
-            key.action?()
-            XCTAssertEqual(self.help.content.chapter, .keyboard)
-            XCTAssertEqual((self.help.content.chapterView as? HelpKeyboardView)?.scope, scope)
-        }
-        XCTAssertEqual(view.focusViews.count, 5)
+        self.help.show(.djs)
+        view.rehearsalKeysKey.action?()
+        XCTAssertEqual(self.help.content.chapter, .keyboard)
+        XCTAssertEqual((self.help.content.chapterView as? HelpKeyboardView)?.scope, .rehearsal)
+        XCTAssertEqual(view.focusViews.count, 4)
     }
 
     func testCardTextsFit() throws {

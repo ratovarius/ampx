@@ -85,24 +85,12 @@ final class HelpKeyboardView: HelpChapterView {
             return
         }
         self.clicked.formSymmetricDifference(modifier)
-        self.chooseConsoleModifier()
         self.refresh()
     }
 
     override func modifiersChanged(_ modifiers: NSEvent.ModifierFlags) {
         self.held = modifiers.intersection([.command, .option, .shift])
-        self.chooseConsoleModifier()
         self.refresh()
-    }
-
-    /// ⇧ and ⌥ are keys of their own in the Decks.
-    private func chooseConsoleModifier() {
-        guard self.scope == .decks else { return }
-        if self.modifiers.contains(.shift) {
-            self.keyCode = 56
-        } else if self.modifiers.contains(.option) {
-            self.keyCode = 58
-        }
     }
 
     @objc private func windowResignedKey(_: Notification) {
@@ -137,9 +125,7 @@ final class HelpKeyboardView: HelpChapterView {
     // MARK: - Showing
 
     private func isLit(_ shortcut: HelpShortcut) -> Bool {
-        // The console's own ⇧ and ⌥ change no other key.
-        let modifiers = self.scope == .decks ? self.modifiers.subtracting([.shift, .option]) : self.modifiers
-        return shortcut.scope == self.scope && shortcut.modifiers == modifiers
+        shortcut.scope == self.scope && shortcut.modifiers == self.modifiers
     }
 
     private func refresh() {
