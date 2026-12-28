@@ -1,6 +1,6 @@
 # Direct Ratings in rekordbox: Design
 
-**Date:** 2026-12-28 · **Status:** Waiting for approval · **Branch:** `feature/rekordbox-direct-ratings`, from `feature/track-ratings` (#26)
+**Date:** 2026-12-28 · **Status:** Approved 2026-12-28 · **Branch:** `feature/rekordbox-direct-ratings`, from `feature/track-ratings` (#26)
 **Builds on:** [Track ratings](./2026-12-23-track-ratings-design.md), which left this as a possible later step.
 **Changes:** its rule that AmpX never touches rekordbox's database.
 
@@ -63,7 +63,7 @@ The rules of the ratings design stay: the side that changed wins, and AmpX wins 
 ### Writing safely
 
 1. Get exclusive use of the database. If it is refused, wait: rekordbox is open.
-2. Check that the database is one AmpX knows: version 6000 and exactly the expected columns in `djmdContent` and `agentRegistry`. If not, never write, say so in the report, and go back to the XML for changed tracks.
+2. Check that the database is one AmpX knows: version 6000 and exactly the expected columns in `djmdContent` and `agentRegistry`. If not, never write, say so in the report, and go back to the XML for changed tracks. The same goes for any other problem, such as lost access to the folder or a write that was undone.
 3. Before the first write of each day, copy the database to AmpX's own folder. The last five copies are kept (about 19 MB each).
 4. In one transaction, read the ratings again, apply the rules, and write the changed ones.
 5. Before committing, check that only those rows changed and that the database passes its integrity check. Otherwise undo everything.
