@@ -234,6 +234,24 @@ final class LibraryChromeTests: XCTestCase {
         XCTAssertEqual(LibraryFooterView.rekordboxText(.syncing, now: now, calendar: self.utc), "REKORDBOX SYNCING")
     }
 
+    /// Direct ratings spec § What the user sees.
+    func testRekordboxIndicatorWithRatingSync() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let imported = RekordboxSyncStatus.idle(lastSync: now.addingTimeInterval(-3600))
+        func text(_ status: RekordboxSyncStatus, _ ratings: RekordboxRatingSyncState, toImport: Int = 0) -> String? {
+            LibraryFooterView.rekordboxText(status, ratings: ratings, toImport: toImport, now: now, calendar: self.utc)
+        }
+        let read = now.addingTimeInterval(-60)
+        XCTAssertEqual(text(imported, .init(isOn: true, lastRead: read)), "REKORDBOX 14:12", "the later of the two")
+        XCTAssertEqual(text(imported, .init(lastRead: read)), "REKORDBOX 13:13", "off")
+        let waiting = RekordboxRatingSyncState(isOn: true, lastRead: read, waiting: ["/a", "/b", "/c"])
+        XCTAssertEqual(text(imported, waiting), "REKORDBOX 14:12 · 3 WAITING")
+        XCTAssertEqual(text(imported, waiting, toImport: 7), "REKORDBOX 14:12 · 3 WAITING · 7 TO IMPORT")
+        XCTAssertEqual(text(.hidden, waiting), "REKORDBOX 14:12 · 3 WAITING", "with no export")
+        XCTAssertEqual(text(.hidden, .init(isOn: true)), "REKORDBOX")
+        XCTAssertNil(text(.hidden, .init(lastRead: read)))
+    }
+
     func testIndicatorHiddenWithoutSources() {
         let footer = LibraryFooterView(skin: self.skin)
         footer.update(trackCount: 1, totalDuration: 60, progress: nil, missing: 0, showingMissing: false)

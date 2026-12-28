@@ -56,20 +56,30 @@ final class LibraryFooterView: AmpXDrawingView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// nil hides the indicator: `.hidden` means no library folder has a rekordbox export.
+    /// nil hides the indicator: no library folder has a rekordbox export (`.hidden`), and ratings aren't synced directly.
     static func rekordboxText(
         _ status: RekordboxSyncStatus,
+        ratings: RekordboxRatingSyncState = RekordboxRatingSyncState(),
         toImport: Int = 0,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> String? {
+        let lastImport: Date?
         switch status {
-        case .hidden: nil
-        case .syncing: "REKORDBOX SYNCING"
-        case let .idle(lastSync):
-            (lastSync.map { "REKORDBOX " + LibraryFormatting.syncTime($0, now: now, calendar: calendar).uppercased() } ?? "REKORDBOX")
-                + (toImport > 0 ? " · \(LibraryFormatting.grouped(toImport)) TO IMPORT" : "")
+        case .syncing: return "REKORDBOX SYNCING"
+        case .hidden where !ratings.isOn: return nil
+        case .hidden: lastImport = nil
+        case let .idle(lastSync): lastImport = lastSync
         }
+        let latest = [lastImport, ratings.isOn ? ratings.lastRead : nil].compactMap(\.self).max()
+        var text = "REKORDBOX"
+        if let latest {
+            text += " " + LibraryFormatting.syncTime(latest, now: now, calendar: calendar).uppercased()
+        }
+        for (count, label) in [(ratings.waiting.count, "WAITING"), (toImport, "TO IMPORT")] where count > 0 {
+            text += " · \(LibraryFormatting.grouped(count)) \(label)"
+        }
+        return text
     }
 
     func update(
@@ -79,9 +89,10 @@ final class LibraryFooterView: AmpXDrawingView {
         missing: Int,
         showingMissing: Bool,
         rekordbox: RekordboxSyncStatus = .hidden,
+        ratings: RekordboxRatingSyncState = RekordboxRatingSyncState(),
         toImport: Int = 0
     ) {
-        let rekordboxText = Self.rekordboxText(rekordbox, toImport: toImport)
+        let rekordboxText = Self.rekordboxText(rekordbox, ratings: ratings, toImport: toImport)
         self.rekordboxButton.isHidden = rekordboxText == nil
         self.rekordboxButton.label = rekordboxText ?? ""
         needsLayout = true

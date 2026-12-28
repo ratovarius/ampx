@@ -191,4 +191,28 @@ final class LibraryRootsMenuTests: XCTestCase {
         menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "Write rekordbox Tags to Selected Tracks" }))
         XCTAssertEqual(events, ["toggle", "selection"])
     }
+
+    /// Direct ratings spec: there even with no export; nil is a build without rekordbox's key.
+    func testRatingSyncItem() throws {
+        let dj = self.root("/Users/me/Music/DJ")
+        let title = "Sync Ratings with rekordbox…"
+        XCTAssertFalse(LibraryRootsMenu.make(roots: [dj], actions: self.actions()).items.map(\.title).contains(title))
+        for isOn in [false, true] {
+            var toggles = 0
+            var actions = self.actions()
+            actions.toggleRatingSync = { toggles += 1 }
+            let menu = LibraryRootsMenu.make(roots: [dj], rekordbox: .init(ratingSync: isOn), actions: actions)
+            XCTAssertEqual(menu.items.map(\.title), ["Add Folder…", "", "DJ", "", title])
+            let item = try XCTUnwrap(menu.items.last)
+            XCTAssertEqual(item.state, isOn ? .on : .off)
+            menu.performActionForItem(at: 4)
+            XCTAssertEqual(toggles, 1)
+        }
+        let both = LibraryRootsMenu.make(
+            roots: [dj], rekordboxSources: [dj.id: self.source(dj.id)], rekordbox: .init(ratingSync: true), actions: self.actions()
+        )
+        XCTAssertEqual(both.items.map(\.title).suffix(5), [
+            "", title, "Keep rekordbox Data in File Tags", "Write rekordbox Tags to Selected Tracks", "Allow Access to rekordbox Analysis…",
+        ])
+    }
 }

@@ -63,6 +63,7 @@ final class LibraryModuleContent: AmpXModuleContent {
     static let overlapMessage = "That folder overlaps a folder already in the library."
     static let emptyMessage = "No library folders yet"
     static let notAnalysisFolderMessage = "That folder has no rekordbox analysis (share/PIONEER/USBANLZ)."
+    static let notCollectionFolderMessage = "That folder has no rekordbox collection (master.db)."
 
     let toolbar: LibraryToolbarView
     let genreList: LibraryFacetListView
@@ -79,6 +80,8 @@ final class LibraryModuleContent: AmpXModuleContent {
     /// Per library folder, the tracks waiting for an import in rekordbox.
     private var rekordboxPending: [UUID: [String]] = [:]
     private var pendingTask: Task<Void, Never>?
+    private var ratingSyncState = RekordboxRatingSyncState()
+    private var ratingSyncTask: Task<Void, Never>?
 
     private(set) var filter = LibraryFilterState()
     private(set) var model: LibraryBrowserModel?
@@ -87,6 +90,7 @@ final class LibraryModuleContent: AmpXModuleContent {
     private var rootsLoaded = false
     private let analysisAccess: RekordboxAnalysisAccess
     private let injectedTagWriter: (any TagWriting)?
+    private let injectedRatingSync: RekordboxRatingSync?
     /// Called after the user grants access to rekordbox's analysis folder (the engine then imports phrases).
     var onRekordboxAnalysisGranted: (() -> Void)?
     /// Every library row, for MIXES WELL; refreshed whenever the model publishes rows.
@@ -129,6 +133,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         defaults: UserDefaults = .standard,
         analysisAccess: RekordboxAnalysisAccess? = nil,
         tagWriter: (any TagWriting)? = nil,
+        ratingSync: RekordboxRatingSync? = nil,
         ratings: TrackRatings? = nil
     ) {
         self.toolbar = LibraryToolbarView(skin: skin)
@@ -148,6 +153,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.defaults = defaults
         self.analysisAccess = analysisAccess ?? RekordboxAnalysisAccess(defaults: defaults)
         self.injectedTagWriter = tagWriter
+        self.injectedRatingSync = ratingSync
         self.table.ratings = ratings
         self.preferences = LibraryModulePreferences.load(defaults)
         super.init(skin: skin)
@@ -216,6 +222,9 @@ final class LibraryModuleContent: AmpXModuleContent {
                 if let engine = self.controller?.engine {
                     self.startTask { await $0.attachRekordbox(engine.rekordbox.states()) }
                     self.startTask { await $0.attachRekordboxPending(engine.rekordboxExporter.pending()) }
+                    if let ratingSync = engine.ratingSync {
+                        self.startTask { await $0.attachRatingSync(ratingSync.states()) }
+                    }
                 }
             }
         case let .failed(message):
@@ -265,6 +274,8 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.rekordboxTask = nil
         self.pendingTask?.cancel()
         self.pendingTask = nil
+        self.ratingSyncTask?.cancel()
+        self.ratingSyncTask = nil
         self.model?.stop()
         self.model = nil
         self.modelObservations.removeAll()
@@ -303,6 +314,7 @@ final class LibraryModuleContent: AmpXModuleContent {
             missing: self.model?.unavailableTotal ?? 0,
             showingMissing: self.filter.showMissing,
             rekordbox: self.rekordboxState.status,
+            ratings: self.ratingSyncState,
             toImport: self.rekordboxPending.values.reduce(0) { $0 + $1.count }
         )
     }
@@ -355,27 +367,73 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
     }
 
+    func attachRatingSync(_ states: AsyncStream<RekordboxRatingSyncState>) {
+        self.ratingSyncTask?.cancel()
+        self.ratingSyncTask = Task { [weak self] in
+            for await state in states {
+                self?.ratingSyncState = state
+                self?.updateFooter()
+            }
+        }
+    }
+
     func showRekordboxReport(rootID: UUID) {
         guard let report = self.rekordboxState.sources.first(where: { $0.rootID == rootID })?.lastReport else { return }
-        self.reportView.show(report, tags: self.tagWriter?.lastReport(), toImport: self.rekordboxPending[rootID] ?? [])
+        self.reportView.show(
+            report, tags: self.tagWriter?.lastReport(), toImport: self.rekordboxPending[rootID] ?? [], ratings: self.ratingSyncState
+        )
         self.reportView.isHidden = false
     }
 
     /// ROOTS ▸ Allow Access to rekordbox Analysis…: a folder panel at `~/Library/Pioneer/rekordbox`.
     func allowRekordboxAnalysis() async {
-        guard let folder = await self.panels.chooseFolder(
-            title: "Choose the rekordbox Folder", directory: RekordboxAnalysisAccess.suggestedFolder
-        ) else { return }
+        guard let folder = await self.chooseRekordboxFolder() else { return }
+        self.grantRekordboxFolder(folder)
+    }
+
+    private func chooseRekordboxFolder() async -> URL? {
+        await self.panels.chooseFolder(title: "Choose the rekordbox Folder", directory: RekordboxAnalysisAccess.suggestedFolder)
+    }
+
+    /// One grant serves the analysis and the ratings. False after an error, which was shown.
+    @discardableResult
+    private func grantRekordboxFolder(_ folder: URL) -> Bool {
         do {
             try self.analysisAccess.grant(folder)
             if let engine = self.controller?.engine {
                 Task { await engine.phraseSync.requestRun() }
             }
             self.onRekordboxAnalysisGranted?()
+            return true
         } catch RekordboxAccessError.notAnAnalysisFolder {
             self.panels.showError(Self.notAnalysisFolderMessage)
         } catch {
             self.panels.showError(error.localizedDescription)
+        }
+        return false
+    }
+
+    /// The engine's rating sync, or the one a test injected; nil in a build without rekordbox's database key.
+    private var ratingSync: RekordboxRatingSync? {
+        self.injectedRatingSync ?? self.controller?.engine?.ratingSync
+    }
+
+    /// ROOTS ▸ Sync Ratings with rekordbox…. Turning it on always asks for the folder: the access given for the analysis
+    /// doesn't turn it on. Turning it off is immediate.
+    func toggleRatingSync() async {
+        guard let sync = self.ratingSync else { return }
+        if await sync.state().isOn {
+            _ = await sync.setOn(false)
+            return
+        }
+        guard let folder = await self.chooseRekordboxFolder() else { return }
+        guard FileManager.default.fileExists(atPath: folder.appendingPathComponent(RekordboxDatabase.fileName).path) else {
+            self.panels.showError(Self.notCollectionFolderMessage)
+            return
+        }
+        guard self.grantRekordboxFolder(folder) else { return }
+        if let problem = await sync.setOn(true).problem {
+            self.panels.showError(LibraryRekordboxReportView.message(problem))
         }
     }
 
@@ -421,6 +479,9 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         if let latest {
             self.showRekordboxReport(rootID: latest.rootID)
+        } else if self.ratingSyncState.isOn {
+            self.reportView.show(nil, ratings: self.ratingSyncState)
+            self.reportView.isHidden = false
         }
     }
 
@@ -657,7 +718,8 @@ final class LibraryModuleContent: AmpXModuleContent {
             rekordbox: LibraryRootsMenu.RekordboxState(
                 analysisGranted: self.analysisAccess.isGranted,
                 tagWriting: self.tagWriter?.isEnabled ?? false,
-                hasSelection: !self.table.selection.ids.isEmpty
+                hasSelection: !self.table.selection.ids.isEmpty,
+                ratingSync: self.ratingSync == nil ? nil : self.ratingSyncState.isOn
             ),
             actions: .init(
                 add: { [weak self] in self?.startTask { await $0.addFolder() } },
@@ -666,7 +728,8 @@ final class LibraryModuleContent: AmpXModuleContent {
                 viewRekordboxReport: { [weak self] id in self?.showRekordboxReport(rootID: id) },
                 allowRekordboxAnalysis: { [weak self] in self?.startTask { await $0.allowRekordboxAnalysis() } },
                 toggleTagWriting: { [weak self] in self?.startTask { await $0.toggleTagWriting() } },
-                writeTagsForSelection: { [weak self] in self?.startTask { await $0.writeTagsForSelection() } }
+                writeTagsForSelection: { [weak self] in self?.startTask { await $0.writeTagsForSelection() } },
+                toggleRatingSync: { [weak self] in self?.startTask { await $0.toggleRatingSync() } }
             )
         )
     }
