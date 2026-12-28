@@ -41,8 +41,11 @@ enum RekordboxCollectionParser {
         guard location.hasPrefix(self.locationPrefix) else { return nil }
         let encoded = String(location.dropFirst(self.locationPrefix.count))
         guard encoded.hasPrefix("/"), let decoded = encoded.removingPercentEncoding else { return nil }
-        return URL(fileURLWithPath: decoded).standardizedFileURL.resolvingSymlinksInPath().path
-            .precomposedStringWithCanonicalMapping
+        return self.standardized(decoded)
+    }
+
+    static func standardized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path.precomposedStringWithCanonicalMapping
     }
 
     private static func decodePrefix(_ data: Data) -> String? {

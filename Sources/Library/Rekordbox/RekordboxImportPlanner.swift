@@ -209,19 +209,6 @@ enum RekordboxImportPlanner {
         RekordboxRowWrite(rowID: row.id, rootID: row.rootID, values: values, seenRating: row.rating, seenSource: row.ratingSource)
     }
 
-    /// The rating both sides last agreed on. Before the first sync, a rating in AmpX counts as a change there,
-    /// unless it came from rekordbox or from a tag that rekordbox has its own rating for.
-    private static func agreedRating(_ row: RekordboxRowSnapshot, exported: Int) -> Int {
-        if let last = row.rekordboxRating {
-            return last
-        }
-        return switch row.ratingSource {
-        case .rekordbox: row.rating
-        case .fileTag where exported > 0: row.rating
-        default: 0
-        }
-    }
-
     private static func target(
         _ row: RekordboxRowSnapshot,
         track: RekordboxTrack,
@@ -235,14 +222,16 @@ enum RekordboxImportPlanner {
             values.analysisSource = .rekordbox
         }
         if let rating = track.rating {
-            let agreed = self.agreedRating(row, exported: rating)
-            if rating != agreed {
-                if row.rating == agreed {
-                    values.rating = rating
-                    values.ratingSource = .rekordbox
-                } else if row.rating != rating {
-                    conflicts.append(.init(path: path, library: row.rating, rekordbox: rating))
-                }
+            switch RekordboxRatingPlanner.outcome(
+                library: row.rating, source: row.ratingSource, lastSeen: row.rekordboxRating, rekordbox: rating
+            ) {
+            case .takeRekordbox:
+                values.rating = rating
+                values.ratingSource = .rekordbox
+            case .keepLibrary(conflict: true):
+                conflicts.append(.init(path: path, library: row.rating, rekordbox: rating))
+            case .same, .keepLibrary:
+                break
             }
             values.rekordboxRating = rating
         }
