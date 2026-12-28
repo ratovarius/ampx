@@ -33,6 +33,14 @@ struct RekordboxRatingPlan: Sendable, Equatable {
     var waiting: [String] = []
     var duplicates: [String] = []
     var conflicts: [String] = []
+
+    /// The library's writes once the database has its own: rekordbox then has the stars written there.
+    var afterWriting: [RekordboxRatingWrite] {
+        let written = Dictionary(self.databaseWrites.map { ($0.rowID, $0.stars) }, uniquingKeysWith: { _, last in last })
+        return self.libraryWrites.filter { written[$0.rowID] == nil } + written.map { rowID, stars in
+            RekordboxRatingWrite(rowID: rowID, rekordboxRating: stars, seenRating: stars, seenSource: nil)
+        }
+    }
 }
 
 /// Compares the ratings in rekordbox's database with the library's (direct ratings spec § Rules).

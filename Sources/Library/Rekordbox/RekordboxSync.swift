@@ -238,10 +238,7 @@ actor RekordboxSync {
                 syncLogger.info("Cannot read \(file.url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 return
             }
-            var caseSensitivity: [UUID: Bool] = [:]
-            for candidate in roots where candidate.isAvailable {
-                caseSensitivity[candidate.id] = try? await self.fileSystem.volume(at: candidate.url).caseSensitive
-            }
+            let caseSensitivity = await self.fileSystem.caseSensitivity(of: roots)
             // Parse (about 1.5 s for a 40 MB export) and plan off this actor, while the store builds the snapshot.
             async let snapshot = self.store.rekordboxSnapshot(caseSensitivity: caseSensitivity)
             let collection = try await Task.detached(priority: .utility) { try RekordboxCollectionParser.parse(data) }.value
