@@ -15,12 +15,13 @@ final class LibraryController: ObservableObject {
 
     @Published private(set) var state: State = .notConfigured
     private(set) var engine: LibraryEngine?
-    /// Whether a library folder has a rekordbox export; nil until that is known, and when the library can't open.
-    @Published private(set) var hasRekordboxExport: Bool?
+    /// Whether AmpX reads rekordbox's data, from a library folder's export or directly; nil until that is known, and when
+    /// the library can't open.
+    @Published private(set) var hasRekordboxData: Bool?
 
     private let configuration: LibraryEngineConfiguration
     private var opening: Task<LibraryEngine?, Error>?
-    private var exportTask: Task<Void, Never>?
+    private var rekordboxTask: Task<Void, Never>?
 
     init(configuration: LibraryEngineConfiguration) {
         self.configuration = configuration
@@ -35,7 +36,7 @@ final class LibraryController: ObservableObject {
         guard self.engine == nil, self.opening == nil else { return }
         guard self.configuration.startupFlag.hasRoots else {
             self.state = .notConfigured
-            self.hasRekordboxExport = false
+            self.hasRekordboxData = false
             return
         }
         let configuration = self.configuration
@@ -75,7 +76,7 @@ final class LibraryController: ObservableObject {
 
     func stop() async {
         _ = try? await self.opening?.value
-        self.exportTask?.cancel()
+        self.rekordboxTask?.cancel()
         let engine = self.engine
         self.engine = nil
         await engine?.stop()
@@ -90,23 +91,23 @@ final class LibraryController: ObservableObject {
             let engine = try await task.value
             self.engine = engine
             self.state = engine == nil ? .notConfigured : .ready
-            self.followExport(of: engine)
+            self.followRekordbox(of: engine)
             return engine
         } catch {
             self.state = .failed(Self.message(for: error))
-            self.hasRekordboxExport = nil
+            self.hasRekordboxData = nil
             throw error
         }
     }
 
-    private func followExport(of engine: LibraryEngine?) {
+    private func followRekordbox(of engine: LibraryEngine?) {
         guard let engine else {
-            self.hasRekordboxExport = false
+            self.hasRekordboxData = false
             return
         }
-        self.exportTask = Task { [weak self] in
+        self.rekordboxTask = Task { [weak self] in
             for await state in await engine.rekordbox.states() {
-                self?.hasRekordboxExport = state.status != .hidden
+                self?.hasRekordboxData = state.status != .hidden || state.isDirect
             }
         }
     }

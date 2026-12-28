@@ -14,7 +14,9 @@ enum RekordboxSyncStatus: Equatable, Sendable {
 struct RekordboxSyncState: Equatable, Sendable {
     let status: RekordboxSyncStatus
     let sources: [RekordboxSourceSnapshot]
-    /// The last import read directly from rekordbox; nil while that sync is off.
+    /// rekordbox is read directly, and exports are not.
+    var isDirect = false
+    /// The last direct import; nil until there is one.
     var direct: RekordboxSyncReport?
 }
 
@@ -122,11 +124,12 @@ actor RekordboxSync {
     }
 
     /// Imports what rekordbox has now, for every folder.
-    func requestDirect() {
+    func requestDirect() async {
         guard !self.stopped else { return }
         self.isDirectOn = true
         self.isDirectPending = true
         self.enqueueJobIfIdle()
+        await self.publishIfIdle()
     }
 
     /// The direct sync stopped: a direct import still running writes nothing.
@@ -375,7 +378,8 @@ actor RekordboxSync {
             .idle(lastSync: present.compactMap(\.lastImportAt).max())
         }
         let state = RekordboxSyncState(
-            status: status, sources: sources.sorted { $0.rootID.uuidString < $1.rootID.uuidString }, direct: self.directReport
+            status: status, sources: sources.sorted { $0.rootID.uuidString < $1.rootID.uuidString },
+            isDirect: self.isDirectOn, direct: self.directReport
         )
         guard state != self.lastState else { return }
         self.lastState = state

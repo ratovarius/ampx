@@ -275,8 +275,8 @@ final class LibraryChromeTests: XCTestCase {
         XCTAssertEqual(text(.hidden, waiting), "REKORDBOX 14:12 · 3 WAITING", "with no export")
         XCTAssertEqual(text(.hidden, .init(isOn: true)), "REKORDBOX")
         let stopped = RekordboxRatingSyncState(isOn: true, problem: .noAccess, lastRead: read)
-        XCTAssertEqual(text(imported, stopped), "REKORDBOX 14:12 · RATINGS NOT SYNCED")
-        XCTAssertEqual(text(imported, stopped, toImport: 7), "REKORDBOX 14:12 · RATINGS NOT SYNCED · 7 TO IMPORT")
+        XCTAssertEqual(text(imported, stopped), "REKORDBOX 14:12 · NOT SYNCED")
+        XCTAssertEqual(text(imported, stopped, toImport: 7), "REKORDBOX 14:12 · NOT SYNCED · 7 TO IMPORT")
         XCTAssertNil(text(.hidden, .init(lastRead: read)))
     }
 

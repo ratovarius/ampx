@@ -25,9 +25,9 @@ final class AutomixModuleContent: AmpXModuleContent {
     let autoAddKey: AmpXButton
     let mixNowKey: AmpXButton
     private var cancellables = Set<AnyCancellable>()
-    private var exportCancellable: AnyCancellable?
+    private var rekordboxCancellable: AnyCancellable?
     /// Nil until the library has answered.
-    private var hasExport: Bool?
+    private var hasRekordboxData: Bool?
     private var phase = AutomixStatus.Phase.stopped
 
     init(skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore = WaveformStore()) {
@@ -113,17 +113,17 @@ final class AutomixModuleContent: AmpXModuleContent {
 
     // MARK: - State
 
-    /// Follows whether a library folder has a rekordbox export; without one, the setup steps show while nothing is mixed.
-    func follow(export: AnyPublisher<Bool?, Never>) {
-        self.exportCancellable = export.sink { [weak self] in
-            self?.hasExport = $0
+    /// Follows whether the library reads rekordbox's data; without it, the setup steps show while nothing is mixed.
+    func follow(rekordboxData: AnyPublisher<Bool?, Never>) {
+        self.rekordboxCancellable = rekordboxData.sink { [weak self] in
+            self?.hasRekordboxData = $0
             self?.updateSetup()
         }
     }
 
     private func updateSetup() {
         let isIdle = self.phase == .stopped || self.phase == .off
-        let showsSetup = self.hasExport == false && isIdle
+        let showsSetup = self.hasRekordboxData == false && isIdle
         self.setupView.isHidden = !showsSetup
         self.waveformView.isHidden = showsSetup
     }

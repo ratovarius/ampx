@@ -10,6 +10,7 @@
 
 - Its database is encrypted with SQLCipher 4, so AmpX includes SQLCipher 4.22.0, built from source like TagLib. The official Swift package is a prebuilt framework, which the ad-hoc signed release build refuses to load.
 - The database key comes from `Config/Local.xcconfig`, which git ignores. A build without it only offers the XML.
+- With the key, BPM, key, cues and other track data are read from the database, and beat grids from rekordbox's `ANLZ0000.DAT` files. AmpX writes only ratings.
 
 ## Test fixtures
 

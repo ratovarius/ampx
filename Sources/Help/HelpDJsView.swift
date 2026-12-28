@@ -27,6 +27,7 @@ final class HelpDJsView: HelpChapterView {
             "In rekordbox, choose File ▸ Export Collection in xml format.",
             "Save the file in your music folder.",
             "Add that folder with FOLDERS in the Library.",
+            "If FOLDERS has Sync with rekordbox…, turn it on: no more exports.",
         ], keys: [self.showFoldersKey])
         self.addCard(1, "Automix", [
             "Plays the Playlist as one set: it matches speeds, lines up the beats and blends the tracks.",

@@ -77,7 +77,7 @@ final class LibraryFooterView: AmpXDrawingView {
             text += " " + LibraryFormatting.syncTime(latest, now: now, calendar: calendar).uppercased()
         }
         if ratings.isOn, ratings.problem != nil {
-            text += " · RATINGS NOT SYNCED"
+            text += " · NOT SYNCED"
         }
         for (count, label) in [(ratings.waiting.count, "WAITING"), (toImport, "TO IMPORT")] where count > 0 {
             text += " · \(LibraryFormatting.grouped(count)) \(label)"

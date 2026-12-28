@@ -636,7 +636,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private func makeAutomixContent() -> AutomixModuleContent {
         let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
         if let libraryController = self.libraryController {
-            content.follow(export: libraryController.$hasRekordboxExport.eraseToAnyPublisher())
+            content.follow(rekordboxData: libraryController.$hasRekordboxData.eraseToAnyPublisher())
         }
         content.onAddLibraryFolder = { [weak self] in self?.onAddLibraryFolder?() }
         return content

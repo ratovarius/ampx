@@ -55,14 +55,13 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         return lines
     }
 
-    /// Without an export there is no From AmpX either.
     static func message(_ problem: RekordboxRatingSyncState.Problem, hasExport: Bool) -> String {
         let cause = switch problem {
         case .unknownDatabase: "AmpX doesn't know this version of rekordbox's collection."
         case .noAccess: "AmpX can't open rekordbox's collection."
         case .undone: "The last write to rekordbox was undone."
         }
-        return cause + (hasExport ? " Ratings go through From AmpX." : " Ratings stay in AmpX.")
+        return cause + (hasExport ? " AmpX reads your export instead." : " Export your collection to update AmpX.")
     }
 
     static let headings: Set<String> = [
@@ -95,7 +94,7 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
     }
 
     /// `tags` adds the last tag-writing run's lists (DJ mode spec Revision 2 § Tag writing), `toImport` the
-    /// tracks waiting in From AmpX, `ratings` the direct sync. `report` is nil when no folder has an export.
+    /// tracks waiting in From AmpX, `ratings` the direct sync. `report` is nil when nothing was imported.
     func show(
         _ report: RekordboxSyncReport?,
         tags: TagWriteReport? = nil,
@@ -103,7 +102,7 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         ratings: RekordboxRatingSyncState = RekordboxRatingSyncState()
     ) {
         self.report = report
-        self.summaryLines = report.map(Self.summary) ?? ["rekordbox ratings"]
+        self.summaryLines = report.map(Self.summary) ?? ["rekordbox"]
         if let problem = ratings.problem {
             self.summaryLines.append(Self.message(problem, hasExport: report != nil))
         }

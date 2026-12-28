@@ -1,6 +1,6 @@
 import AppKit
 
-/// Stands in for the waveforms while no library folder has a rekordbox export: how to get beats matched.
+/// Stands in for the waveforms while the library has no rekordbox data: how to get beats matched.
 final class AutomixSetupView: AmpXDrawingView {
     private static let title = "TO MATCH BEATS, AUTOMIX NEEDS REKORDBOX DATA"
     private static let steps = [
