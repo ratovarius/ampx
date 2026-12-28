@@ -116,9 +116,24 @@ final class LibraryFooterView: AmpXDrawingView {
         needsDisplay = true
     }
 
+    private var buttonsStart: CGFloat {
+        [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton]
+            .filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.width
+    }
+
+    /// The summary, without its total time and then without its noun where the buttons leave no room.
+    var displayedSummary: String {
+        let count = self.summaryText.components(separatedBy: " · ")[0]
+        let number = count.components(separatedBy: " ")[0]
+        return [self.summaryText, count].first { self.summaryWidth($0) <= self.buttonsStart } ?? number
+    }
+
+    private func summaryWidth(_ text: String) -> CGFloat {
+        AmpXLabel(text: text, color: skin.green, fontSize: Self.summaryFontSize).measuredSize(skin: skin).width + Self.summaryInset * 2
+    }
+
     var summaryRect: CGRect {
-        let text = AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize).measuredSize(skin: skin)
-        return CGRect(x: 0, y: 3, width: text.width + Self.summaryInset * 2, height: bounds.height - 6)
+        CGRect(x: 0, y: 3, width: self.summaryWidth(self.displayedSummary), height: bounds.height - 6)
     }
 
     var lampRect: CGRect {
@@ -127,9 +142,7 @@ final class LibraryFooterView: AmpXDrawingView {
 
     /// The status yields to the buttons at narrow widths (rekordbox indicator plus MISSING at 910 pt).
     var displayedStatus: String {
-        let buttonsStart = [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton]
-            .filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.width
-        return LibraryTrackTableView.fittedText(self.statusText, width: max(0, buttonsStart - self.lampRect.maxX - 16), skin: skin)
+        LibraryTrackTableView.fittedText(self.statusText, width: max(0, self.buttonsStart - self.lampRect.maxX - 16), skin: skin)
     }
 
     override func layout() {
@@ -152,7 +165,7 @@ final class LibraryFooterView: AmpXDrawingView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let well = self.summaryRect
         skin.displayWell(well, in: context, backingScale: window?.backingScaleFactor ?? 1)
-        AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize)
+        AmpXLabel(text: self.displayedSummary, color: skin.green, fontSize: Self.summaryFontSize)
             .draw(x: well.minX + Self.summaryInset, baseline: well.midY + 4, context: context, skin: skin)
 
         let lamp = self.lampRect

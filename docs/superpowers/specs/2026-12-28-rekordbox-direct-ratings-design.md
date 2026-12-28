@@ -31,7 +31,7 @@ rekordbox also has a private local service that its own helper app uses. It need
 
 ## What the user sees
 
-**Set up once:** Library ▸ ROOTS ▸ **Sync Ratings with rekordbox…**. A panel opens at `~/Library/Pioneer/rekordbox`; choosing it turns the sync on. The menu item then shows a check mark, and choosing it again turns the sync off. It is off by default. The access already given for rekordbox's analysis doesn't turn it on.
+**Set up once:** Library ▸ FOLDERS ▸ **Sync Ratings with rekordbox…**. A panel opens at `~/Library/Pioneer/rekordbox`; choosing it turns the sync on. The menu item then shows a check mark, and choosing it again turns the sync off. It is off by default. The access already given for rekordbox's analysis doesn't turn it on.
 
 **Footer:**
 

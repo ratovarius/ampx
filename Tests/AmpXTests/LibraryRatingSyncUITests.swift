@@ -60,6 +60,22 @@ final class LibraryRatingSyncUITests: XCTestCase {
         XCTAssertEqual(view.summaryLines, ["rekordbox ratings", "AmpX can't open rekordbox's collection. Ratings stay in AmpX."])
     }
 
+    func testRatingTextsFitTheNarrowestLibrary() {
+        let footer = LibraryFooterView(skin: ClassicModernSkin())
+        footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 470)).footer
+        for ratings in [
+            RekordboxRatingSyncState(isOn: true, lastRead: Date(), waiting: Array(repeating: "/w.mp3", count: 123)),
+            RekordboxRatingSyncState(isOn: true, problem: .undone, lastRead: Date()),
+        ] {
+            footer.update(
+                trackCount: 11204, totalDuration: 3_912_345, progress: nil, missing: 42, showingMissing: false, ratings: ratings,
+                toImport: 123
+            )
+            footer.layoutSubtreeIfNeeded()
+            XCTAssertLessThanOrEqual(footer.summaryRect.maxX, footer.missingButton.frame.minX, footer.rekordboxButton.label ?? "")
+        }
+    }
+
     func testToggleRatingSync() async throws {
         let directory = try LibraryTestSupport.temporaryDirectory(self)
         let wrong = directory.appendingPathComponent("NotRekordbox"), rekordbox = directory.appendingPathComponent("rekordbox")
