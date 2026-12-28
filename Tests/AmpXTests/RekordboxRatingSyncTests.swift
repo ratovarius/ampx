@@ -71,6 +71,7 @@ final class RekordboxRatingSyncTests: XCTestCase {
         try S.open(self.database).execute("update djmdContent set Rating = \(stars)")
     }
 
+    /// Not for waiting: AmpX backs off while this has the file open.
     private func stored() throws -> String? {
         try S.ratings(self.database)["1"] ?? nil
     }
@@ -103,7 +104,7 @@ final class RekordboxRatingSyncTests: XCTestCase {
     }
 
     /// An export has to be newer than this for its ratings to count.
-    func testLastReadIsKnownWhileOff() async throws {
+    func testLastReadIsKnownWhileOff() async {
         self.settings.isOn = false
         self.settings.lastRead = LibraryTestSupport.fixedDate
         await self.sync.start()
@@ -146,8 +147,11 @@ final class RekordboxRatingSyncTests: XCTestCase {
         XCTAssertEqual(try self.stored(), "0")
         self.world.isRekordboxRunning.withLock { $0 = false }
         self.trigger.yield()
-        try await self.eventually { try self.stored() == "4" }
-        try await self.eventually { await self.sync.state().waiting.isEmpty }
+        try await self.eventually { try self.track().rekordboxRating == 4 }
+        await self.sync.waitUntilIdle()
+        XCTAssertEqual(try self.stored(), "4")
+        let waiting = await self.sync.state().waiting
+        XCTAssertEqual(waiting, [])
     }
 
     func testReadsRekordboxStarsWhileItRuns() async throws {
@@ -188,11 +192,11 @@ final class RekordboxRatingSyncTests: XCTestCase {
         try self.rateInRekordbox(1)
         self.world.isRekordboxRunning.withLock { $0 = false }
         self.trigger.yield()
-        try await self.eventually { try self.stored() == "5" }
         try await self.eventually { try self.track().rekordboxRating == 5 }
         await self.sync.waitUntilIdle()
         let conflicts = await self.sync.state().conflicts
         XCTAssertEqual(conflicts.map { ($0 as NSString).lastPathComponent }, ["a.mp3"])
+        XCTAssertEqual(try self.stored(), "5")
         XCTAssertEqual(try self.track().rating, 5)
     }
 

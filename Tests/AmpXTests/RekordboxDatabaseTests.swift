@@ -30,9 +30,8 @@ final class RekordboxDatabaseTests: XCTestCase {
             RekordboxDatabaseTrack(id: "1", path: "/Music/Ñandú #1.mp3", rating: 3),
             RekordboxDatabaseTrack(id: "2", path: "/Music/b.mp3", rating: 0),
         ])
-        XCTAssertEqual(
-            Array(try XCTUnwrap(tracks.first).path.unicodeScalars), Array("/Music/Ñandú #1.mp3".precomposedStringWithCanonicalMapping.unicodeScalars)
-        )
+        let path = try XCTUnwrap(tracks.first).path
+        XCTAssertEqual(Array(path.unicodeScalars), Array(path.precomposedStringWithCanonicalMapping.unicodeScalars))
     }
 
     func testSkipsDeletedRows() throws {
@@ -103,7 +102,8 @@ final class RekordboxDatabaseTests: XCTestCase {
         }
         XCTAssertEqual(after, expected)
         XCTAssertEqual(
-            try S.open(database).query("select typeof(Rating), typeof(TrackInfoUpdated), typeof(rb_local_usn) from djmdContent where ID = '1'"),
+            try S.open(database)
+                .query("select typeof(Rating), typeof(TrackInfoUpdated), typeof(rb_local_usn) from djmdContent where ID = '1'"),
             [["integer", "text", "integer"]]
         )
     }
@@ -122,7 +122,11 @@ final class RekordboxDatabaseTests: XCTestCase {
         let database = try S.make(in: self.folder, tracks: [("1", "/a", 1), ("2", "/b", 1), ("3", "/c", 1)])
         _ = try self.write(["1": 2, "2": 3, "3": 4], to: database)
         XCTAssertEqual(
-            try S.open(database).query("select rb_local_usn, Rating from djmdContent order by ID"), [["101", "2"], ["102", "3"], ["103", "4"]]
+            try S.open(database).query("select rb_local_usn, Rating from djmdContent order by ID"), [
+                ["101", "2"],
+                ["102", "3"],
+                ["103", "4"],
+            ]
         )
     }
 

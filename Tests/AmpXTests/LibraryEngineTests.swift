@@ -301,15 +301,19 @@ final class LibraryEngineTests: XCTestCase {
         )
         let engine = try await LibraryEngine.open(configuration)
         self.engines.append(engine)
-        _ = try await engine.addRoot(url: folder)
+        let rootID = try await engine.addRoot(url: folder)
         try await self.eventually { try await engine.index.everyRow().first?.rating == 2 }
         await engine.waitUntilIdle()
 
         let rows = try await engine.index.everyRow()
         let row = try XCTUnwrap(rows.first)
         try await engine.store.setRating(4, rowIDs: [row.id])
-        try await self.eventually { try RekordboxDatabaseTestSupport.ratings(database) == ["1": "4"] }
+        // Not by reading the database, which would keep AmpX from writing to it.
+        try await self.eventually {
+            try await engine.store.rekordboxRatingLibrary(caseSensitivity: [rootID: true]).rows.first?.lastSeen == 4
+        }
         await engine.waitUntilIdle()
+        XCTAssertEqual(try RekordboxDatabaseTestSupport.ratings(database), ["1": "4"])
         let file = folder.appendingPathComponent(RekordboxExportWriter.fileName)
         XCTAssertEqual(try RekordboxCollectionParser.parse(Data(contentsOf: file)).tracks, [])
     }

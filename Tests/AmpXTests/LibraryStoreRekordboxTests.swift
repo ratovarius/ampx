@@ -318,8 +318,11 @@ final class LibraryStoreRekordboxTests: XCTestCase {
     func testImportWithoutRatingsLeavesThemAlone() async throws {
         let store = T.makeStore(self, container: self.container)
         try await store.applyRekordboxRatings([self.write(rating: 5, rekordbox: 5)])
+        let write = RekordboxRowWrite(
+            rowID: self.a, rootID: self.dj, values: self.values(), seenRating: 5, seenSource: .rekordbox, writesRatings: false
+        )
         try await store.applyRekordbox(
-            self.plan([RekordboxRowWrite(rowID: self.a, rootID: self.dj, values: self.values(), seenRating: 5, seenSource: .rekordbox, writesRatings: false)]),
+            self.plan([write]),
             fileName: "collection.xml", stamp: self.stamp, token: store.beginRekordboxSync(rootID: self.dj)
         )
         let track = try self.track(self.a)

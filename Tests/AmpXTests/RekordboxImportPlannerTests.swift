@@ -521,7 +521,8 @@ final class RekordboxImportPlannerTests: XCTestCase {
     /// Direct ratings spec § Who wins: the database is newer than any export.
     func testExportRatingsAreIgnoredWhileTheDatabaseIsRead() throws {
         let rows = [
-            self.row(1, "a.mp3", rating: 4, ratingSource: .user, lastSeen: 4), self.row(2, "gone.mp3", rating: 3, ratingSource: .user, lastSeen: 3),
+            self.row(1, "a.mp3", rating: 4, ratingSource: .user, lastSeen: 4),
+            self.row(2, "gone.mp3", rating: 3, ratingSource: .user, lastSeen: 3),
         ]
         let plan = RekordboxImportPlanner.plan(
             RekordboxCollection(productVersion: "7.3.0", tracks: [self.track("/Music/DJ/a.mp3", rating: 1)], droppedWithoutLocation: 0),

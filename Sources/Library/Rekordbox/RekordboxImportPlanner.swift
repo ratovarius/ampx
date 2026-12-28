@@ -166,7 +166,9 @@ enum RekordboxImportPlanner {
             let values = self.target(row, track: track, readsRatings: readsRatings, conflicts: &report.ratingConflicts, path: fullPath(row))
             var current = self.current(row)
             guard values != current else { continue }
-            writes.append(self.write(row, values))
+            var write = self.write(row, values)
+            write.writesRatings = readsRatings
+            writes.append(write)
             // Learning what rekordbox has changes nothing the user can see.
             current.rekordboxRating = values.rekordboxRating
             current.rekordboxEntry = values.rekordboxEntry
@@ -180,10 +182,6 @@ enum RekordboxImportPlanner {
             writes += self.forgettingRatings(library.rows.filter {
                 $0.rootID == sourceRootID && !matchedIDs.contains($0.id) && !ambiguousIDs.contains($0.id)
             })
-        } else {
-            for index in writes.indices {
-                writes[index].writesRatings = false
-            }
         }
         report.noLongerInRekordbox = library.rows
             .filter { $0.rootID == sourceRootID && $0.analysisSource == .rekordbox && !matchedIDs.contains($0.id) }

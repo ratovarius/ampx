@@ -27,24 +27,24 @@ final class RekordboxRatingPlannerTests: XCTestCase {
     // MARK: - Who wins
 
     func testOutcomes() {
-        let cases: [(Int, RatingSource?, Int?, Int, RekordboxRatingPlanner.Outcome)] = [
-            (3, .user, 3, 3, .same),
-            (3, .user, 3, 5, .takeRekordbox),
-            (4, .user, 3, 3, .keepLibrary(conflict: false)),
-            (4, .user, 3, 5, .keepLibrary(conflict: true)),
-            (5, .user, 3, 5, .same),
-            (0, .user, 3, 3, .keepLibrary(conflict: false)),
-            (4, .user, nil, 0, .keepLibrary(conflict: false)),
-            (4, .user, nil, 2, .keepLibrary(conflict: true)),
-            (4, .fileTag, nil, 2, .takeRekordbox),
-            (0, nil, nil, 2, .takeRekordbox),
-        ]
-        for (library, source, lastSeen, rekordbox, expected) in cases {
-            XCTAssertEqual(
-                RekordboxRatingPlanner.outcome(library: library, source: source, lastSeen: lastSeen, rekordbox: rekordbox), expected,
-                "\(library) \(String(describing: source)) \(String(describing: lastSeen)) \(rekordbox)"
-            )
-        }
+        self.assertOutcome(3, .user, lastSeen: 3, rekordbox: 3, .same)
+        self.assertOutcome(3, .user, lastSeen: 3, rekordbox: 5, .takeRekordbox)
+        self.assertOutcome(4, .user, lastSeen: 3, rekordbox: 3, .keepLibrary(conflict: false))
+        self.assertOutcome(4, .user, lastSeen: 3, rekordbox: 5, .keepLibrary(conflict: true))
+        self.assertOutcome(5, .user, lastSeen: 3, rekordbox: 5, .same)
+        self.assertOutcome(0, .user, lastSeen: 3, rekordbox: 3, .keepLibrary(conflict: false))
+        self.assertOutcome(4, .user, lastSeen: nil, rekordbox: 0, .keepLibrary(conflict: false))
+        self.assertOutcome(4, .user, lastSeen: nil, rekordbox: 2, .keepLibrary(conflict: true))
+        self.assertOutcome(4, .fileTag, lastSeen: nil, rekordbox: 2, .takeRekordbox)
+        self.assertOutcome(0, nil, lastSeen: nil, rekordbox: 2, .takeRekordbox)
+    }
+
+    private func assertOutcome(
+        _ library: Int, _ source: RatingSource?, lastSeen: Int?, rekordbox: Int, _ expected: RekordboxRatingPlanner.Outcome,
+        line: UInt = #line
+    ) {
+        let outcome = RekordboxRatingPlanner.outcome(library: library, source: source, lastSeen: lastSeen, rekordbox: rekordbox)
+        XCTAssertEqual(outcome, expected, line: line)
     }
 
     func testStarsGivenInAmpXAreWritten() {
@@ -75,10 +75,8 @@ final class RekordboxRatingPlannerTests: XCTestCase {
     }
 
     func testNothingChangedPlansNothing() {
-        XCTAssertEqual(
-            self.plan([("1", "/Music/DJ/a.mp3", 4), ("2", "/Elsewhere/b.mp3", 5)], [self.row("a.mp3", 4, lastSeen: 4), self.row("c.mp3", 5)]),
-            RekordboxRatingPlan()
-        )
+        let rows = [self.row("a.mp3", 4, lastSeen: 4), self.row("c.mp3", 5)]
+        XCTAssertEqual(self.plan([("1", "/Music/DJ/a.mp3", 4), ("2", "/Elsewhere/b.mp3", 5)], rows), RekordboxRatingPlan())
     }
 
     // MARK: - Matching
