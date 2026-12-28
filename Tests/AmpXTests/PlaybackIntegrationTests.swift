@@ -23,6 +23,11 @@ final class PlaybackIntegrationTests: XCTestCase {
         )
     }
 
+    override func tearDownWithError() throws {
+        self.player = nil
+        self.manager = nil
+    }
+
     func testTrackCompletionAdvancesToNextTrack() {
         self.manager.tracks = [
             Track(title: "First", artist: "Test", url: self.fixtureURL),

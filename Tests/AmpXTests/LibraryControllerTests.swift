@@ -28,7 +28,7 @@ final class LibraryControllerTests: XCTestCase {
         }
     }
 
-    private func makeController() -> LibraryController {
+    private func makeController(ratingSync: RekordboxRatingSyncConfiguration? = nil) -> LibraryController {
         let scope = self.scope!
         var configuration = LibraryEngineConfiguration(
             startupFlag: self.flag,
@@ -36,6 +36,7 @@ final class LibraryControllerTests: XCTestCase {
         )
         configuration.storeURL = self.storeURL
         configuration.loadMetadata = FakeMetadataLoader().load
+        configuration.ratingSync = ratingSync
         configuration.storeDependencies = { flag in
             var dependencies = LibraryStoreDependencies(startupFlag: flag)
             dependencies.scope = scope.scope
@@ -115,9 +116,9 @@ final class LibraryControllerTests: XCTestCase {
 
     func testExportIsUnknownUntilTheLibraryAnswers() async throws {
         let controller = self.makeController()
-        XCTAssertNil(controller.hasRekordboxExport)
+        XCTAssertNil(controller.hasRekordboxData)
         await controller.startIfConfigured()
-        XCTAssertEqual(controller.hasRekordboxExport, false, "no library, so no export")
+        XCTAssertEqual(controller.hasRekordboxData, false, "no library, so no export")
     }
 
     func testExportIsFoundInALibraryFolder() async throws {
@@ -129,25 +130,52 @@ final class LibraryControllerTests: XCTestCase {
         _ = try await engine.addRoot(url: folder)
         await engine.waitUntilIdle()
         await self.wait(for: first, toHaveExport: false)
-        XCTAssertEqual(first.hasRekordboxExport, false)
+        XCTAssertEqual(first.hasRekordboxData, false)
 
         try RekordboxXML.make([.init(path: track.path)]).write(to: folder.appendingPathComponent("collection.xml"))
         await first.stop()
         var seen: [Bool?] = []
         let controller = self.makeController()
-        let cancellable = controller.$hasRekordboxExport.sink { seen.append($0) }
+        let cancellable = controller.$hasRekordboxData.sink { seen.append($0) }
         await controller.startIfConfigured()
         await self.wait(for: controller, toHaveExport: true)
-        XCTAssertEqual(controller.hasRekordboxExport, true)
+        XCTAssertEqual(controller.hasRekordboxData, true)
 
         await controller.stop()
         seen = []
         let relaunched = self.makeController()
-        let second = relaunched.$hasRekordboxExport.sink { seen.append($0) }
+        let second = relaunched.$hasRekordboxData.sink { seen.append($0) }
         await relaunched.startIfConfigured()
         await self.wait(for: relaunched, toHaveExport: true)
         XCTAssertFalse(seen.contains(false), "the setup steps would flash: \(seen)")
         withExtendedLifetime([cancellable, second]) {}
+    }
+
+    /// Direct sync spec: an export would be ignored, so Automix must not ask for one.
+    func testSetupStepsAreHiddenWhileTheSyncIsActive() async throws {
+        let first = self.makeController()
+        _ = try await first.ensureEngine().addRoot(url: T.temporaryDirectory(self))
+        await first.stop()
+
+        let folder = try T.temporaryDirectory(self)
+        let database = try RekordboxDatabaseTestSupport.make(in: folder)
+        let settings = RekordboxRatingSyncSettings(defaults: T.isolatedDefaults(self))
+        settings.isOn = true
+        let controller = self.makeController(ratingSync: RekordboxRatingSyncConfiguration(
+            settings: settings, folder: { folder }, database: { _ in database }, isRekordboxRunning: { false },
+            triggers: { AsyncStream { _ in } }
+        ))
+        var seen: [Bool?] = []
+        let cancellable = controller.$hasRekordboxData.sink { seen.append($0) }
+        await controller.startIfConfigured()
+        await self.wait(for: controller, toHaveExport: true)
+        XCTAssertEqual(controller.hasRekordboxData, true)
+        XCTAssertFalse(seen.contains(false), "the setup steps would flash: \(seen)")
+
+        _ = await controller.engine?.ratingSync?.setOn(false)
+        await self.wait(for: controller, toHaveExport: false)
+        XCTAssertEqual(controller.hasRekordboxData, false)
+        withExtendedLifetime(cancellable) {}
     }
 
     func testExportStaysUnknownWhenTheLibraryCannotOpen() async throws {
@@ -156,11 +184,11 @@ final class LibraryControllerTests: XCTestCase {
         self.flag.setHasRoots(true)
         let controller = self.makeController()
         await controller.startIfConfigured()
-        XCTAssertNil(controller.hasRekordboxExport)
+        XCTAssertNil(controller.hasRekordboxData)
     }
 
     private func wait(for controller: LibraryController, toHaveExport expected: Bool) async {
-        for _ in 0 ..< 300 where controller.hasRekordboxExport != expected {
+        for _ in 0 ..< 300 where controller.hasRekordboxData != expected {
             try? await Task.sleep(for: .milliseconds(10))
         }
     }

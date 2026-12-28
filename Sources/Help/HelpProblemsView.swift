@@ -30,7 +30,7 @@ struct HelpAnswer {
         HelpAnswer(
             question: "Automix still asks for rekordbox data",
             answer: "The export has to list files that are in your Library folders. Add the folder those files are in, "
-                + "or export again from rekordbox."
+                + "or export again from rekordbox. If FOLDERS has Sync with rekordbox…, turn it on: it needs no export."
         ),
     ]
 
@@ -44,7 +44,7 @@ struct HelpAnswer {
         ),
         HelpAnswer(
             question: "HAS NO BEAT GRID",
-            answer: "rekordbox hasn’t analyzed the track, or the export is too old. Analyze it and export again."
+            answer: "rekordbox hasn’t analyzed the track, or AmpX hasn’t read it yet. Analyze it, then export again if you use exports."
         ),
         HelpAnswer(question: "CHANGES TEMPO", answer: "Its speed varies too much to match. Nothing to do."),
         HelpAnswer(

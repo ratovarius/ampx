@@ -22,7 +22,7 @@ struct LibraryEngineConfiguration: Sendable {
     /// A new file's stars. None by default: only the app passes its own ratings store and reads tags.
     var initialRating: @Sendable (URL, Data?) async -> InitialRating? = { _, _ in nil }
 
-    /// Direct ratings in rekordbox's database. None by default: only the app passes the user's rekordbox folder.
+    /// The direct sync with rekordbox's database. None by default: only the app passes the user's rekordbox folder.
     var ratingSync: RekordboxRatingSyncConfiguration?
 
     static let liveAnalysisSource: @Sendable () -> (any RekordboxAnalysisSource)? = {
@@ -50,7 +50,8 @@ actor LibraryEngine {
     nonisolated let tagWriter: TagWriteService
     /// Lists ratings to import in rekordbox, beside each export (track ratings spec).
     nonisolated let rekordboxExporter: RekordboxExporter
-    /// Keeps ratings the same in rekordbox's database (direct ratings spec); nil in a build without its key.
+    /// Keeps ratings the same in rekordbox's database (direct ratings spec), and says when to read the rest.
+    /// nil in a build without its key.
     nonisolated let ratingSync: RekordboxRatingSync?
     private var watchedURLs: [UUID: URL] = [:]
     private var listener: Task<Void, Never>?
@@ -110,15 +111,23 @@ actor LibraryEngine {
         let ratingSync = configuration.ratingSync.map {
             RekordboxRatingSync(store: store, fileSystem: configuration.fileSystem, configuration: $0)
         }
+        let directCollection = configuration.ratingSync.map { RekordboxDirectCollection(folder: $0.folder, database: $0.database) }
         let engine = LibraryEngine(
             store: store,
             index: index,
             scanner: scanner,
             watcher: watcher,
-            rekordbox: RekordboxSync(store: store, scanner: scanner, fileSystem: configuration.fileSystem) { stamp in
-                guard let state = await ratingSync?.state() else { return true }
-                return !state.isActive && stamp.modifiedAt > state.lastRead ?? .distantPast
-            },
+            rekordbox: RekordboxSync(
+                store: store, scanner: scanner, fileSystem: configuration.fileSystem,
+                readsExport: { stamp in
+                    guard let state = await ratingSync?.state() else { return true }
+                    return !state.isActive && stamp.modifiedAt > state.lastRead ?? .distantPast
+                },
+                directCollection: {
+                    guard await ratingSync?.state().isActive ?? false else { return nil }
+                    return try await directCollection?.read()
+                }
+            ),
             phraseSync: RekordboxPhraseSync(
                 store: store, scanner: scanner, fileSystem: configuration.fileSystem, source: configuration.analysisSource
             ),
@@ -165,10 +174,12 @@ actor LibraryEngine {
         await ratingSync.setOnActiveChanged { isActive in
             await exporter.refresh()
             guard !isActive else { return }
-            for source in await (try? store.rekordboxSources()) ?? [] where source.isPresent {
-                await rekordbox.requestCheck(rootID: source.rootID, force: true)
+            await rekordbox.endDirect()
+            for root in await (try? store.roots()) ?? [] {
+                await rekordbox.requestCheck(rootID: root.id, force: true)
             }
         }
+        await ratingSync.setOnRead { await rekordbox.requestDirect() }
         await ratingSync.setOnLibraryChanged { tagWriter.requestAutomaticWrite() }
         await ratingSync.start()
     }

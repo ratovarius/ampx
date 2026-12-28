@@ -313,6 +313,29 @@ final class RekordboxRatingSyncTests: XCTestCase {
         XCTAssertEqual(try self.stored(), "4")
     }
 
+    /// The rest of rekordbox's data is read after the ratings (direct sync spec).
+    func testOnReadFollowsEachRead() async throws {
+        let sync = try XCTUnwrap(self.sync), reads = Mutex(0), wasActive = Mutex<[Bool]>([])
+        await self.sync.setOnRead {
+            let isActive = await sync.state().isActive
+            wasActive.withLock { $0.append(isActive) }
+            reads.withLock { $0 += 1 }
+        }
+        await self.sync.start()
+        XCTAssertEqual(reads.withLock { $0 }, 1)
+        self.trigger.yield()
+        try await self.eventually { reads.withLock { $0 } == 2 }
+        XCTAssertEqual(wasActive.withLock { $0 }, [true, true])
+    }
+
+    func testOnReadIsNotCalledWithAProblem() async throws {
+        let reads = Mutex(0)
+        await self.sync.setOnRead { reads.withLock { $0 += 1 } }
+        try S.open(self.database).execute("update djmdProperty set DBVersion = '6001'")
+        await self.sync.start()
+        XCTAssertEqual(reads.withLock { $0 }, 0)
+    }
+
     func testItSettles() async throws {
         await self.sync.start()
         try await self.rate(4)

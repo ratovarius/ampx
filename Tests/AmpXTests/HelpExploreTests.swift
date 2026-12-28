@@ -24,6 +24,14 @@ final class HelpExploreTests: XCTestCase {
         self.window.contentView?.addSubview(self.view)
     }
 
+    override func tearDown() async throws {
+        self.window = nil
+        self.view = nil
+        self.samples = nil
+        self.playlist = nil
+        self.player = nil
+    }
+
     private func check(_ module: AmpXModuleView, _ id: AmpXModuleID, file: StaticString = #filePath, line: UInt = #line) {
         let parts = HelpPart.parts(of: id)
         XCTAssertEqual(Set(parts.map(\.name)).count, parts.count, file: file, line: line)

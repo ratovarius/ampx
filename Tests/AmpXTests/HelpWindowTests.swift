@@ -31,6 +31,9 @@ final class HelpWindowTests: XCTestCase {
     override func tearDown() async throws {
         self.application.helpWindow?.close()
         self.application.hosts.hideAllWindowsForTesting()
+        self.application = nil
+        self.playlist = nil
+        self.player = nil
     }
 
     private func openHelp() throws -> HelpWindowController {

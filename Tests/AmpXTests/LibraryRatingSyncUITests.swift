@@ -52,12 +52,12 @@ final class LibraryRatingSyncUITests: XCTestCase {
         XCTAssertEqual(view.summaryLines.count, 3)
         view.show(report, ratings: RekordboxRatingSyncState(isOn: true, problem: .unknownDatabase))
         XCTAssertEqual(
-            view.summaryLines.last, "AmpX doesn't know this version of rekordbox's collection. Ratings go through From AmpX."
+            view.summaryLines.last, "AmpX doesn't know this version of rekordbox's collection. Export your collection to update AmpX."
         )
         view.show(nil, ratings: RekordboxRatingSyncState(isOn: true, waiting: ["/w.mp3"]))
-        XCTAssertEqual(view.summaryLines, ["rekordbox ratings"])
+        XCTAssertEqual(view.summaryLines, ["rekordbox"])
         view.show(nil, ratings: RekordboxRatingSyncState(isOn: true, problem: .noAccess))
-        XCTAssertEqual(view.summaryLines, ["rekordbox ratings", "AmpX can't open rekordbox's collection. Ratings stay in AmpX."])
+        XCTAssertEqual(view.summaryLines, ["rekordbox", "AmpX can't open rekordbox's collection. Export your collection to update AmpX."])
     }
 
     func testRatingTextsFitTheNarrowestLibrary() {
@@ -116,9 +116,35 @@ final class LibraryRatingSyncUITests: XCTestCase {
         await content.toggleRatingSync()
         XCTAssertFalse(settings.isOn)
         XCTAssertEqual(
-            self.panels.errors.last, "AmpX doesn't know this version of rekordbox's collection. Ratings stay in AmpX."
+            self.panels.errors.last, "AmpX doesn't know this version of rekordbox's collection. Export your collection to update AmpX."
         )
         await sync.stop()
+    }
+
+    func testReportPrefersTheDirectImport() async throws {
+        let content = self.content(), dj = UUID()
+        func report(_ name: String, matched: Int) -> RekordboxSyncReport {
+            var report = RekordboxSyncReport(fileName: name)
+            report.matched = matched
+            return report
+        }
+        let source = RekordboxSourceSnapshot(
+            rootID: dj, fileName: "collection.xml", isPresent: true, stamp: nil, lastImportAt: nil,
+            lastReport: report("collection.xml", matched: 1)
+        )
+        let (states, continuation) = AsyncStream.makeStream(of: RekordboxSyncState.self)
+        content.attachRekordbox(states)
+        for (direct, expected) in [(nil, "collection.xml"), (report("rekordbox", matched: 2), "rekordbox")] {
+            continuation.yield(RekordboxSyncState(status: .idle(lastSync: nil), sources: [source], direct: direct))
+            for _ in 0 ..< 200 where content.reportView.summaryLines.first != expected {
+                try await Task.sleep(for: .milliseconds(10))
+                content.footer.onRekordboxClick?()
+            }
+            XCTAssertEqual(content.reportView.summaryLines.first, expected)
+            content.showRekordboxReport(rootID: dj)
+            XCTAssertEqual(content.reportView.summaryLines.first, expected)
+        }
+        content.windowDidClose()
     }
 
     func testFooterAndReportFollowTheRatingSync() async throws {

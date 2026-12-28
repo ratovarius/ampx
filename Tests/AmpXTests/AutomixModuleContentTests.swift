@@ -75,7 +75,7 @@ final class AutomixModuleContentTests: XCTestCase {
 
     func testSetupShowsOnlyWithoutAnExportWhileIdle() async {
         let export = CurrentValueSubject<Bool?, Never>(nil)
-        self.content.follow(export: export.eraseToAnyPublisher())
+        self.content.follow(rekordboxData: export.eraseToAnyPublisher())
         func assertSetup(_ shown: Bool, _ message: String) {
             XCTAssertEqual(self.content.setupView.isHidden, !shown, message)
             XCTAssertEqual(self.content.waveformView.isHidden, shown, message)

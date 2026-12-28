@@ -27,6 +27,9 @@ final class HelpAutomixTests: XCTestCase {
     override func tearDown() async throws {
         self.help.close()
         self.hosts.hideAllWindowsForTesting()
+        self.help = nil
+        self.hosts = nil
+        self.player = nil
     }
 
     private func openChapter(reducesMotion: Bool = false) throws -> HelpAutomixView {

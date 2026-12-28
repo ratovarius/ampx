@@ -21,7 +21,7 @@ struct RekordboxRowSnapshot: Sendable, Equatable {
     let ratingSource: RatingSource?
     let rekordboxPlayCount: Int
     let label, remixer, composer, grouping, mix: String?
-    let beatGrid: Data?
+    var beatGrid: Data?
     var cues: Data?
     var rekordboxRating: Int?
     var rekordboxEntry: RekordboxEntry?
@@ -86,14 +86,15 @@ struct RekordboxImportPlan: Sendable, Equatable {
     let report: RekordboxSyncReport
 }
 
-/// Matches an export against the library and decides what to write (rekordbox sync spec § `RekordboxImportPlanner`).
+/// Matches rekordbox's collection against the library and decides what to write (rekordbox sync spec § `RekordboxImportPlanner`).
 /// Matching goes by path first, then by the last exported location, then by size and duration, so a copy stored elsewhere never claims a
 /// row before its own entry.
 enum RekordboxImportPlanner {
+    /// `sourceRootID` is the folder that holds the export; nil when rekordbox was read directly, which covers every folder.
     static func plan(
         _ collection: RekordboxCollection,
         fileName: String,
-        sourceRootID: UUID,
+        sourceRootID: UUID?,
         library: RekordboxLibrarySnapshot,
         readsRatings: Bool = true
     ) -> RekordboxImportPlan {
@@ -178,13 +179,14 @@ enum RekordboxImportPlanner {
         }
 
         let matchedIDs = Set(matchedRows.map(\.row.id))
-        if readsRatings {
-            writes += self.forgettingRatings(library.rows.filter {
-                $0.rootID == sourceRootID && !matchedIDs.contains($0.id) && !ambiguousIDs.contains($0.id)
-            })
+        let unmatchedRows = library.rows.filter {
+            (sourceRootID == nil || $0.rootID == sourceRootID) && !matchedIDs.contains($0.id)
         }
-        report.noLongerInRekordbox = library.rows
-            .filter { $0.rootID == sourceRootID && $0.analysisSource == .rekordbox && !matchedIDs.contains($0.id) }
+        if readsRatings {
+            writes += self.forgettingRatings(unmatchedRows.filter { !ambiguousIDs.contains($0.id) })
+        }
+        report.noLongerInRekordbox = unmatchedRows
+            .filter { $0.analysisSource == .rekordbox }
             .map(fullPath)
             .sorted()
         return RekordboxImportPlan(writes: writes, report: report)
@@ -255,7 +257,7 @@ enum RekordboxImportPlanner {
         values.composer = track.composer
         values.grouping = track.grouping
         values.mix = track.mix
-        values.beatGrid = self.encode(track.beatGrid)
+        values.beatGrid = track.keepsBeatGrid ? row.beatGrid : self.encode(track.beatGrid)
         values.cues = track.cues.isEmpty ? nil : RekordboxCues.pack(track.cues)
         return values
     }

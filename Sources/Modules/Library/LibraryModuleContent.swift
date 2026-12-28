@@ -346,7 +346,7 @@ final class LibraryModuleContent: AmpXModuleContent {
 
     // MARK: - rekordbox
 
-    /// Follows the sync's state (also the test seam). Nothing is shown while no folder has an export.
+    /// Follows the sync's state (also the test seam).
     func attachRekordbox(_ states: AsyncStream<RekordboxSyncState>) {
         self.rekordboxTask?.cancel()
         self.rekordboxTask = Task { [weak self] in
@@ -378,10 +378,16 @@ final class LibraryModuleContent: AmpXModuleContent {
     }
 
     func showRekordboxReport(rootID: UUID) {
-        guard let report = self.rekordboxState.sources.first(where: { $0.rootID == rootID })?.lastReport else { return }
-        self.reportView.show(
-            report, tags: self.tagWriter?.lastReport(), toImport: self.rekordboxPending[rootID] ?? [], ratings: self.ratingSyncState
-        )
+        // A direct import covers every folder.
+        if let report = self.rekordboxState.direct {
+            self.showReport(report, toImport: self.rekordboxPending.values.flatMap(\.self).sorted())
+        } else if let report = self.rekordboxState.sources.first(where: { $0.rootID == rootID })?.lastReport {
+            self.showReport(report, toImport: self.rekordboxPending[rootID] ?? [])
+        }
+    }
+
+    private func showReport(_ report: RekordboxSyncReport?, toImport: [String] = []) {
+        self.reportView.show(report, tags: self.tagWriter?.lastReport(), toImport: toImport, ratings: self.ratingSyncState)
         self.reportView.isHidden = false
     }
 
@@ -413,12 +419,12 @@ final class LibraryModuleContent: AmpXModuleContent {
         return false
     }
 
-    /// The engine's rating sync, or the one a test injected; nil in a build without rekordbox's database key.
+    /// The engine's sync with rekordbox, or the one a test injected; nil in a build without rekordbox's database key.
     private var ratingSync: RekordboxRatingSync? {
         self.injectedRatingSync ?? self.controller?.engine?.ratingSync
     }
 
-    /// FOLDERS ▸ Sync Ratings with rekordbox…. Turning it on always asks for the folder: the access given for the analysis
+    /// FOLDERS ▸ Sync with rekordbox…. Turning it on always asks for the folder: the access given for the analysis
     /// doesn't turn it on. Turning it off is immediate.
     func toggleRatingSync() async {
         guard let sync = self.ratingSync else { return }
@@ -433,9 +439,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         guard self.grantRekordboxFolder(folder) else { return }
         if let problem = await sync.setOn(true).problem {
-            self.panels.showError(LibraryRekordboxReportView.message(
-                problem, hasExport: self.rekordboxState.sources.contains(where: \.isShown)
-            ))
+            self.panels.showError(LibraryRekordboxReportView.message(problem))
         }
     }
 
@@ -482,8 +486,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         if let latest {
             self.showRekordboxReport(rootID: latest.rootID)
         } else if self.ratingSyncState.isOn {
-            self.reportView.show(nil, ratings: self.ratingSyncState)
-            self.reportView.isHidden = false
+            self.showReport(self.rekordboxState.direct, toImport: self.rekordboxPending.values.flatMap(\.self).sorted())
         }
     }
 
@@ -721,7 +724,8 @@ final class LibraryModuleContent: AmpXModuleContent {
                 analysisGranted: self.analysisAccess.isGranted,
                 tagWriting: self.tagWriter?.isEnabled ?? false,
                 hasSelection: !self.table.selection.ids.isEmpty,
-                ratingSync: self.ratingSync == nil ? nil : self.ratingSyncState.isOn
+                ratingSync: self.ratingSync == nil ? nil : self.ratingSyncState.isOn,
+                isDirect: self.rekordboxState.isDirect
             ),
             actions: .init(
                 add: { [weak self] in self?.startTask { await $0.addFolder() } },

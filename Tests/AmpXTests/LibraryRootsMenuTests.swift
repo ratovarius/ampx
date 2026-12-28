@@ -192,10 +192,35 @@ final class LibraryRootsMenuTests: XCTestCase {
         XCTAssertEqual(events, ["toggle", "selection"])
     }
 
-    /// Direct ratings spec: there even with no export; nil is a build without rekordbox's key.
-    func testRatingSyncItem() throws {
+    /// Direct sync spec: the data comes without an export.
+    func testFileTagItemsShowWithoutAnExport() {
         let dj = self.root("/Users/me/Music/DJ")
-        let title = "Sync Ratings with rekordbox…"
+        let dataItems = [
+            "Keep rekordbox Data in File Tags", "Write rekordbox Tags to Selected Tracks", "Allow Access to rekordbox Analysis…",
+        ]
+        func titles(isOn: Bool) -> [String] {
+            LibraryRootsMenu.make(roots: [dj], rekordbox: .init(ratingSync: isOn), actions: self.actions()).items.map(\.title)
+        }
+        XCTAssertEqual(titles(isOn: true), ["Add Folder…", "", "DJ", "", "Sync with rekordbox…"] + dataItems)
+        XCTAssertEqual(titles(isOn: false), ["Add Folder…", "", "DJ", "", "Sync with rekordbox…"])
+    }
+
+    /// An export that is not read must not look synced.
+    func testExportLineIsHiddenWhileReadingDirectly() throws {
+        let dj = self.root("/Users/me/Music/DJ")
+        let menu = LibraryRootsMenu.make(
+            roots: [dj], rekordboxSources: [dj.id: self.source(dj.id)], rekordbox: .init(ratingSync: true, isDirect: true),
+            actions: self.actions()
+        )
+        let titles = try XCTUnwrap(menu.items[2].submenu).items.map(\.title)
+        XCTAssertFalse(titles.contains { $0.hasPrefix("rekordbox: ") })
+        XCTAssertTrue(titles.contains("View rekordbox Report"))
+    }
+
+    /// Direct ratings spec: there even with no export; nil is a build without rekordbox's key.
+    func testRatingSyncItem() {
+        let dj = self.root("/Users/me/Music/DJ")
+        let title = "Sync with rekordbox…"
         let withoutKey = LibraryRootsMenu.make(roots: [dj], actions: self.actions())
         XCTAssertFalse(withoutKey.items.map(\.title).contains(title))
         for isOn in [false, true] {
@@ -203,8 +228,8 @@ final class LibraryRootsMenuTests: XCTestCase {
             var actions = self.actions()
             actions.toggleRatingSync = { toggles += 1 }
             let menu = LibraryRootsMenu.make(roots: [dj], rekordbox: .init(ratingSync: isOn), actions: actions)
-            XCTAssertEqual(menu.items.map(\.title), ["Add Folder…", "", "DJ", "", title])
-            let item = try XCTUnwrap(menu.items.last)
+            let item = menu.items[4]
+            XCTAssertEqual(item.title, title)
             XCTAssertEqual(item.state, isOn ? .on : .off)
             menu.performActionForItem(at: 4)
             XCTAssertEqual(toggles, 1)

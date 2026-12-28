@@ -40,8 +40,11 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.player.onAutomixTrackChanged = { track in events.changes.append(track) }
         self.player.onTransitionCancelled = { events.cancellations += 1 }
         self.player.onTrackFinished = { events.finished += 1 }
-        let player = self.player!
-        self.addTeardownBlock { @MainActor in player.stop() }
+    }
+
+    override func tearDownWithError() throws {
+        self.player.stop()
+        self.player = nil
     }
 
     /// 30 s stereo sine at 44.1 kHz.

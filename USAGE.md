@@ -53,18 +53,22 @@ Click the stars beside a track in the Playlist or in the library's **RATING** co
 
 Any track can be rated. The stars are also saved in MP3, AIFF, WAV and FLAC files; for M4A, Ogg and Opus they stay in AmpX.
 
-### Keep ratings in sync with rekordbox
+### Sync with rekordbox
 
-In the library, choose **FOLDERS → Sync Ratings with rekordbox…** and then the folder it opens at, `~/Library/Pioneer/rekordbox`. From then on, tracks that are already in rekordbox have the same stars in both:
+In the library, choose **FOLDERS → Sync with rekordbox…** and then the folder it opens at, `~/Library/Pioneer/rekordbox`. From then on AmpX reads rekordbox directly, with no export: BPM, key, beat grids, cues, label, remixer, composer, color, mix name and play count.
+
+It reads at launch, when you switch to AmpX, when rekordbox quits and after it finds new files. rekordbox can be open. While the sync works, AmpX ignores exports and you can turn XML Auto Export off.
+
+Tracks that are already in rekordbox also have the same stars in both:
 
 - **From AmpX:** your stars are written when rekordbox is closed. While it is open the footer says how many are `WAITING`, and they are written when you quit it, or the next time you open AmpX.
-- **From rekordbox:** AmpX reads its stars at launch, when you switch to AmpX and when rekordbox quits.
+- **From rekordbox:** AmpX reads its stars together with the rest.
 - **The first time:** where the two differ, stars you gave in AmpX replace those in rekordbox, which can be many tracks at once.
 - If you changed the same track in both, AmpX's rating wins and the report lists the track. Click `REKORDBOX` in the footer to see it.
 
-If the footer says `RATINGS NOT SYNCED`, click it to see why. AmpX then writes nothing to rekordbox.
+If the footer says `NOT SYNCED`, click it to see why. AmpX then writes nothing to rekordbox and reads your exports again, except one older than its last direct read.
 
-Only the rating is written. Choose the menu item again to turn the sync off. The menu item is there only if AmpX was built with rekordbox's database key (see [BUILDING.md](./BUILDING.md)); without it, all ratings go through the XML file below.
+AmpX only ever writes the rating. Choose the menu item again to turn the sync off. The menu item is there only if AmpX was built with rekordbox's database key (see [BUILDING.md](./BUILDING.md)); without it, everything goes through XML files, as below.
 
 Before its first write of each day, AmpX copies rekordbox's collection and keeps the last five copies in `~/Library/Containers/com.ampx.macos/Data/Library/Application Support/AmpX/rekordbox backups`. To put one back:
 
@@ -80,14 +84,14 @@ In every library folder that holds a rekordbox export, AmpX keeps a file named `
 
 Set it up once, in rekordbox's **Preferences → Advanced**:
 
-1. **Database → rekordbox xml → Imported Library:** choose `AmpX for rekordbox.xml`. The file appears once AmpX has read your first export (see Automix, steps 1 and 2).
-2. **Others → XML Auto Export:** turn it on and choose the same folder. Each time you quit rekordbox it saves `rekordbox.xml` there, and AmpX reads whichever export is newest. It ignores one older than the last it read.
+1. **Database → rekordbox xml → Imported Library:** choose `AmpX for rekordbox.xml`. The file appears once AmpX has found an export in that folder (see Automix, steps 1 and 2); keep that export there.
+2. Not needed with the sync above. **Others → XML Auto Export:** turn it on and choose the same folder. Each time you quit rekordbox it saves `rekordbox.xml` there, and AmpX reads whichever export is newest. It ignores one older than the last it read.
 
 Then, whenever the library's footer says `TO IMPORT`:
 
 1. In rekordbox, open **rekordbox xml** in the sidebar and click its refresh icon. rekordbox doesn't notice changes by itself.
 2. Open **From AmpX**, select all the tracks and choose **Import To Collection**. For tracks you already have it asks whether to load the information: choose **Yes**.
-3. Quit rekordbox. The new export tells AmpX, and the tracks leave the list.
+3. Switch to AmpX with the sync above, or quit rekordbox without it, and the tracks leave the list.
 
 Cues, beat grids, comments and genres stay as they are. The title, artist, track and disc numbers and play count go back to what the last export said, so quit rekordbox after editing those and before importing.
 
@@ -97,7 +101,7 @@ Without the sync, ratings changed in rekordbox reach AmpX with the next export. 
 
 Automix plays the playlist as one continuous set: it matches tempos, lines up the beats and blends the tracks.
 
-1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder.
+1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder. With [Sync with rekordbox](#sync-with-rekordbox) you can skip this step.
 2. Add that folder with **File → Add Folder to Library…**, or **ADD FOLDER…** in the Automix window. Optional: **FOLDERS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
 3. Fill the playlist, open **View → Automix** and press **ON**.
 
@@ -121,7 +125,7 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 |---|---|---|
 | NOT IN THE LIBRARY | AmpX only knows the beats of library tracks | Add its folder to the library |
 | MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **FOLDERS → your folder → Relocate…** in the library |
-| HAS NO BEAT GRID | rekordbox hasn't analyzed it, or the export is too old | Analyze it and export again |
+| HAS NO BEAT GRID | rekordbox hasn't analyzed it, or AmpX hasn't read it yet | Analyze it and, without the sync, export again |
 | CHANGES TEMPO | Its tempo varies too much to match | Nothing |
 | IS A DJ SET | Genre `Sets & Mixes`, or over 30 minutes long | Correct a wrong genre |
 | TEMPO TOO FAR | More than 6% apart | Play a track with a tempo in between |
