@@ -53,7 +53,7 @@ Changing playback when Automix is off. Changing the user's Playlist order.
 
 - The key and ±6% BPM rules decide what is listed, as today. The order is by sound, closest first. Tracks without a fingerprint follow in today's order.
 - Closeness: the 64 numbers for the whole track, each scaled to the library's mean and spread, compared by angle.
-- AUTO-ADD keeps its groups (same genre and key, then key, then any). In each it takes the closest sound whose mix has no clash; if all clash, the closest sound.
+- AUTO-ADD keeps its groups: same genre and compatible key, then compatible key, then any key within ±6% BPM. It takes the closest sound whose mix has no clash, from the first group that has one; if every mix clashes, the closest sound in the first group. With nothing within ±6%, it takes the closest tempo, as today.
 
 ### Vocal clashes
 
