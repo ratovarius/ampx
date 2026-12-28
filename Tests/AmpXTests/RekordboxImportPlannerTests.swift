@@ -517,4 +517,23 @@ final class RekordboxImportPlannerTests: XCTestCase {
         let without = try XCTUnwrap(self.plan([self.track("/Music/DJ/a.mp3")], rows: [self.row(1, "a.mp3")]).writes.first)
         XCTAssertNil(without.values.cues)
     }
+
+    /// Direct ratings spec § Who wins: the database is newer than any export.
+    func testExportRatingsAreIgnoredWhileTheDatabaseIsRead() throws {
+        let rows = [
+            self.row(1, "a.mp3", rating: 4, ratingSource: .user, lastSeen: 4), self.row(2, "gone.mp3", rating: 3, ratingSource: .user, lastSeen: 3),
+        ]
+        let plan = RekordboxImportPlanner.plan(
+            RekordboxCollection(productVersion: "7.3.0", tracks: [self.track("/Music/DJ/a.mp3", rating: 1)], droppedWithoutLocation: 0),
+            fileName: "collection.xml", sourceRootID: self.dj,
+            library: RekordboxLibrarySnapshot(roots: self.roots(), rows: rows), readsRatings: false
+        )
+        XCTAssertEqual(plan.writes.map(\.rowID), [self.id(1)])
+        let write = try XCTUnwrap(plan.writes.first)
+        XCTAssertFalse(write.writesRatings)
+        XCTAssertEqual(write.values.bpm, 124)
+        XCTAssertEqual(write.values.rating, 4)
+        XCTAssertEqual(write.values.rekordboxRating, 4)
+        XCTAssertEqual(plan.report.ratingConflicts, [])
+    }
 }

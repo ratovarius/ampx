@@ -102,6 +102,15 @@ final class RekordboxRatingSyncTests: XCTestCase {
         XCTAssertEqual(try self.stored(), "0")
     }
 
+    /// An export has to be newer than this for its ratings to count.
+    func testLastReadIsKnownWhileOff() async throws {
+        self.settings.isOn = false
+        self.settings.lastRead = LibraryTestSupport.fixedDate
+        await self.sync.start()
+        let lastRead = await self.sync.state().lastRead
+        XCTAssertEqual(lastRead, LibraryTestSupport.fixedDate)
+    }
+
     func testStarReachesRekordboxAfterTheDelay() async throws {
         await self.sync.start()
         try await self.rate(4)

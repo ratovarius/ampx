@@ -105,6 +105,11 @@ extension LibraryStore {
                     values.rating = row.rating
                     values.ratingSource = row.ratingSource
                 }
+                if !write.writesRatings {
+                    values.rating = row.rating
+                    values.ratingSource = row.ratingSource
+                    values.rekordboxRating = row.rekordboxRating
+                }
                 try Self.apply(values, to: row)
                 if !roots.contains(row.rootID) {
                     roots.append(row.rootID)

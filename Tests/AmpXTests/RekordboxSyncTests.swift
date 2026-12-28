@@ -436,4 +436,27 @@ final class RekordboxSyncTests: XCTestCase {
 
         try await self.eventually { try self.track(otherIDs[0]).bpm == 99 }
     }
+
+    /// Direct ratings spec: an export from before the last database read must not bring old stars back.
+    func testExportOlderThanTheLastDatabaseReadKeepsStars() async throws {
+        await self.sync.stop()
+        self.sync = RekordboxSync(
+            store: self.h.store, scanner: self.h.scanner, fileSystem: self.h.fileSystem,
+            readsRatings: { $0.modifiedAt > Date(timeIntervalSince1970: 500) }
+        )
+        await self.sync.start()
+        let id = try self.seed(["a.mp3"])[0]
+        try await self.h.store.applyRekordboxRatings([
+            RekordboxRatingWrite(rowID: id, rekordboxRating: 5, rating: 5, seenRating: 0, seenSource: nil),
+        ])
+        let text = try XCTUnwrap(String(data: RekordboxXML.make([.init(path: self.root + "/a.mp3")]), encoding: .utf8))
+        let data = Data(text.replacingOccurrences(of: " Location=", with: " Rating=\"51\" Location=").utf8)
+        await self.h.fileSystem.setTopLevel(self.root + "/collection.xml", data: data, modified: 400)
+        await self.check()
+        XCTAssertEqual(try self.track(id).bpm, 124)
+        XCTAssertEqual(try self.track(id).rating, 5)
+        await self.h.fileSystem.setTopLevel(self.root + "/collection.xml", data: data, modified: 600)
+        await self.check()
+        XCTAssertEqual(try self.track(id).rating, 1)
+    }
 }

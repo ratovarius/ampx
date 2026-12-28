@@ -8,14 +8,21 @@ private let exportLogger = Logger(subsystem: "com.ampx.macos", category: "Rekord
 actor RekordboxExporter {
     private let store: LibraryStore
     private let delay: Duration
+    /// True while changed ratings go straight to rekordbox's database (direct ratings spec).
+    private let leavesChangedOut: @Sendable () async -> Bool
     private var listener: Task<Void, Never>?
     private var writing: Task<Void, Never>?
     private var lastPending: [UUID: [String]] = [:]
     private var subscribers: [UUID: AsyncStream<[UUID: [String]]>.Continuation] = [:]
 
-    init(store: LibraryStore, delay: Duration = .seconds(1)) {
+    init(
+        store: LibraryStore,
+        delay: Duration = .seconds(1),
+        leavesChangedOut: @escaping @Sendable () async -> Bool = { false }
+    ) {
         self.store = store
         self.delay = delay
+        self.leavesChangedOut = leavesChangedOut
     }
 
     func start() async {
@@ -56,6 +63,11 @@ actor RekordboxExporter {
         self.subscribers[id] = nil
     }
 
+    /// For a change of `leavesChangedOut`.
+    func refresh() {
+        self.schedule()
+    }
+
     /// Each change starts the wait again; a write already running ends first.
     private func schedule() {
         let previous = self.writing
@@ -73,9 +85,10 @@ actor RekordboxExporter {
 
     private func write() async {
         guard let roots = try? await self.store.roots() else { return }
+        let includesChanged = await !self.leavesChangedOut()
         var pending: [UUID: [String]] = [:]
         for root in roots where root.isAvailable {
-            guard let tracks = try? await self.store.rekordboxPending(rootID: root.id) else { continue }
+            guard let tracks = try? await self.store.rekordboxPending(rootID: root.id, includesChanged: includesChanged) else { continue }
             pending[root.id] = tracks.map(\.path)
             let file = root.url.appendingPathComponent(RekordboxExportWriter.fileName)
             let data = RekordboxExportWriter.xml(tracks)

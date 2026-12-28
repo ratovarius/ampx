@@ -100,12 +100,16 @@ actor RekordboxRatingSync {
         let changes = await self.store.changes()
         let triggers = self.configuration.triggers()
         await self.runNow()
+        await self.publish()
         let delay = self.configuration.delay
         self.listeners = [
             Task { [weak self] in
                 for await change in changes {
-                    if case .rowsChanged = change {
+                    switch change {
+                    case .rowsChanged, .rootsChanged:
                         await self?.request(after: delay)
+                    case .rootRemoved, .rekordboxSourcesChanged:
+                        break
                     }
                 }
             },

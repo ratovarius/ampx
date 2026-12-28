@@ -72,13 +72,14 @@ extension LibraryStore {
 
     // MARK: - rekordbox's database (direct ratings spec)
 
-    /// Every root and row, with only what matching and comparing ratings needs.
+    /// What matching and comparing ratings needs, for the roots in `caseSensitivity`. A root whose drive is away is left out:
+    /// its tracks could fail to match, and look removed from rekordbox.
     func rekordboxRatingLibrary(caseSensitivity: [UUID: Bool]) throws -> RekordboxRatingLibrary {
         var tracks = FetchDescriptor<LibraryTrack>()
         tracks.propertiesToFetch = [\.id, \.rootID, \.relativePath, \.rating, \.ratingSource, \.rekordboxRating, \.rekordboxEntry]
         return try RekordboxRatingLibrary(
-            roots: self.rekordboxRootPaths(caseSensitivity: caseSensitivity),
-            rows: self.modelContext.fetch(tracks).map { row in
+            roots: self.rekordboxRootPaths(caseSensitivity: caseSensitivity).filter { caseSensitivity[$0.id] != nil },
+            rows: self.modelContext.fetch(tracks).filter { caseSensitivity[$0.rootID] != nil }.map { row in
                 RekordboxRatingRow(
                     id: row.id, rootID: row.rootID, relativePath: row.relativePath, rating: row.rating, source: row.ratingSource,
                     lastSeen: row.rekordboxRating,

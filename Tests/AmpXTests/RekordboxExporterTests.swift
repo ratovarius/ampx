@@ -1,5 +1,6 @@
 @testable import AmpX
 import SwiftData
+import Synchronization
 import XCTest
 
 /// Which tracks wait in From AmpX, and when its file is written (track ratings spec § The XML).
@@ -122,6 +123,22 @@ final class RekordboxExporterTests: XCTestCase {
         XCTAssertEqual(changedOut, [])
         let all = try await self.h.store.rekordboxPending(rootID: self.h.rootID)
         XCTAssertEqual(all?.map(\.rating), [5], "changed there, so the XML still brings it")
+    }
+
+    /// Direct ratings spec: the database gets the changed ones while it can.
+    func testChangedTracksLeaveTheXMLWhileActive() async throws {
+        let isActive = Mutex(true)
+        self.exporter = RekordboxExporter(store: self.h.store, delay: .milliseconds(50), leavesChangedOut: { isActive.withLock { $0 } })
+        try self.seed("new3.mp3", rating: 3)
+        try self.seed("changed.mp3", rating: 1, inRekordbox: 4)
+        try await self.importExport()
+        await self.exporter.start()
+        await self.exporter.waitUntilIdle()
+        XCTAssertEqual(try self.listed(), ["new3.mp3"])
+        isActive.withLock { $0 = false }
+        await self.exporter.refresh()
+        await self.exporter.waitUntilIdle()
+        XCTAssertEqual(try self.listed(), ["changed.mp3", "new3.mp3"])
     }
 
     func testRootWithoutExportGetsNoFile() async throws {

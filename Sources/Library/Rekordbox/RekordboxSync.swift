@@ -23,6 +23,8 @@ actor RekordboxSync {
     private let store: LibraryStore
     private let scanner: LibraryScanner
     private let fileSystem: any LibraryFileSystem
+    /// False for an export whose ratings are older than what rekordbox's database last said (direct ratings spec).
+    private let readsRatings: @Sendable (RekordboxFileStamp) async -> Bool
 
     private var pending: Set<UUID> = []
     private var forced: Set<UUID> = []
@@ -41,10 +43,16 @@ actor RekordboxSync {
     /// Called after an import that matched at least one row (phrase import and tag writing follow it).
     private var onImported: (@Sendable () async -> Void)?
 
-    init(store: LibraryStore, scanner: LibraryScanner, fileSystem: any LibraryFileSystem) {
+    init(
+        store: LibraryStore,
+        scanner: LibraryScanner,
+        fileSystem: any LibraryFileSystem,
+        readsRatings: @escaping @Sendable (RekordboxFileStamp) async -> Bool = { _ in true }
+    ) {
         self.store = store
         self.scanner = scanner
         self.fileSystem = fileSystem
+        self.readsRatings = readsRatings
     }
 
     /// Subscribes before returning, so the `finished` events of scans requested afterwards are seen.
@@ -245,8 +253,11 @@ actor RekordboxSync {
             let library = try await snapshot
             guard !self.stopped, !Task.isCancelled else { return }
             let name = file.name, rootID = root.id
+            let readsRatings = await self.readsRatings(file.stamp)
             let plan = await Task.detached(priority: .utility) {
-                RekordboxImportPlanner.plan(collection, fileName: name, sourceRootID: rootID, library: library)
+                RekordboxImportPlanner.plan(
+                    collection, fileName: name, sourceRootID: rootID, library: library, readsRatings: readsRatings
+                )
             }.value
             // Only a parsed export that matches something shows as syncing: failures and unrelated
             // collections never reach the UI.

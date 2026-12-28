@@ -314,6 +314,20 @@ final class LibraryStoreRekordboxTests: XCTestCase {
         XCTAssertNil(try self.track(self.a).tempoSpread)
     }
 
+    /// The database was read while the export was being imported.
+    func testImportWithoutRatingsLeavesThemAlone() async throws {
+        let store = T.makeStore(self, container: self.container)
+        try await store.applyRekordboxRatings([self.write(rating: 5, rekordbox: 5)])
+        try await store.applyRekordbox(
+            self.plan([RekordboxRowWrite(rowID: self.a, rootID: self.dj, values: self.values(), seenRating: 5, seenSource: .rekordbox, writesRatings: false)]),
+            fileName: "collection.xml", stamp: self.stamp, token: store.beginRekordboxSync(rootID: self.dj)
+        )
+        let track = try self.track(self.a)
+        XCTAssertEqual(track.bpm, 126)
+        XCTAssertEqual(track.rating, 5)
+        XCTAssertEqual(track.rekordboxRating, 5)
+    }
+
     // MARK: - Ratings from rekordbox's database (direct ratings spec)
 
     private func write(rating: Int?, rekordbox: Int?, seen: Int = 0) -> RekordboxRatingWrite {
@@ -335,7 +349,8 @@ final class LibraryStoreRekordboxTests: XCTestCase {
         XCTAssertEqual(library.rows.first { $0.id == self.a }, RekordboxRatingRow(
             id: self.a, rootID: self.dj, relativePath: "a.mp3", rating: 4, source: .user, lastSeen: 2, location: "file://localhost/old.mp3"
         ))
-        XCTAssertEqual(library.rows.count, 2)
+        XCTAssertEqual(library.rows.count, 1, "nothing is known about the other folder: its drive may be away")
+        XCTAssertEqual(library.roots.map(\.id), [self.dj])
     }
 
     func testAppliesStarsFromRekordbox() async throws {
