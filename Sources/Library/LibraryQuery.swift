@@ -8,7 +8,7 @@ enum LibraryFacetValue: Hashable, Codable, Sendable {
 
 enum LibrarySortColumn: String, Codable, Sendable {
     case artist, title, genre, duration, bpm, musicalKey, bitrate
-    case camelotKey, label, remixer, composer, grouping, mix
+    case camelotKey, label, remixer, composer, grouping, mix, rating
 }
 
 struct LibraryFacetCounts: Sendable, Equatable {
@@ -130,6 +130,7 @@ struct LibraryQuery: Codable, Sendable, Equatable {
         case .remixer: Self.compareOptional(Self.nonEmpty(lhs.remixer), Self.nonEmpty(rhs.remixer), ascending: self.ascending)
         case .composer: Self.compareOptional(Self.nonEmpty(lhs.composer), Self.nonEmpty(rhs.composer), ascending: self.ascending)
         case .grouping: Self.compareOptional(Self.nonEmpty(lhs.grouping), Self.nonEmpty(rhs.grouping), ascending: self.ascending)
+        case .rating: Self.compareOptional(Self.stars(lhs), Self.stars(rhs), ascending: self.ascending)
         case .mix: Self.compareOptional(Self.nonEmpty(lhs.mix), Self.nonEmpty(rhs.mix), ascending: self.ascending)
         }
         if primary != .orderedSame {
@@ -152,6 +153,10 @@ struct LibraryQuery: Codable, Sendable, Equatable {
     private static func camelotOrder(_ row: LibraryRow) -> Int? {
         let order = CamelotKey.sortOrder(row.camelotKey)
         return order == Int.max ? nil : order
+    }
+
+    private static func stars(_ row: LibraryRow) -> Int? {
+        row.rating == 0 ? nil : row.rating
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
@@ -211,7 +216,7 @@ extension LibraryRow {
     /// Space-joined title, artist, album, album artist and any present extras (the rekordbox text fields),
     /// folded once per snapshot.
     static func makeSearchKey(title: String, artist: String, album: String, albumArtist: String, extras: [String?] = []) -> String {
-        ([title, artist, album, albumArtist] + extras.compactMap { $0 }).joined(separator: " ")
+        ([title, artist, album, albumArtist] + extras.compactMap(\.self)).joined(separator: " ")
             .folding(options: LibraryQuery.foldOptions, locale: nil)
     }
 }

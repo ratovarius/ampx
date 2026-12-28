@@ -110,6 +110,32 @@ final class RekordboxSyncTests: XCTestCase {
         XCTAssertEqual(sources.map(\.fileName), ["new.xml"])
     }
 
+    /// `collection.xml` stays beside the `rekordbox.xml` that rekordbox saves on quitting.
+    func testAnOlderExportNeverReplacesANewerOne() async throws {
+        let ids = try self.seed(["a.mp3"])
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 128)], name: "rekordbox.xml", modified: 200)
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)], name: "collection.xml", modified: 100)
+        await self.check()
+        await self.h.fileSystem.removeTopLevel(self.root + "/rekordbox.xml")
+        await self.check()
+        await self.check(force: true)
+        XCTAssertEqual(try self.track(ids[0]).bpm, 128)
+        let sources = try await self.sources()
+        XCTAssertEqual(sources.map(\.fileName), ["rekordbox.xml"])
+        XCTAssertEqual(sources.map(\.isPresent), [true])
+    }
+
+    func testARelocatedFolderReadsAnOlderExport() async throws {
+        let ids = try self.seed(["a.mp3"])
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 128)], modified: 200)
+        await self.check()
+        let folder = try T.temporaryDirectory(self)
+        try await self.h.store.relocateRoot(id: self.h.rootID, to: folder)
+        await self.export([.init(path: folder.path + "/a.mp3", bpm: 110)], modified: 100, in: folder.path)
+        await self.check()
+        XCTAssertEqual(try self.track(ids[0]).bpm, 110)
+    }
+
     func testAddingRootImports() async throws {
         await self.h.fileSystem.set("a.mp3", stat: T.stat(100, 1), fingerprint: Data([1]))
         await self.export([.init(path: self.root + "/a.mp3", bpm: 126, key: "Fm")])

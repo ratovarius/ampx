@@ -135,7 +135,7 @@ final class LibraryChromeTests: XCTestCase {
         footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 470)).footer
         footer.update(
             trackCount: 11204, totalDuration: 3_912_345, progress: nil, missing: 42, showingMissing: false,
-            rekordbox: .idle(lastSync: Date())
+            rekordbox: .idle(lastSync: Date()), toImport: 1234
         )
         footer.layoutSubtreeIfNeeded()
         let keys = [footer.missingButton, footer.rekordboxButton, footer.rootsButton, footer.enqueueButton]
@@ -146,6 +146,7 @@ final class LibraryChromeTests: XCTestCase {
             XCTAssertTrue(key.bounds.insetBy(dx: 6, dy: 0).contains(key.labelRect), key.label ?? "")
         }
         XCTAssertGreaterThanOrEqual(footer.rootsButton.resolvedIconRect.minX - footer.rootsButton.labelRect.maxX, 4)
+        XCTAssertLessThanOrEqual(footer.summaryRect.maxX, footer.missingButton.frame.minX)
     }
 
     private func mixRow(_ title: String, bpm: Double? = 128, camelot: String? = "8A") -> LibraryRow {

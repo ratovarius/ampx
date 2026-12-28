@@ -117,6 +117,25 @@ final class PlaylistImportTests: XCTestCase {
         XCTAssertEqual(store.bookmarkCount, 1)
     }
 
+    func testDropAtARowInsertsThereEvenIfTheListChangesWhileLoading() async throws {
+        let manager = PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            bookmarkStore: SecurityScopedBookmarkStore(userDefaults: userDefaults), alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        manager.tracks = ["A", "B", "C"].map { Track(title: $0, artist: "", url: URL(fileURLWithPath: "/tmp/\($0).mp3")) }
+        manager.currentIndex = 2
+        let folder = try LibraryTestSupport.temporaryDirectory(self)
+        let files = ["one.mp3", "two.mp3"].map { folder.appendingPathComponent($0) }
+        files.forEach { FileManager.default.createFile(atPath: $0.path, contents: Data([0x00])) }
+
+        manager.importDroppedURLs(files, at: 2)
+        manager.removeTrack(at: 0)
+        await waitForTrackCount(4, on: manager)
+
+        XCTAssertEqual(manager.tracks.compactMap { $0.url?.lastPathComponent }, ["B.mp3", "one.mp3", "two.mp3", "C.mp3"])
+        XCTAssertEqual(manager.currentTrack?.title, "C")
+    }
+
     /// A Finder drop is readable only through the drop's temporary grant: it still needs its own bookmark
     /// to play after relaunch.
     func testDroppedReadableFileWithoutBookmarkSavesOne() async throws {

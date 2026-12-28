@@ -56,27 +56,31 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
     }
 
     static let headings: Set<String> = [
-        "NOT IN ANY LIBRARY FOLDER", "AMBIGUOUS", "RATING CONFLICTS", "NO LONGER IN REKORDBOX",
+        "TO IMPORT IN REKORDBOX", "NOT IN ANY LIBRARY FOLDER", "AMBIGUOUS", "RATING CONFLICTS", "NO LONGER IN REKORDBOX",
         "TEMPO HALF OR DOUBLE: CHECK IN REKORDBOX", "TAGS NOT WRITTEN",
     ]
 
-    private static func entries(_ report: RekordboxSyncReport, tags: TagWriteReport?) -> [String] {
+    private static func entries(_ report: RekordboxSyncReport, tags: TagWriteReport?, toImport: [String]) -> [String] {
+        let notWritten = (tags?.skippedReadOnly ?? []) + (tags?.failed ?? [])
+        let ratings = (tags?.ratingsNotWritten ?? []).filter { !notWritten.contains($0) }
         let groups: [(String, [String])] = [
+            ("TO IMPORT IN REKORDBOX", toImport),
             ("NOT IN ANY LIBRARY FOLDER", report.unmatched),
             ("AMBIGUOUS", report.ambiguous.map(\.path)),
             ("RATING CONFLICTS", report.ratingConflicts.map(\.path)),
             ("NO LONGER IN REKORDBOX", report.noLongerInRekordbox),
             ("TEMPO HALF OR DOUBLE: CHECK IN REKORDBOX", tags?.halfDouble ?? []),
-            ("TAGS NOT WRITTEN", (tags?.skippedReadOnly ?? []) + (tags?.failed ?? [])),
+            ("TAGS NOT WRITTEN", notWritten + ratings),
         ]
         return groups.filter { !$0.1.isEmpty }.flatMap { [$0.0] + $0.1 }
     }
 
-    /// `tags` adds the last tag-writing run's lists (DJ mode spec Revision 2 § Tag writing).
-    func show(_ report: RekordboxSyncReport, tags: TagWriteReport? = nil) {
+    /// `tags` adds the last tag-writing run's lists (DJ mode spec Revision 2 § Tag writing), `toImport` the
+    /// tracks waiting in From AmpX.
+    func show(_ report: RekordboxSyncReport, tags: TagWriteReport? = nil, toImport: [String] = []) {
         self.report = report
         self.summaryLines = Self.summary(report)
-        self.entryLines = Self.entries(report, tags: tags)
+        self.entryLines = Self.entries(report, tags: tags, toImport: toImport)
         self.scrollOffset = 0
         needsLayout = true
         needsDisplay = true

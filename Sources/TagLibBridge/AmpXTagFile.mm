@@ -1,5 +1,7 @@
 #import "AmpXTagFile.h"
 
+#include <cmath>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -10,6 +12,7 @@
 #include "mp4file.h"
 #include "mp4tag.h"
 #include "mpegfile.h"
+#include "popularimeterframe.h"
 #include "textidentificationframe.h"
 #include "tzlib.h"
 #include "wavfile.h"
@@ -119,6 +122,88 @@ bool unsafeID3(TagLib::ID3v2::Tag *tag) {
 TagLib::ID3v2::Version versionOf(TagLib::ID3v2::Tag *tag, bool hadTag) {
     if (!hadTag) return TagLib::ID3v2::v4;
     return tag->header()->majorVersion() == 4 ? TagLib::ID3v2::v4 : TagLib::ID3v2::v3;
+}
+
+/// Edits a file's ID3v2 tag and saves it, keeping its version. Nothing is saved when `edit` returns false.
+BOOL rewriteID3(NSString *path, NSError **error, const std::function<bool(TagLib::ID3v2::Tag *)> &edit) {
+    const char *file = path.fileSystemRepresentation;
+    bool saved = false;
+    switch (containerFor(path)) {
+    case Container::id3MPEG: {
+        TagLib::MPEG::File mpeg(file, false);
+        if (!mpeg.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
+        bool hadTag = mpeg.hasID3v2Tag();
+        auto *tag = mpeg.ID3v2Tag(true);
+        if (unsafeID3(tag)) return fail(error, AmpXTagFileErrorUnsafeTag, path);
+        auto version = versionOf(tag, hadTag);
+        if (!edit(tag)) return YES;
+        // Only the ID3v2 tag is rewritten; ID3v1 and APE tags stay as they are.
+        saved = mpeg.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone, version, TagLib::File::DoNotDuplicate);
+        break;
+    }
+    case Container::id3WAV: {
+        TagLib::RIFF::WAV::File wav(file, false);
+        if (!wav.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
+        bool hadTag = wav.hasID3v2Tag();
+        auto *tag = wav.ID3v2Tag();
+        if (unsafeID3(tag)) return fail(error, AmpXTagFileErrorUnsafeTag, path);
+        auto version = versionOf(tag, hadTag);
+        if (!edit(tag)) return YES;
+        saved = wav.save(TagLib::RIFF::WAV::File::ID3v2, TagLib::File::StripNone, version);
+        break;
+    }
+    case Container::id3AIFF: {
+        TagLib::RIFF::AIFF::File aiff(file, false);
+        if (!aiff.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
+        bool hadTag = aiff.hasID3v2Tag();
+        auto *tag = aiff.tag();
+        if (unsafeID3(tag)) return fail(error, AmpXTagFileErrorUnsafeTag, path);
+        auto version = versionOf(tag, hadTag);
+        if (!edit(tag)) return YES;
+        saved = aiff.save(version);
+        break;
+    }
+    default:
+        return fail(error, AmpXTagFileErrorUnsupported, path);
+    }
+    return saved ? YES : fail(error, AmpXTagFileErrorSaveFailed, path);
+}
+
+/// The first popularimeter that has a rating, as stars.
+int ratingOf(TagLib::ID3v2::Tag *tag) {
+    if (!tag) return 0;
+    for (auto *frame : tag->frameListMap()["POPM"]) {
+        auto *popm = dynamic_cast<TagLib::ID3v2::PopularimeterFrame *>(frame);
+        if (!popm || popm->rating() == 0) continue;
+        int value = popm->rating();
+        return value < 32 ? 1 : value < 96 ? 2 : value < 160 ? 3 : value < 224 ? 4 : 5;
+    }
+    return 0;
+}
+
+/// Every popularimeter gets the rating, keeping its owner and play counter. False when there is nothing to clear.
+bool setRating(TagLib::ID3v2::Tag *tag, int stars) {
+    static const int values[] = {0, 1, 64, 128, 196, 255};
+    bool found = false;
+    for (auto *frame : tag->frameListMap()["POPM"]) {
+        if (auto *popm = dynamic_cast<TagLib::ID3v2::PopularimeterFrame *>(frame)) {
+            popm->setRating(values[stars]);
+            found = true;
+        }
+    }
+    if (!found && stars > 0) {
+        auto *popm = new TagLib::ID3v2::PopularimeterFrame();
+        popm->setRating(values[stars]);
+        tag->addFrame(popm);
+        return true;
+    }
+    return found;
+}
+
+/// FLAC files hold either 1–5 or 20–100.
+int starsFromXiph(int value) {
+    if (value < 1 || value > 100) return 0;
+    return value <= 5 ? value : std::max(1, int(std::lround(value / 20.0)));
 }
 
 }  // namespace
@@ -247,40 +332,10 @@ TagLib::ID3v2::Version versionOf(TagLib::ID3v2::Tag *tag, bool hadTag) {
     const char *file = path.fileSystemRepresentation;
     bool saved = false;
     switch (containerFor(path)) {
-    case Container::id3MPEG: {
-        TagLib::MPEG::File mpeg(file, false);
-        if (!mpeg.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
-        bool hadTag = mpeg.hasID3v2Tag();
-        auto *tag = mpeg.ID3v2Tag(true);
-        if (unsafeID3(tag)) return fail(error, AmpXTagFileErrorUnsafeTag, path);
-        auto version = versionOf(tag, hadTag);
-        writeID3(tag, fields);
-        // Only the ID3v2 tag is rewritten; ID3v1 and APE tags stay as they are.
-        saved = mpeg.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone, version, TagLib::File::DoNotDuplicate);
-        break;
-    }
-    case Container::id3WAV: {
-        TagLib::RIFF::WAV::File wav(file, false);
-        if (!wav.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
-        bool hadTag = wav.hasID3v2Tag();
-        auto *tag = wav.ID3v2Tag();
-        if (unsafeID3(tag)) return fail(error, AmpXTagFileErrorUnsafeTag, path);
-        auto version = versionOf(tag, hadTag);
-        writeID3(tag, fields);
-        saved = wav.save(TagLib::RIFF::WAV::File::ID3v2, TagLib::File::StripNone, version);
-        break;
-    }
-    case Container::id3AIFF: {
-        TagLib::RIFF::AIFF::File aiff(file, false);
-        if (!aiff.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
-        bool hadTag = aiff.hasID3v2Tag();
-        auto *tag = aiff.tag();
-        if (unsafeID3(tag)) return fail(error, AmpXTagFileErrorUnsafeTag, path);
-        auto version = versionOf(tag, hadTag);
-        writeID3(tag, fields);
-        saved = aiff.save(version);
-        break;
-    }
+    case Container::id3MPEG:
+    case Container::id3WAV:
+    case Container::id3AIFF:
+        return rewriteID3(path, error, [&](TagLib::ID3v2::Tag *tag) { writeID3(tag, fields); return true; });
     case Container::flac: {
         TagLib::FLAC::File flac(file, false);
         if (!flac.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
@@ -313,6 +368,70 @@ TagLib::ID3v2::Version versionOf(TagLib::ID3v2::Tag *tag, bool hadTag) {
         return fail(error, AmpXTagFileErrorUnsupported, path);
     }
     return saved ? YES : fail(error, AmpXTagFileErrorSaveFailed, path);
+}
+
++ (nullable NSNumber *)readRatingAtPath:(NSString *)path error:(NSError **)error {
+    const char *file = path.fileSystemRepresentation;
+    int stars = 0;
+    switch (containerFor(path)) {
+    case Container::id3MPEG: {
+        TagLib::MPEG::File mpeg(file, false);
+        if (!mpeg.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path) ? nil : nil;
+        stars = ratingOf(mpeg.ID3v2Tag(false));
+        break;
+    }
+    case Container::id3WAV: {
+        TagLib::RIFF::WAV::File wav(file, false);
+        if (!wav.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path) ? nil : nil;
+        if (wav.hasID3v2Tag()) stars = ratingOf(wav.ID3v2Tag());
+        break;
+    }
+    case Container::id3AIFF: {
+        TagLib::RIFF::AIFF::File aiff(file, false);
+        if (!aiff.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path) ? nil : nil;
+        if (aiff.hasID3v2Tag()) stars = ratingOf(aiff.tag());
+        break;
+    }
+    case Container::flac: {
+        TagLib::FLAC::File flac(file, false);
+        if (!flac.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path) ? nil : nil;
+        if (auto *comment = flac.xiphComment(false)) {
+            const auto &values = comment->fieldListMap()["RATING"];
+            if (!values.isEmpty()) stars = starsFromXiph(values.front().toInt());
+        }
+        break;
+    }
+    case Container::mp4:
+    case Container::unsupported:
+        return fail(error, AmpXTagFileErrorUnsupported, path) ? nil : nil;
+    }
+    return @(stars);
+}
+
++ (BOOL)writeRating:(NSInteger)stars toPath:(NSString *)path error:(NSError **)error {
+    stars = MAX(0, MIN(5, stars));
+    switch (containerFor(path)) {
+    case Container::id3MPEG:
+    case Container::id3WAV:
+    case Container::id3AIFF:
+        return rewriteID3(path, error, [&](TagLib::ID3v2::Tag *tag) { return setRating(tag, int(stars)); });
+    case Container::flac: {
+        TagLib::FLAC::File flac(path.fileSystemRepresentation, false);
+        if (!flac.isValid()) return fail(error, AmpXTagFileErrorUnreadable, path);
+        if (flac.hasID3v2Tag() && unsafeID3(flac.ID3v2Tag(false))) return fail(error, AmpXTagFileErrorUnsafeTag, path);
+        auto *comment = flac.xiphComment(stars > 0);
+        if (!comment || (stars == 0 && !comment->contains("RATING"))) return YES;
+        if (stars > 0) {
+            comment->addField("RATING", TagLib::String::number(int(stars) * 20), true);
+        } else {
+            comment->removeFields("RATING");
+        }
+        return flac.save() ? YES : fail(error, AmpXTagFileErrorSaveFailed, path);
+    }
+    case Container::mp4:
+    case Container::unsupported:
+        return fail(error, AmpXTagFileErrorUnsupported, path);
+    }
 }
 
 @end

@@ -17,6 +17,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private let playlistManager: PlaylistManager
     /// The app's library engine owner; nil (tests, pre-launch) shows the Library's empty state.
     let libraryController: LibraryController?
+    /// Stars in the Playlist and the Library; nil shows none.
+    let ratings: TrackRatings?
     private let libraryPanels: LibraryPanelPresenting
     /// Automix's settings and live tempo for the Library window; set by the application once Automix exists.
     var automixLink: LibraryAutomixLink? {
@@ -39,6 +41,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             self.automix?.isShown = self.isOpen(.automix)
         }
     }
+
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.
@@ -84,6 +87,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         playlistManager: PlaylistManager = .shared,
         entheaEnabled: Bool = AmpXFeatures.entheaEnabled,
         libraryController: LibraryController? = nil,
+        ratings: TrackRatings? = nil,
         libraryPanels: LibraryPanelPresenting = AppKitLibraryPanels(),
         terminate: @escaping () -> Void = { NSApp.terminate(nil) }
     ) {
@@ -100,6 +104,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         self.audioPlayer = audioPlayer
         self.playlistManager = playlistManager
         self.libraryController = libraryController
+        self.ratings = ratings
         self.libraryPanels = libraryPanels
         self.terminate = terminate
         self.layoutStore = layoutStore ?? AmpXLayoutStore(defaults: .standard, screen: resolvedScreen)
@@ -619,7 +624,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         let content = PlaylistModuleContent(
             skin: self.skin,
             manager: self.playlistManager,
-            audioPlayer: self.audioPlayer
+            audioPlayer: self.audioPlayer,
+            ratings: self.ratings
         )
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)
@@ -642,7 +648,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             controller: self.libraryController,
             playlist: self.playlistManager,
             audioPlayer: self.audioPlayer,
-            panels: self.libraryPanels
+            panels: self.libraryPanels,
+            ratings: self.ratings
         )
         content.automix = self.automixLink
         content.onResizeViewport = { [weak self] phase in

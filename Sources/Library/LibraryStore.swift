@@ -228,6 +228,8 @@ actor LibraryStore: ModelActor {
                         fileSize: write.stat.fileSize, contentModifiedAt: write.stat.contentModifiedAt,
                         dateAdded: self.dependencies.now()
                     )
+                    row.rating = write.initialRating?.stars ?? 0
+                    row.ratingSource = write.initialRating?.source
                     self.modelContext.insert(row)
                 } else {
                     guard let existingRow = rows[write.id] else { continue }

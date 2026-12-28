@@ -80,7 +80,7 @@ final class LibraryControllerTests: XCTestCase {
 
     func testNewerSchemaFailureMessage() async throws {
         try FileManager.default.createDirectory(at: self.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try LibraryTestSchemaV4.makeContainer(url: self.storeURL)
+        _ = try LibraryTestSchemaV6.makeContainer(url: self.storeURL)
         self.flag.setHasRoots(true)
         let controller = self.makeController()
         await controller.startIfConfigured()
@@ -152,7 +152,7 @@ final class LibraryControllerTests: XCTestCase {
 
     func testExportStaysUnknownWhenTheLibraryCannotOpen() async throws {
         try FileManager.default.createDirectory(at: self.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try LibraryTestSchemaV4.makeContainer(url: self.storeURL)
+        _ = try LibraryTestSchemaV6.makeContainer(url: self.storeURL)
         self.flag.setHasRoots(true)
         let controller = self.makeController()
         await controller.startIfConfigured()

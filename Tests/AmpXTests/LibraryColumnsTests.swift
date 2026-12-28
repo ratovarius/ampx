@@ -2,8 +2,8 @@
 import XCTest
 
 final class LibraryColumnsTests: XCTestCase {
-    func testDefaultSetShowsCamelotHidesTextColumns() {
-        XCTAssertEqual(LibraryColumnSet.default.visible, [.artist, .title, .genre, .time, .bpm, .key, .camelot, .kbps, .format])
+    func testDefaultSetShowsRatingAndCamelotHidesTextColumns() {
+        XCTAssertEqual(LibraryColumnSet.default.visible, [.artist, .title, .rating, .genre, .time, .bpm, .key, .camelot, .kbps, .format])
     }
 
     func testTitleCannotBeHidden() {
@@ -17,9 +17,9 @@ final class LibraryColumnsTests: XCTestCase {
         var columns = LibraryColumnSet.default
         columns.toggle(.number)
         columns.toggle(.genre)
-        XCTAssertEqual(columns.visible, [.number, .artist, .title, .time, .bpm, .key, .camelot, .kbps, .format])
+        XCTAssertEqual(columns.visible, [.number, .artist, .title, .rating, .time, .bpm, .key, .camelot, .kbps, .format])
         columns.toggle(.genre)
-        XCTAssertEqual(columns.visible.firstIndex(of: .genre), 3)
+        XCTAssertEqual(columns.visible.firstIndex(of: .genre), 4)
     }
 
     func testFramesHonourMinimumsAndFillWidth() throws {
@@ -39,7 +39,9 @@ final class LibraryColumnsTests: XCTestCase {
     }
 
     func testArtistAndTitleShrinkBelowTheirMinimums() {
-        let frames = LibraryColumnSet.default.frames(width: 200)
+        var columns = LibraryColumnSet.default
+        columns.toggle(.rating)
+        let frames = columns.frames(width: 200)
         XCTAssertEqual(frames.map(\.0), [.artist, .title])
         XCTAssertEqual(frames.last.map(\.1.maxX) ?? 0, 200, accuracy: 0.5)
     }
@@ -49,7 +51,7 @@ final class LibraryColumnsTests: XCTestCase {
         let every = columns.visible.reduce(0) { $0 + $1.minimumWidth }
         XCTAssertEqual(columns.frames(width: every).map(\.0), columns.visible)
         XCTAssertEqual(columns.frames(width: every - 1).map(\.0), columns.visible.filter { $0 != .format })
-        for width in stride(from: every, through: 300, by: -10) {
+        for width in stride(from: every, through: 330, by: -10) {
             let frames = columns.frames(width: width)
             XCTAssertTrue(frames.allSatisfy { $0.1.width >= $0.0.minimumWidth - 0.5 }, "\(width)")
             XCTAssertEqual(frames.last.map(\.1.maxX) ?? 0, width, accuracy: 0.5)
@@ -85,8 +87,8 @@ final class LibraryColumnsTests: XCTestCase {
     @MainActor
     func testColumnsFollowTheWindowWidth() {
         let columns = LibraryColumnSet.default
-        XCTAssertEqual(self.columnsShown(columns, windowWidth: 910), [.artist, .title, .time, .bpm, .camelot])
-        XCTAssertEqual(self.columnsShown(columns, windowWidth: 1000), [.artist, .title, .genre, .time, .bpm, .camelot])
+        XCTAssertEqual(self.columnsShown(columns, windowWidth: 910), [.artist, .title, .rating, .bpm])
+        XCTAssertEqual(self.columnsShown(columns, windowWidth: 1000), [.artist, .title, .rating, .time, .bpm, .camelot])
         XCTAssertEqual(self.columnsShown(columns, windowWidth: 1240), columns.visible)
     }
 
@@ -102,7 +104,23 @@ final class LibraryColumnsTests: XCTestCase {
     func testStoredL2SetGainsCamelotAfterKey() throws {
         let stored = Data(#"{"visible":["artist","title","bpm","key","format"]}"#.utf8)
         let columns = try JSONDecoder().decode(LibraryColumnSet.self, from: stored)
-        XCTAssertEqual(columns.visible, [.artist, .title, .bpm, .key, .camelot, .format])
+        XCTAssertEqual(columns.visible, [.artist, .title, .rating, .bpm, .key, .camelot, .format])
+    }
+
+    func testSavedColumnsGainRatingOnce() throws {
+        let stored = Data(#"{"visible":["artist","title","genre","bpm"],"version":2}"#.utf8)
+        var columns = try JSONDecoder().decode(LibraryColumnSet.self, from: stored)
+        XCTAssertEqual(columns.visible, [.artist, .title, .rating, .genre, .bpm], "CAMELOT was hidden on purpose")
+        columns.toggle(.rating)
+        let decoded = try JSONDecoder().decode(LibraryColumnSet.self, from: JSONEncoder().encode(columns))
+        XCTAssertEqual(decoded.visible, [.artist, .title, .genre, .bpm])
+    }
+
+    func testRatingIsTheLastToHide() {
+        let minimum = [LibraryColumn.artist, .title, .rating].reduce(0) { $0 + $1.minimumWidth }
+        XCTAssertEqual(LibraryColumnSet.default.frames(width: minimum).map(\.0), [.artist, .title, .rating])
+        XCTAssertGreaterThanOrEqual(LibraryColumn.rating.minimumWidth, 63 + LibraryTrackTableView.cellInset * 2)
+        XCTAssertEqual(LibraryColumn.rating.sortColumn, .rating)
     }
 
     func testHiddenCamelotStaysHiddenAfterRoundTrip() throws {

@@ -57,6 +57,17 @@ final class LibraryController: ObservableObject {
         return engine
     }
 
+    /// The engine once a launch in progress has finished; nil when there is no library. Never creates one.
+    func openedEngine() async -> LibraryEngine? {
+        if self.state == .notConfigured {
+            await self.startIfConfigured()
+        }
+        if let opening = self.opening {
+            return try? await opening.value
+        }
+        return self.engine
+    }
+
     func makeBrowserModel(playlist: PlaylistManager) -> LibraryBrowserModel? {
         guard let engine = self.engine else { return nil }
         return LibraryBrowserModel(services: .live(engine), playlist: playlist, bookmarkStore: self.bookmarkStore)

@@ -75,6 +75,26 @@ final class LibraryStoreRekordboxTests: XCTestCase {
         XCTAssertEqual(track.beatGrid, Data([1]))
     }
 
+    func testRatingClickedDuringImportSurvives() async throws {
+        let store = T.makeStore(self, container: self.container)
+        let token = try await store.beginRekordboxSync(rootID: self.dj)
+        let snapshot = try await store.rekordboxSnapshot()
+        let collection = RekordboxCollection(productVersion: nil, tracks: [RekordboxTrack(
+            path: "/Music/DJ/a.mp3", size: 100, duration: nil, bpm: 126, tonality: "Fm", rating: 3, playCount: nil,
+            label: nil, remixer: nil, composer: nil, grouping: nil, mix: nil, beatGrid: []
+        )], droppedWithoutLocation: 0)
+        let plan = RekordboxImportPlanner.plan(collection, fileName: "collection.xml", sourceRootID: self.dj, library: snapshot)
+
+        try await store.setRating(5, rowIDs: [self.a])
+        try await store.applyRekordbox(plan, fileName: "collection.xml", stamp: self.stamp, token: token)
+
+        let track = try self.track(self.a)
+        XCTAssertEqual(track.rating, 5)
+        XCTAssertEqual(track.ratingSource, .user)
+        XCTAssertEqual(track.rekordboxRating, 3)
+        XCTAssertEqual(track.bpm, 126)
+    }
+
     func testApplyUpsertsSourceWithStampAndReport() async throws {
         let store = T.makeStore(self, container: self.container)
         let token = try await store.beginRekordboxSync(rootID: self.dj)

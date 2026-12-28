@@ -69,12 +69,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// `applicationWillTerminate`, so the library's tokens and saves must be settled first. Returns after
     /// `timeout` even if the engine is still stopping, so a stuck scan never blocks Quit.
     func shutDownLibrary(timeout: Duration = .seconds(3)) async {
-        guard let libraryController = self.libraryController else { return }
         let gate = ShutdownGate()
         await withCheckedContinuation { continuation in
             gate.continuation = continuation
             Task { @MainActor in
-                await libraryController.stop()
+                await self.hosts.ratings?.finish()
+                await self.libraryController?.stop()
                 gate.open()
             }
             Task { @MainActor in

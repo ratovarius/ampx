@@ -27,9 +27,11 @@ struct LibraryRow: Identifiable, Hashable, Sendable {
     var isAvailable: Bool
     let searchKey: String
     /// Beatgrid tempo variation in percent; nil without a grid (DJ mode § Track classes).
-    var tempoSpread: Double? = nil
+    var tempoSpread: Double?
     /// rekordbox phrase analysis is stored for this row.
     var hasPhrases = false
+    /// 0…5 stars; 0 is unrated.
+    var rating = 0
 
     /// A new playback occurrence each call: enqueuing the same row twice yields two playlist entries.
     func makeTrack() -> Track {
@@ -107,6 +109,8 @@ struct LibraryParseWrite: Sendable {
     let stat: LibraryStat
     let metadata: TrackMetadataLoader.Metadata
     let fingerprint: Data?
+    /// Only for an insert: after that the library is the source of the rating.
+    var initialRating: InitialRating?
 }
 
 /// Published by `LibraryStore` after every committed save (spec: "Change publication").

@@ -23,6 +23,12 @@ typedef NS_ERROR_ENUM(AmpXTagFileErrorDomain, AmpXTagFileError) {
 + (nullable NSArray<NSString *> *)otherKeysAtPath:(NSString *)path error:(NSError **)error;
 + (BOOL)writeFields:(NSDictionary<NSString *, NSString *> *)fields toPath:(NSString *)path error:(NSError **)error;
 
+/// Stars, 0–5: the popularimeter of mp3, wav and aif/aiff files, or a flac's `RATING`. Other containers are
+/// unsupported.
++ (nullable NSNumber *)readRatingAtPath:(NSString *)path error:(NSError **)error;
+/// 0 clears the rating; a file without one is then left untouched.
++ (BOOL)writeRating:(NSInteger)stars toPath:(NSString *)path error:(NSError **)error;
+
 @end
 
 NS_ASSUME_NONNULL_END

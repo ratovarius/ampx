@@ -242,6 +242,29 @@ final class LibraryModuleContentTests: XCTestCase {
 
     // MARK: - Menus
 
+    func testRowMenuRatesTheSelection() async throws {
+        let (first, controller, _) = try await self.readyContent()
+        _ = first
+        let ratings = TrackRatings(
+            controller: controller,
+            outside: OutsideRatingStore(fileURL: nil, writer: TagFileWriter(files: .live), ratingDelay: .seconds(60))
+        )
+        let content = LibraryModuleContent(
+            skin: ClassicModernSkin(), controller: controller, playlist: self.playlist, audioPlayer: nil,
+            panels: self.panels, defaults: self.defaults, ratings: ratings
+        )
+        content.frame = CGRect(origin: .zero, size: CGSize(width: 1000, height: 470))
+        self.contents.append(content)
+        await self.eventually { content.table.rows.count == 3 }
+        content.table.selection.selectAll(order: content.table.rows.prefix(2).map(\.id))
+        let menu = content.rowMenu(for: content.table.rows[0])
+        let four = try XCTUnwrap(menu.items.first { $0.title == "Rating" }?.submenu?.items[3])
+        _ = try (four.target as? NSObject)?.perform(XCTUnwrap(four.action))
+        XCTAssertEqual(content.table.rows.map { ratings.stars(for: $0.url) }, [4, 4, 0])
+        await ratings.finish()
+        await self.eventually { content.table.rows.map(\.rating) == [4, 4, 0] }
+    }
+
     func testRowMenuActsOnTheSelection() async throws {
         let content = await self.mixingContent()
         self.playlist.addTracks([Track(title: "Before", artist: "")])
@@ -512,7 +535,7 @@ final class LibraryModuleContentTests: XCTestCase {
 
     func testEngineErrorShowsErrorState() async throws {
         try FileManager.default.createDirectory(at: self.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try LibraryTestSchemaV4.makeContainer(url: self.storeURL)
+        _ = try LibraryTestSchemaV6.makeContainer(url: self.storeURL)
         self.flag.setHasRoots(true)
         let controller = self.makeController()
         let content = self.makeContent(controller: controller)
@@ -800,6 +823,72 @@ final class LibraryModuleContentTests: XCTestCase {
         content.footer.rekordboxButton.action?()
         XCTAssertFalse(content.reportView.isHidden)
         XCTAssertEqual(content.reportView.report?.matched, 3)
+    }
+
+    // MARK: - Ratings to import
+
+    private func button(_ toImport: Int, syncedAt date: Date = Date()) -> LibraryFooterView {
+        let footer = LibraryFooterView(skin: ClassicModernSkin())
+        footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 470)).footer
+        footer.update(
+            trackCount: 12345, totalDuration: 999 * 3600, progress: nil, missing: 1234, showingMissing: false,
+            rekordbox: .idle(lastSync: date), toImport: toImport
+        )
+        footer.layoutSubtreeIfNeeded()
+        return footer
+    }
+
+    func testFooterShowsTracksToImport() throws {
+        let date = try XCTUnwrap(Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: Date()))
+        XCTAssertEqual(self.button(7, syncedAt: date).rekordboxButton.label, "REKORDBOX 14:30 · 7 TO IMPORT")
+        XCTAssertEqual(self.button(0, syncedAt: date).rekordboxButton.label, "REKORDBOX 14:30")
+        XCTAssertEqual(LibraryFooterView.rekordboxText(.syncing, toImport: 7), "REKORDBOX SYNCING")
+    }
+
+    func testFooterFitsAt910Points() throws {
+        let earlier = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -40, to: Date()))
+        let footer = self.button(123, syncedAt: earlier)
+        let button = footer.rekordboxButton
+        let text = AmpXLabel(
+            text: button.label ?? "", color: .clear, fontSize: AmpXMetrics.keyLabelFontSize, weight: AmpXButton.keyLabelWeight
+        ).measuredSize(skin: ClassicModernSkin())
+        XCTAssertGreaterThanOrEqual(button.frame.width, text.width + 16)
+        XCTAssertLessThan(footer.missingButton.frame.maxX, button.frame.minX)
+        XCTAssertLessThan(button.frame.maxX, footer.rootsButton.frame.minX)
+        XCTAssertGreaterThan(footer.missingButton.frame.minX, footer.lampRect.maxX)
+        XCTAssertEqual(self.button(0).rekordboxButton.frame.width, 150)
+    }
+
+    func testFooterAndReportFollowTheTracksToImport() async {
+        let (content, states, root) = await self.rekordboxContent()
+        states.yield(self.syncedState(root, matched: 3))
+        await self.eventually { !content.footer.rekordboxButton.isHidden }
+        let (stream, pending) = AsyncStream.makeStream(of: [UUID: [String]].self)
+        content.attachRekordboxPending(stream)
+        pending.yield([root.id: ["/Music/DJ/a.mp3", "/Music/DJ/b.mp3"]])
+        await self.eventually { content.footer.rekordboxButton.label?.hasSuffix(" · 2 TO IMPORT") == true }
+        content.footer.rekordboxButton.action?()
+        XCTAssertEqual(content.reportView.entryLines, ["TO IMPORT IN REKORDBOX", "/Music/DJ/a.mp3", "/Music/DJ/b.mp3"])
+        pending.yield([:])
+        await self.eventually { content.footer.rekordboxButton.label?.contains("IMPORT") == false }
+    }
+
+    func testReportListsTracksToImport() {
+        let view = LibraryRekordboxReportView(skin: ClassicModernSkin())
+        var report = RekordboxSyncReport(fileName: "collection.xml")
+        report.unmatched = ["/Music/Old/a.mp3"]
+        view.show(report, toImport: ["/Music/DJ/new.flac"])
+        XCTAssertEqual(view.entryLines, [
+            "TO IMPORT IN REKORDBOX", "/Music/DJ/new.flac", "NOT IN ANY LIBRARY FOLDER", "/Music/Old/a.mp3",
+        ])
+        XCTAssertTrue(LibraryRekordboxReportView.headings.contains("TO IMPORT IN REKORDBOX"))
+    }
+
+    func testReportListsRatingsNotWritten() {
+        let view = LibraryRekordboxReportView(skin: ClassicModernSkin())
+        let tags = TagWriteReport(written: 0, skippedReadOnly: ["/r.mp3"], ratingsNotWritten: ["/r.mp3", "/s.flac"])
+        view.show(RekordboxSyncReport(fileName: "collection.xml"), tags: tags)
+        XCTAssertEqual(view.entryLines, ["TAGS NOT WRITTEN", "/r.mp3", "/s.flac"])
     }
 
     func testNoExportShowsNothing() async throws {

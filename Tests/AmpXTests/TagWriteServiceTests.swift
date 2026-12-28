@@ -1,4 +1,5 @@
 @testable import AmpX
+import os
 import SwiftData
 import XCTest
 
@@ -287,5 +288,175 @@ final class TagWriteServiceTests: XCTestCase {
         XCTAssertEqual(report.written, 1)
         XCTAssertEqual(try TagFileIO.read(url)[.key], "F#m")
         XCTAssertEqual(try TagFileIO.read(url)[.bpm], "128")
+    }
+
+    // MARK: - Star ratings (track ratings spec § The rating in the file)
+
+    /// A service writing real files; `delay` is how long it waits after the last click.
+    private func ratingService(delay: Duration = .milliseconds(50), counting log: EventLog? = nil) -> TagWriteService {
+        var access = TagFileAccess.live
+        if let log {
+            access.writeRating = { stars, url in
+                log.append("\(stars)")
+                try TagFileIO.writeRating(stars, to: url)
+            }
+        }
+        return TagWriteService(
+            store: self.h.store, scanner: self.h.scanner, files: access, settings: TagWriteSettings(defaults: self.defaults),
+            ratingDelay: delay
+        )
+    }
+
+    private func seedReal(_ fixture: String) throws -> (UUID, URL) {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Library")
+        let (id, url) = try self.seed(fixture, source: .fileTag)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent(fixture), to: url)
+        return (id, url)
+    }
+
+    func testRatingWrittenOnceForSeveralClicks() async throws {
+        let (id, url) = try self.seedReal("tagged-v24.mp3")
+        let log = EventLog()
+        let service = self.ratingService(delay: .milliseconds(300), counting: log)
+        for stars in [3, 4, 5] {
+            try await self.h.store.setRating(stars, rowIDs: [id])
+            service.requestRatingWrite(rowIDs: [id])
+        }
+        await service.waitUntilIdle()
+        XCTAssertEqual(log.events, ["5"])
+        XCTAssertEqual(try TagFileIO.readRating(url), 5)
+        XCTAssertFalse(service.isEnabled, "a rating is written whatever the rekordbox tag setting says")
+    }
+
+    func testUnsupportedFormatIsNotAFailure() async throws {
+        let (id, url) = try self.seedReal("tagged.m4a")
+        let before = try Data(contentsOf: url)
+        try await self.h.store.setRating(4, rowIDs: [id])
+        let service = self.ratingService()
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertEqual(service.lastReport()?.ratingsNotWritten ?? [], [])
+    }
+
+    func testReadOnlyFileKeepsLibraryRatingAndIsReported() async throws {
+        let (id, url) = try self.seedReal("tagged-v24.mp3")
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
+        try await self.h.store.setRating(4, rowIDs: [id])
+        let service = self.ratingService()
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(service.lastReport()?.ratingsNotWritten, [url.path])
+        XCTAssertEqual(try T.tracks(self.h.container).first?.history.rating, 4)
+
+        // A tag run keeps the list; writing the rating later clears it.
+        _ = await service.write(rowIDs: [], onlyDue: false)
+        XCTAssertEqual(service.lastReport()?.ratingsNotWritten, [url.path])
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(service.lastReport()?.ratingsNotWritten, [])
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+    }
+
+    func testFlushWritesWithoutWaiting() async throws {
+        let (id, url) = try self.seedReal("tagged.aiff")
+        try await self.h.store.setRating(4, rowIDs: [id])
+        let service = self.ratingService(delay: .seconds(60))
+        service.requestRatingWrite(rowIDs: [id])
+        service.halt()
+        await service.flushRatings()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+    }
+
+    func testRatingsLeftAtQuitAreWrittenAtTheNextLaunch() async throws {
+        let (id, url) = try self.seedReal("tagged.aiff")
+        try await self.h.store.setRating(4, rowIDs: [id])
+        let first = self.ratingService(delay: .seconds(60))
+        first.requestRatingWrite(rowIDs: [id])
+        first.halt()
+
+        let log = EventLog()
+        let second = self.ratingService(counting: log)
+        second.resumeRatingWrites()
+        await second.waitUntilIdle()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+
+        let third = self.ratingService(counting: log)
+        third.resumeRatingWrites()
+        await third.waitUntilIdle()
+        XCTAssertEqual(log.events, ["4"], "nothing is owed any more")
+    }
+
+    func testHaltedRatingRunStopsBetweenFiles() async throws {
+        let ids = try ["tagged.aiff", "tagged-v24.mp3", "tagged.flac"].map { try self.seedReal($0).0 }
+        try await self.h.store.setRating(4, rowIDs: Set(ids))
+        let log = EventLog()
+        var access = TagFileAccess.live
+        let box = OSAllocatedUnfairLock<TagWriteService?>(initialState: nil)
+        access.writeRating = { stars, url in
+            log.append("\(stars)")
+            try TagFileIO.writeRating(stars, to: url)
+            box.withLock { $0 }?.halt()
+        }
+        let service = TagWriteService(
+            store: self.h.store, scanner: self.h.scanner, files: access, settings: TagWriteSettings(defaults: self.defaults),
+            ratingDelay: .milliseconds(20)
+        )
+        box.withLock { $0 = service }
+        service.requestRatingWrite(rowIDs: Set(ids))
+        await service.waitUntilIdle()
+        XCTAssertEqual(log.events.count, 1)
+        await service.flushRatings()
+        for name in ["tagged.aiff", "tagged-v24.mp3", "tagged.flac"] {
+            XCTAssertEqual(try TagFileIO.readRating(self.h.rootURL.appendingPathComponent(name)), 4, name)
+        }
+        box.withLock { $0 = nil }
+    }
+
+    func testRatingGivenWhileTheDriveIsAwayIsWrittenWhenItReturns() async throws {
+        let (id, url) = try self.seedReal("tagged.aiff")
+        try await self.h.store.setRating(4, rowIDs: [id])
+        try await self.h.store.markUnavailable(id: self.h.rootID)
+        let service = self.ratingService()
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(try TagFileIO.readRating(url), 0)
+
+        let context = ModelContext(self.h.container)
+        try context.fetch(FetchDescriptor<LibraryRoot>()).forEach { $0.isAvailable = true }
+        try context.save()
+        service.resumeRatingWrites()
+        await service.waitUntilIdle()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
+    }
+
+    func testFlacRatingCanBeCleared() async throws {
+        let (id, url) = try self.seedReal("tagged.flac")
+        try TagFileIO.writeRating(4, to: url)
+        let service = self.ratingService()
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(try TagFileIO.readRating(url), 0)
+        XCTAssertEqual(service.lastReport()?.ratingsNotWritten ?? [], [])
+    }
+
+    func testUnchangedRatingDoesNotRewriteFile() async throws {
+        let (id, url) = try self.seedReal("tagged-v24.mp3")
+        try TagFileIO.writeRating(4, to: url)
+        try await self.h.store.setRating(4, rowIDs: [id])
+        let log = EventLog()
+        let service = self.ratingService(counting: log)
+        service.requestRatingWrite(rowIDs: [id])
+        await service.waitUntilIdle()
+        XCTAssertEqual(log.events, [])
+    }
+
+    func testReportSavedByAnEarlierVersionStillLoads() throws {
+        let old = Data(#"{"written":2,"skippedReadOnly":["/a.mp3"],"failed":[],"halfDouble":[]}"#.utf8)
+        let report = try JSONDecoder().decode(TagWriteReport.self, from: old)
+        XCTAssertEqual(report, TagWriteReport(written: 2, skippedReadOnly: ["/a.mp3"]))
     }
 }

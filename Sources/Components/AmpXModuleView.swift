@@ -243,7 +243,8 @@ final class AmpXModuleView: NSView {
         return true
     }
 
-    private static func files(in drag: NSDraggingInfo) -> [URL] {
+    /// The dragged files the Playlist can use.
+    static func files(in drag: NSDraggingInfo) -> [URL] {
         let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         return (urls ?? []).filter(PlaylistManager.canImport)
     }

@@ -19,6 +19,8 @@ struct LibraryEngineConfiguration: Sendable {
     var analysisSource: @Sendable () -> (any RekordboxAnalysisSource)? = { nil }
     /// The tag-writing setting. nil keeps tag writing off: only the app passes the user's settings.
     var tagWriteSettings: TagWriteSettings?
+    /// A new file's stars. None by default: only the app passes its own ratings store and reads tags.
+    var initialRating: @Sendable (URL, Data?) async -> InitialRating? = { _, _ in nil }
 
     static let liveAnalysisSource: @Sendable () -> (any RekordboxAnalysisSource)? = {
         RekordboxAnalysisAccess(defaults: .standard).resolve().map { RekordboxAnalysisDirectory(folder: $0) }
@@ -43,6 +45,8 @@ actor LibraryEngine {
     nonisolated let phraseSync: RekordboxPhraseSync
     /// Writes rekordbox data into file tags when the user turned it on (DJ mode spec Revision 2).
     nonisolated let tagWriter: TagWriteService
+    /// Lists ratings to import in rekordbox, beside each export (track ratings spec).
+    nonisolated let rekordboxExporter: RekordboxExporter
     private var watchedURLs: [UUID: URL] = [:]
     private var listener: Task<Void, Never>?
     private var pendingRewatches: [Task<Void, Never>] = []
@@ -60,6 +64,7 @@ actor LibraryEngine {
         bookmarkStore: SecurityScopedBookmarkStore
     ) {
         self.rekordbox = rekordbox
+        self.rekordboxExporter = RekordboxExporter(store: store)
         self.phraseSync = phraseSync
         self.tagWriter = tagWriter
         self.store = store
@@ -86,7 +91,10 @@ actor LibraryEngine {
         let container = try LibraryContainerFactory.make(url: configuration.storeURL)
         let store = LibraryStore(modelContainer: container, dependencies: configuration.storeDependencies(configuration.startupFlag))
         let index = await LibraryIndex(container: container, changes: store.changes(), timing: configuration.indexTiming)
-        let scanner = LibraryScanner(store: store, fileSystem: configuration.fileSystem, loadMetadata: configuration.loadMetadata)
+        let scanner = LibraryScanner(
+            store: store, fileSystem: configuration.fileSystem, loadMetadata: configuration.loadMetadata,
+            initialRating: configuration.initialRating
+        )
         let reference = WeakEngine()
         let watcher = LibraryWatcher(latency: configuration.watcherLatency) { event in
             // Never call back into the watcher synchronously from its queue.
@@ -124,12 +132,14 @@ actor LibraryEngine {
             tagWriter.requestAutomaticWrite()
         }
         await self.rekordbox.start()
+        await self.rekordboxExporter.start()
         await phraseSync.requestRun()
         for root in try await self.store.startAccessForAvailableRoots() {
             self.availableRoots.insert(root.id)
             self.watch(root)
             await self.scanner.requestScan(rootID: root.id)
         }
+        tagWriter.resumeRatingWrites()
     }
 
     // MARK: - Roots
@@ -211,6 +221,7 @@ actor LibraryEngine {
                 await task.value
             }
         }
+        await self.rekordboxExporter.waitUntilIdle()
     }
 
     func stop() async {
@@ -225,6 +236,9 @@ actor LibraryEngine {
         await self.rekordbox.waitUntilIdle()
         await self.phraseSync.waitUntilIdle()
         await self.tagWriter.waitUntilIdle()
+        // Before the ratings: writing many files can outlast the time the app has to quit.
+        await self.rekordboxExporter.stop()
+        await self.tagWriter.flushRatings()
         await self.watcher.stop()
         self.watchedURLs.removeAll()
         await self.index.stop()
@@ -241,6 +255,7 @@ actor LibraryEngine {
             let isAvailable = await (try? self.store.roots())?.first { $0.id == rootID }?.isAvailable ?? false
             if isAvailable, self.availableRoots.insert(rootID).inserted {
                 self.tagWriter.requestAutomaticWrite()
+                self.tagWriter.resumeRatingWrites()
             } else if !isAvailable {
                 self.availableRoots.remove(rootID)
             }

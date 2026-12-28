@@ -163,7 +163,3 @@ enum LibrarySchemaV3: VersionedSchema {
         }
     )
 }
-
-typealias LibraryRoot = LibrarySchemaV3.LibraryRoot
-typealias LibraryTrack = LibrarySchemaV3.LibraryTrack
-typealias RekordboxSource = LibrarySchemaV3.RekordboxSource
