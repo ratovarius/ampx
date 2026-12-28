@@ -15,7 +15,25 @@ struct RekordboxDatabaseRating: Sendable, Equatable {
     let stars: Int
 }
 
-/// The ratings in rekordbox's own database (direct ratings spec). The only code that knows its SQL.
+/// What rekordbox's database says about a track, except its beatgrid (direct sync spec).
+struct RekordboxDatabaseDetails: Sendable, Equatable {
+    /// As stored.
+    let path: String
+    let size: Int64?
+    let duration: Double?
+    /// nil before the track is analyzed.
+    let bpm: Double?
+    let tonality: String?
+    let rating, playCount: Int
+    let label, remixer, composer, grouping, mix: String?
+    let title, artist: String
+    let trackNumber, discNumber: Int
+    /// The `.DAT` file, from rekordbox's `share` folder: `/PIONEER/USBANLZ/…/ANLZ0000.DAT`.
+    let analysisPath: String?
+    let cues: [RekordboxCue]
+}
+
+/// Tracks and ratings in rekordbox's own database (direct ratings and direct sync specs). The only code that knows its SQL.
 struct RekordboxDatabase: Sendable {
     static let fileName = "master.db"
 
@@ -29,6 +47,72 @@ struct RekordboxDatabase: Sendable {
         let connection = try SQLCipherConnection(file: self.file, key: self.key, mode: .readOnly)
         try Self.recognise(connection)
         return try Self.tracks(connection)
+    }
+
+    /// Works while rekordbox is open.
+    func readTracks() throws(RekordboxDatabaseError) -> [RekordboxDatabaseDetails] {
+        let connection = try SQLCipherConnection(file: self.file, key: self.key, mode: .readOnly)
+        // One transaction, so no track has half of a change.
+        try connection.execute("begin")
+        try Self.recognise(connection)
+        let cues = try Self.cues(connection)
+        let rows = try connection.query(
+            """
+            select c.ID, c.FolderPath, c.FileSize, c.Length, c.BPM, k.ScaleName, c.Rating, c.DJPlayCount, l.Name, r.Name, o.Name,
+                g.Commnt, c.Subtitle, c.Title, a.Name, c.TrackNo, c.DiscNo, c.AnalysisDataPath
+            from djmdContent c
+                left join djmdKey k on k.ID = c.KeyID
+                left join djmdLabel l on l.ID = c.LabelID
+                left join djmdArtist r on r.ID = c.RemixerID
+                left join djmdArtist o on o.ID = c.ComposerID
+                left join djmdArtist a on a.ID = c.ArtistID
+                left join djmdColor g on g.ID = c.ColorID
+            where coalesce(c.rb_local_deleted, 0) = 0
+            """
+        )
+        try connection.execute("commit")
+        return rows.compactMap { row in
+            guard let id = row[0], let path = row[1] else { return nil }
+            func text(_ column: Int) -> String? {
+                row[column].flatMap { $0.isEmpty ? nil : $0 }
+            }
+            func number(_ column: Int) -> Int {
+                row[column].flatMap { Int($0) } ?? 0
+            }
+            return RekordboxDatabaseDetails(
+                path: path, size: row[2].flatMap { Int64($0) }, duration: row[3].flatMap { Double($0) },
+                bpm: number(4) > 0 ? Double(number(4)) / 100 : nil, tonality: text(5), rating: number(6), playCount: number(7),
+                label: text(8), remixer: text(9), composer: text(10), grouping: text(11), mix: text(12),
+                title: row[13] ?? "", artist: row[14] ?? "", trackNumber: number(15), discNumber: number(16),
+                analysisPath: text(17), cues: cues[id] ?? []
+            )
+        }
+    }
+
+    /// By track, in the order of their slots.
+    private static func cues(_ connection: SQLCipherConnection) throws(RekordboxDatabaseError) -> [String: [RekordboxCue]] {
+        var cues: [String: [RekordboxCue]] = [:]
+        for row in try connection.query(
+            "select ContentID, Kind, InMsec, OutMsec, Comment from djmdCue where coalesce(rb_local_deleted, 0) = 0"
+        ) {
+            guard let track = row[0], let slot = row[1].flatMap({ Int($0) }).flatMap(self.cueNumber),
+                  let start = row[2].flatMap({ Double($0) })
+            else { continue }
+            let end = row[3].flatMap { Double($0) }.flatMap { $0 > 0 ? $0 / 1000 : nil }
+            cues[track, default: []].append(
+                RekordboxCue(number: slot, type: end == nil ? 0 : 4, start: start / 1000, end: end, name: row[4] ?? "")
+            )
+        }
+        return cues.mapValues { $0.sorted { ($0.number, $0.start) < ($1.number, $1.start) } }
+    }
+
+    /// `djmdCue.Kind`: 0 is a memory cue, 1 to 3 are hot cues A to C, 5 to 9 are D to H.
+    private static func cueNumber(kind: Int) -> Int? {
+        switch kind {
+        case 0 ... 3: kind - 1
+        case 5 ... 9: kind - 2
+        default: nil
+        }
     }
 
     /// `decide` gets the ratings as they are, with the database held. Returns what was written.
@@ -118,14 +202,15 @@ struct RekordboxDatabase: Sendable {
     // MARK: - Structure
 
     private static let knownVersion = "6000"
-    /// SHA-256 of the `table.name type` lines of `djmdContent` and `agentRegistry`, in rekordbox 7.3.0.
-    private static let knownColumns = "2ad6933fb690328ce72be87dfcb109c8663efb7544c2772181058169879eb8e3"
+    private static let knownTables = ["djmdContent", "agentRegistry", "djmdCue", "djmdKey", "djmdLabel", "djmdArtist", "djmdColor"]
+    /// SHA-256 of the `table.name type` lines of `knownTables`, in rekordbox 7.3.0.
+    private static let knownColumns = "059d97e505511a1943d5842cecb0b924dc1324830aeb2694ed2c6de33bd8ec11"
 
     /// A trigger would change more than what AmpX writes, so a database with one is not known either.
     private static func recognise(_ connection: SQLCipherConnection) throws(RekordboxDatabaseError) {
         do {
             var columns: [String] = []
-            for table in ["djmdContent", "agentRegistry"] {
+            for table in self.knownTables {
                 columns += try connection.query("pragma table_info(\(table))").map { "\(table).\($0[1] ?? "") \($0[2] ?? "")" }
             }
             let hash = SHA256.hash(data: Data(columns.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()

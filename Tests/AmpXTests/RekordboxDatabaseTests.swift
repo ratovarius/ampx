@@ -56,6 +56,74 @@ final class RekordboxDatabaseTests: XCTestCase {
         try self.assertUnknown("create trigger t after update on djmdContent begin select 1; end")
         try self.assertUnknown("delete from agentRegistry where registry_id = 'localUpdateCount'")
         try self.assertUnknown("drop table djmdProperty")
+        try self.assertUnknown("alter table djmdCue add column New INTEGER")
+        try self.assertUnknown("drop table djmdColor")
+    }
+
+    // MARK: - Details
+
+    func testReadsEveryDetail() throws {
+        let database = try S.make(in: self.folder, tracks: [("1", "/Music/a.mp3", 4)])
+        let connection = try S.open(database)
+        try connection.execute("insert into djmdKey (ID, ScaleName) values ('k', 'Am')")
+        try connection.execute("insert into djmdLabel (ID, Name) values ('l', 'Label')")
+        try connection.execute("insert into djmdArtist (ID, Name) values ('a', 'Artist'), ('r', 'Remixer'), ('c', 'Composer')")
+        try connection.execute("insert into djmdColor (ID, Commnt) values ('1', 'Pink')")
+        try connection.execute(
+            """
+            update djmdContent set FileSize = 9000000000, Length = 361, BPM = 12750, KeyID = 'k', DJPlayCount = 7, LabelID = 'l',
+                ArtistID = 'a', RemixerID = 'r', ComposerID = 'c', ColorID = '1', Subtitle = 'Extended', TrackNo = 3, DiscNo = 2,
+                AnalysisDataPath = '/PIONEER/USBANLZ/ab/cd/ANLZ0000.DAT'
+            """
+        )
+        XCTAssertEqual(try database.readTracks(), [RekordboxDatabaseDetails(
+            path: "/Music/a.mp3", size: 9_000_000_000, duration: 361, bpm: 127.5, tonality: "Am", rating: 4, playCount: 7,
+            label: "Label", remixer: "Remixer", composer: "Composer", grouping: "Pink", mix: "Extended",
+            title: "Title", artist: "Artist", trackNumber: 3, discNumber: 2,
+            analysisPath: "/PIONEER/USBANLZ/ab/cd/ANLZ0000.DAT", cues: []
+        )])
+    }
+
+    func testMissingDetailsAreNil() throws {
+        let database = try S.make(in: self.folder, tracks: [("1", "/Music/a.mp3", nil)])
+        try S.open(database).execute("update djmdContent set BPM = 0, KeyID = '0', ColorID = '0', Subtitle = '', Title = null")
+        XCTAssertEqual(try database.readTracks(), [RekordboxDatabaseDetails(
+            path: "/Music/a.mp3", size: nil, duration: nil, bpm: nil, tonality: nil, rating: 0, playCount: 0,
+            label: nil, remixer: nil, composer: nil, grouping: nil, mix: nil,
+            title: "", artist: "", trackNumber: 0, discNumber: 0, analysisPath: nil, cues: []
+        )])
+    }
+
+    private func cues(_ values: [String]) throws -> [RekordboxCue] {
+        let database = try S.make(in: self.folder, tracks: [("1", "/a.mp3", 0), ("2", "/b.mp3", 0)])
+        let connection = try S.open(database)
+        for (index, value) in values.enumerated() {
+            try connection.execute(
+                "insert into djmdCue (ID, ContentID, Kind, InMsec, OutMsec, Comment, rb_local_deleted) values ('\(index)', '1', \(value))"
+            )
+        }
+        let tracks = try database.readTracks()
+        XCTAssertEqual(tracks.first { $0.path == "/b.mp3" }?.cues, [])
+        return try XCTUnwrap(tracks.first { $0.path == "/a.mp3" }).cues
+    }
+
+    func testReadsEveryCueSlot() throws {
+        let kinds = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+        let cues = try self.cues(kinds.map { "\($0), \($0)500, -1, null, 0" } + ["1, 9000, -1, 'deleted', 1", "0, 100, -1, 'first', 0"])
+        XCTAssertEqual(cues.map(\.number), [-1, -1, 0, 1, 2, 3, 4, 5, 6, 7])
+        XCTAssertEqual(cues.map(\.start), [0.1, 0.5, 1.5, 2.5, 3.5, 5.5, 6.5, 7.5, 8.5, 9.5])
+        XCTAssertEqual(cues.prefix(2).map(\.name), ["first", ""])
+        XCTAssertTrue(cues.allSatisfy { $0.type == 0 && $0.end == nil })
+    }
+
+    func testReadsALoop() throws {
+        XCTAssertEqual(try self.cues(["1, 5000, 9000, 'Loop', 0"]), [RekordboxCue(number: 0, type: 4, start: 5, end: 9, name: "Loop")])
+    }
+
+    func testDetailsSkipDeletedTracks() throws {
+        let database = try S.make(in: self.folder, tracks: [("1", "/a.mp3", 3), ("2", "/b.mp3", 4)])
+        try S.open(database).execute("update djmdContent set rb_local_deleted = 1 where ID = '2'")
+        XCTAssertEqual(try database.readTracks().map(\.path), ["/a.mp3"])
     }
 
     // MARK: - Writing

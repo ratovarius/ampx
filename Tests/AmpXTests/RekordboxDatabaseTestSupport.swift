@@ -28,6 +28,24 @@ enum RekordboxDatabaseTestSupport {
     VARCHAR(255), date_1 DATETIME, date_2 DATETIME, text_1 TEXT, text_2 TEXT, created_at DATETIME, updated_at DATETIME
     """
 
+    /// rekordbox's other tables that AmpX reads, by name; each ends with `commonColumns`.
+    private static let detailTables = [
+        ("djmdCue", """
+        ContentID VARCHAR(255), InMsec INTEGER, InFrame INTEGER, InMpegFrame INTEGER, InMpegAbs INTEGER, OutMsec INTEGER, OutFrame
+        INTEGER, OutMpegFrame INTEGER, OutMpegAbs INTEGER, Kind INTEGER, Color INTEGER, ColorTableIndex INTEGER, ActiveLoop INTEGER,
+        Comment VARCHAR(255), BeatLoopSize INTEGER, CueMicrosec INTEGER, InPointSeekInfo VARCHAR(255), OutPointSeekInfo VARCHAR(255),
+        ContentUUID VARCHAR(255)
+        """),
+        ("djmdKey", "ScaleName VARCHAR(255), Seq INTEGER"),
+        ("djmdLabel", "Name VARCHAR(255)"),
+        ("djmdArtist", "Name VARCHAR(255), SearchStr VARCHAR(255)"),
+        ("djmdColor", "ColorCode INTEGER, SortKey INTEGER, Commnt VARCHAR(255)"),
+    ]
+    private static let commonColumns = """
+    UUID VARCHAR(255), rb_data_status INTEGER, rb_local_data_status INTEGER, rb_local_deleted TINYINT(1), rb_local_synced
+    TINYINT(1), usn BIGINT, rb_local_usn BIGINT, created_at DATETIME, updated_at DATETIME
+    """
+
     static func make(in folder: URL, tracks: [(id: String, path: String, rating: Int?)] = []) throws -> RekordboxDatabase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let database = RekordboxDatabase(
@@ -38,6 +56,9 @@ enum RekordboxDatabaseTestSupport {
         _ = try connection.query("pragma journal_mode = wal")
         try connection.execute("create table djmdContent (\(self.contentColumns), primary key (ID))")
         try connection.execute("create table agentRegistry (\(self.registryColumns), primary key (registry_id))")
+        for (table, columns) in self.detailTables {
+            try connection.execute("create table \(table) (ID VARCHAR(255), \(columns), \(self.commonColumns), primary key (ID))")
+        }
         try connection.execute("create table djmdProperty (DBID VARCHAR(255) primary key, DBVersion VARCHAR(255))")
         try connection.execute("insert into djmdProperty values ('1', '6000')")
         try connection.execute("insert into agentRegistry (registry_id, int_1) values ('localUpdateCount', 100), ('other', 7)")
