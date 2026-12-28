@@ -77,7 +77,7 @@ AmpX never writes any other field, adds or deletes a row, or touches playlists.
 - **The three-way rule** moves out of `RekordboxImportPlanner` into a small function that both use.
 - **`RekordboxExporter`** leaves out changed tracks while the sync is on.
 - **No new library version:** `rekordboxRating` already holds what rekordbox last had.
-- **SQLCipher:** the official Swift package, pinned to 4.22.0, because the database is encrypted. It is AmpX's first package dependency. Its license (BSD) must be shown in AmpX. `docs/TECH_STACK.md` gets a line.
+- **SQLCipher** 4.22.0, because the database is encrypted. It is built from source like TagLib: the release build refuses to load the official prebuilt package. Its license (BSD) must be shown in AmpX. `docs/TECH_STACK.md` gets a line.
 - **The database key** is the same in every rekordbox installation and is published in open-source projects. AmpX's repository is public, so the key goes in a local build file that git ignores. A build without it only offers the XML.
 
 ## Checks
