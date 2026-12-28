@@ -14,20 +14,28 @@ enum RekordboxSyncStatus: Equatable, Sendable {
 struct RekordboxSyncState: Equatable, Sendable {
     let status: RekordboxSyncStatus
     let sources: [RekordboxSourceSnapshot]
+    /// The last import read directly from rekordbox; nil while that sync is off.
+    var direct: RekordboxSyncReport?
 }
 
 /// Finds a rekordbox export at the top level of each root after its scans, and imports it when it changed
-/// (rekordbox sync spec § `RekordboxSync`). Checks run as exclusive jobs in the scanner's FIFO, so they never
-/// overlap a scan. Failures reach only the console log, never the UI.
+/// (rekordbox sync spec § `RekordboxSync`). With the direct sync on, it imports what rekordbox itself holds instead.
+/// Checks run as exclusive jobs in the scanner's FIFO, so they never overlap a scan. Failures reach only the console log, never the UI.
 actor RekordboxSync {
     private let store: LibraryStore
     private let scanner: LibraryScanner
     private let fileSystem: any LibraryFileSystem
-    /// False for an export whose ratings are older than what rekordbox's database last said (direct ratings spec).
-    private let readsRatings: @Sendable (RekordboxFileStamp) async -> Bool
+    /// False for an export that has nothing newer than what was last read directly from rekordbox (direct sync spec).
+    private let readsExport: @Sendable (RekordboxFileStamp) async -> Bool
+    /// nil while the direct sync doesn't work.
+    private let directCollection: @Sendable () async throws -> RekordboxCollection?
 
     private var pending: Set<UUID> = []
     private var forced: Set<UUID> = []
+    private var isDirectPending = false
+    /// From the first request until `endDirect()`.
+    private var isDirectOn = false
+    private var directReport: RekordboxSyncReport?
     private var jobTask: Task<Void, Never>?
     private var listeners: [Task<Void, Never>] = []
     private var stopped = false
@@ -47,12 +55,14 @@ actor RekordboxSync {
         store: LibraryStore,
         scanner: LibraryScanner,
         fileSystem: any LibraryFileSystem,
-        readsRatings: @escaping @Sendable (RekordboxFileStamp) async -> Bool = { _ in true }
+        readsExport: @escaping @Sendable (RekordboxFileStamp) async -> Bool = { _ in true },
+        directCollection: @escaping @Sendable () async throws -> RekordboxCollection? = { nil }
     ) {
         self.store = store
         self.scanner = scanner
         self.fileSystem = fileSystem
-        self.readsRatings = readsRatings
+        self.readsExport = readsExport
+        self.directCollection = directCollection
     }
 
     /// Subscribes before returning, so the `finished` events of scans requested afterwards are seen.
@@ -92,6 +102,7 @@ actor RekordboxSync {
         self.listeners.forEach { $0.cancel() }
         self.listeners.removeAll()
         self.pending.removeAll()
+        self.isDirectPending = false
         for rootID in self.jobTokens.keys {
             await self.store.revokeRekordboxSync(rootID: rootID)
         }
@@ -108,6 +119,22 @@ actor RekordboxSync {
             self.forced.insert(rootID)
         }
         self.enqueueJobIfIdle()
+    }
+
+    /// Imports what rekordbox has now, for every folder.
+    func requestDirect() {
+        guard !self.stopped else { return }
+        self.isDirectOn = true
+        self.isDirectPending = true
+        self.enqueueJobIfIdle()
+    }
+
+    /// The direct sync stopped: a direct import still running writes nothing.
+    func endDirect() async {
+        self.isDirectOn = false
+        self.isDirectPending = false
+        self.directReport = nil
+        await self.publishIfIdle()
     }
 
     /// A root was added or relocated. After its next scan, every present export is checked again even if unchanged,
@@ -152,7 +179,7 @@ actor RekordboxSync {
     // MARK: - Jobs
 
     private func enqueueJobIfIdle() {
-        guard self.jobTask == nil, !self.pending.isEmpty, !self.stopped else { return }
+        guard self.jobTask == nil, !self.pending.isEmpty || self.isDirectPending, !self.stopped else { return }
         let scanner = self.scanner
         self.jobTask = Task { [self] in
             await scanner.performExclusive { await self.runJob() }
@@ -168,17 +195,24 @@ actor RekordboxSync {
     private func runJob() async {
         let requested = self.pending
         let forced = self.forced
+        let isDirect = self.isDirectPending
+        self.isDirectPending = false
         self.pending.removeAll()
         self.forced.removeAll()
         guard !self.stopped, let roots = try? await self.store.roots() else { return }
         defer { self.jobTokens.removeAll() }
-        for root in roots where requested.contains(root.id) && root.isAvailable {
+        let checked = roots.filter { (isDirect || requested.contains($0.id)) && $0.isAvailable }
+        // A direct import writes in every folder, also one whose drive is away.
+        for root in isDirect ? roots : checked {
             self.jobTokens[root.id] = try? await self.store.beginRekordboxSync(rootID: root.id)
         }
         guard !self.stopped else { return }
+        if isDirect {
+            await self.importDirect(roots)
+        }
 
         var due: [(root: LibraryRootSnapshot, file: LibraryTopLevelFile)] = []
-        for root in roots where self.jobTokens[root.id] != nil {
+        for root in checked where self.jobTokens[root.id] != nil {
             if let file = await self.discover(in: root.url) {
                 due.append((root, file))
             } else {
@@ -191,6 +225,14 @@ actor RekordboxSync {
         for (root, file) in due.sorted(by: { $0.file.stamp.modifiedAt < $1.file.stamp.modifiedAt }) {
             guard !self.stopped, !Task.isCancelled else { return }
             let source = sources[root.id]
+            guard await self.readsExport(file.stamp) else {
+                // Its folder still takes part in `AmpX for rekordbox.xml`, which needs a record of an export.
+                if let report = self.directReport, report.matched > 0, source?.isShown != true, let token = self.jobTokens[root.id] {
+                    let plan = RekordboxImportPlan(writes: [], report: report)
+                    try? await self.store.applyRekordbox(plan, fileName: file.name, stamp: file.stamp, token: token)
+                }
+                continue
+            }
             // An old export left beside the last one would bring back old ratings.
             if let imported = source?.stamp, file.stamp.modifiedAt < imported.modifiedAt {
                 syncLogger.info("\(file.name, privacy: .public) is older than the last import; ignored")
@@ -204,6 +246,35 @@ actor RekordboxSync {
             await self.importExport(file, root: root, roots: roots, token: token)
         }
         await self.publishState()
+    }
+
+    private func importDirect(_ roots: [LibraryRootSnapshot]) async {
+        defer { self.syncing = false }
+        do {
+            guard let collection = try await self.directCollection() else { return }
+            let caseSensitivity = await self.fileSystem.caseSensitivity(of: roots)
+            let library = try await self.store.rekordboxSnapshot(caseSensitivity: caseSensitivity)
+            let plan = await Task.detached(priority: .utility) {
+                RekordboxImportPlanner.plan(collection, fileName: "rekordbox", sourceRootID: nil, library: library, readsRatings: false)
+            }.value
+            guard self.isDirectOn, !self.stopped, !Task.isCancelled else { return }
+            if !plan.writes.isEmpty {
+                self.syncing = true
+                await self.publishState()
+            }
+            try await self.store.applyRekordbox(plan, tokens: Array(self.jobTokens.values))
+            guard self.isDirectOn else { return }
+            self.directReport = plan.report
+            syncLogger.info("Read rekordbox: \(plan.report.matched) matched, \(plan.report.updated) updated")
+            if !plan.writes.isEmpty {
+                await self.onImported?()
+            }
+        } catch LibraryStoreError.revokedToken, LibraryStoreError.unknownRoot {
+            // A folder was removed or moved meanwhile; the plan's matches were made with the old folders.
+            self.isDirectPending = self.isDirectOn && !self.stopped
+        } catch {
+            syncLogger.error("Cannot read rekordbox's data: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// The newest top-level `.xml` that sniffs as a rekordbox export; read errors skip a file.
@@ -253,11 +324,8 @@ actor RekordboxSync {
             let library = try await snapshot
             guard !self.stopped, !Task.isCancelled else { return }
             let name = file.name, rootID = root.id
-            let readsRatings = await self.readsRatings(file.stamp)
             let plan = await Task.detached(priority: .utility) {
-                RekordboxImportPlanner.plan(
-                    collection, fileName: name, sourceRootID: rootID, library: library, readsRatings: readsRatings
-                )
+                RekordboxImportPlanner.plan(collection, fileName: name, sourceRootID: rootID, library: library)
             }.value
             // Only a parsed export that matches something shows as syncing: failures and unrelated
             // collections never reach the UI.
@@ -306,7 +374,9 @@ actor RekordboxSync {
         } else {
             .idle(lastSync: present.compactMap(\.lastImportAt).max())
         }
-        let state = RekordboxSyncState(status: status, sources: sources.sorted { $0.rootID.uuidString < $1.rootID.uuidString })
+        let state = RekordboxSyncState(
+            status: status, sources: sources.sorted { $0.rootID.uuidString < $1.rootID.uuidString }, direct: self.directReport
+        )
         guard state != self.lastState else { return }
         self.lastState = state
         for continuation in self.subscribers.values {

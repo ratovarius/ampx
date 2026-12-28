@@ -77,6 +77,7 @@ actor RekordboxRatingSync {
     private var stopped = false
     private var onActiveChanged: (@Sendable (Bool) async -> Void)?
     private var onLibraryChanged: (@Sendable () async -> Void)?
+    private var onRead: (@Sendable () async -> Void)?
 
     init(store: LibraryStore, fileSystem: any LibraryFileSystem, configuration: RekordboxRatingSyncConfiguration) {
         self.store = store
@@ -91,6 +92,11 @@ actor RekordboxRatingSync {
     /// Called after stars from rekordbox changed the library's.
     func setOnLibraryChanged(_ handler: @escaping @Sendable () async -> Void) {
         self.onLibraryChanged = handler
+    }
+
+    /// Called after each run that read the ratings, while the sync works.
+    func setOnRead(_ handler: @escaping @Sendable () async -> Void) {
+        self.onRead = handler
     }
 
     /// Returns after the first run.
@@ -216,7 +222,7 @@ actor RekordboxRatingSync {
 
     private func run() async {
         guard self.current.isOn, self.current.problem != .undone, !self.stopped else { return }
-        var tookStars = false
+        var tookStars = false, didRead = false
         do {
             guard let folder = self.configuration.folder() else { throw RekordboxDatabaseError.cannotOpen("no folder") }
             let isScoped = folder.startAccessingSecurityScopedResource()
@@ -237,6 +243,7 @@ actor RekordboxRatingSync {
             let now = Date()
             self.configuration.settings.lastRead = now
             self.current.lastRead = now
+            didRead = true
             try self.checkIsOn()
             self.current.problem = nil
             self.current.waiting = plan.waiting
@@ -251,6 +258,9 @@ actor RekordboxRatingSync {
         await self.publish()
         if tookStars {
             await self.onLibraryChanged?()
+        }
+        if didRead, self.current.isActive {
+            await self.onRead?()
         }
     }
 
