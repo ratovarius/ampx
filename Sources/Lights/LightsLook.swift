@@ -63,6 +63,10 @@ struct LightsScene: Equatable, Sendable {
 }
 
 enum LightsNote {
+    /// Held in a pause: MH2's dots stop turning.
+    static let paused: UInt8 = 73
+    /// Held in a pause of Drop B, whose pattern shakes.
+    static let pausedDropB: UInt8 = 74
     static let downbeat: UInt8 = 60
     static let mix: UInt8 = 66
     static let bassSwap: UInt8 = 67

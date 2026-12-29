@@ -180,6 +180,40 @@ final class LightsTimelineTests: LightsTimelineTestCase {
         }
     }
 
+    /// Lightkey stops the dots and the pattern while 73 and 74 are held.
+    func testAPauseHoldsStillUntilItPlaysOn() {
+        for (sections, notes) in [
+            ([(1, .up)], [UInt8(73)]),
+            ([(1, .chorus), (5, .up), (9, .chorus)], [73, 74]),
+        ] as [([(Int, RekordboxPhraseKind)], [UInt8])] {
+            self.timeline = LightsTimeline()
+            let deck = self.phrased(sections)
+            let playing = self.run(4 ..< 10) { self.playing(deck, at: $0, host: $0) }
+            let paused = self.run(10 ..< 12) { self.still(.paused, host: $0) }
+            let resumed = self.run(12 ..< 13) { self.playing(deck, at: $0 - 2, host: $0) }
+            for note in [UInt8(73), 74] {
+                let isHeld = notes.contains(note)
+                XCTAssertTrue(self.hosts(.noteOn(note), playing).isEmpty)
+                XCTAssertEqual(self.hosts(.noteOn(note), paused).count, isHeld ? 1 : 0, "\(note)")
+                XCTAssertTrue(self.hosts(.noteOff(note), paused).isEmpty)
+                XCTAssertEqual(self.hosts(.noteOff(note), resumed).count, isHeld ? 1 : 0, "\(note)")
+            }
+            XCTAssertEqual(self.hosts(.noteOn(73), paused).first ?? 0, 10, accuracy: 0.03)
+            XCTAssertEqual(self.hosts(.noteOff(73), resumed).first ?? 0, 12, accuracy: 0.03)
+        }
+    }
+
+    func testAPauseWithoutALookHoldsNothing() {
+        XCTAssertEqual(self.run(0 ..< 2) { self.still(.paused, host: $0) }, [])
+    }
+
+    func testReleaseEndsThePauseNotes() {
+        let deck = self.phrased([(1, .up)])
+        _ = self.run(4 ..< 10) { self.playing(deck, at: $0, host: $0) }
+        _ = self.run(10 ..< 11) { self.still(.paused, host: $0) }
+        XCTAssertEqual(self.hosts(.noteOff(73), self.timeline.release(at: 11)).count, 1)
+    }
+
     func testNoGridSendsNoClock() {
         let deck = self.deck([(0, 120)])
         var bare = self.deck([(0, 120)])

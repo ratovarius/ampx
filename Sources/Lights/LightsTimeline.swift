@@ -99,6 +99,8 @@ struct LightsTimeline: Sendable {
     private var bassSwap = BassSwap.none
     /// The short notes that are on, and when they end.
     private var ending: [(note: UInt8, host: Double)] = []
+    /// Held in a pause: Stop only halts what Lightkey moves, not what the heads turn by themselves.
+    private var pauseNotes: [UInt8] = []
     private var stoppedAt: Double?
     private var lastSent = -Double.infinity
     private var transport = LightsMoment.Transport.stopped
@@ -116,6 +118,7 @@ struct LightsTimeline: Sendable {
         self.transport = moment.transport
         self.holds = moment.holds
         self.play(moment, at: host, until: limit, &messages)
+        self.holdStill(moment.transport == .paused, at: host, &messages)
         if moment.transport == .stopped {
             let stoppedAt = self.stoppedAt ?? host
             self.stoppedAt = stoppedAt
@@ -134,6 +137,7 @@ struct LightsTimeline: Sendable {
         var messages: [LightsMessage] = []
         self.transport = .stopped
         self.stop(at: host, &messages)
+        self.holdStill(false, at: host, &messages)
         self.goDark(at: host, &messages)
         for note in self.ending {
             self.append(.noteOff(note.note), at: host, &messages)
@@ -293,6 +297,21 @@ struct LightsTimeline: Sendable {
             self.show(scene, at: host, &messages)
         }
         self.send(.stop, at: host, &messages)
+    }
+
+    private mutating func holdStill(_ isPaused: Bool, at host: Double, _ messages: inout [LightsMessage]) {
+        let old = self.pauseNotes
+        self.pauseNotes = switch isPaused ? self.scene?.look : nil {
+        case nil: []
+        case .dropB: [LightsNote.paused, LightsNote.pausedDropB]
+        default: [LightsNote.paused]
+        }
+        for note in self.pauseNotes where !old.contains(note) {
+            self.send(.noteOn(note), at: host, &messages)
+        }
+        for note in old where !self.pauseNotes.contains(note) {
+            self.send(.noteOff(note), at: host, &messages)
+        }
     }
 
     private mutating func sendShort(_ note: UInt8, at host: Double, _ messages: inout [LightsMessage]) {

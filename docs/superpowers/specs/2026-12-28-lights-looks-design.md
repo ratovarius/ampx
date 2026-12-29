@@ -80,7 +80,10 @@ Approved by the user on 2026-12-28. Channel 1, velocity 127, all held. Notes 60 
 | 70 | **Fill**: from the fill's first beat to the section's end | Nothing happens |
 | 71 | **Psytrance**: the live track's genre is Psy-Trance, Psychedelic or Trance | Techno colors stay |
 | 72 | **Vocals** during a Break | Break continues |
+| 73, held | **Paused**, added 2026-12-29 with the user: MH2's dots stop turning | They go on turning in a pause |
+| 74, held | **Paused in Drop B**, with 73: MH1's pattern stops shaking | It goes on shaking in a pause |
 
+- 73 and 74 are held from Stop until the track plays again, with the look's note. Lightkey's cues for them are in `Lightkey Looks early swings.lightkeyproj`.
 - 69 and 70 are never held together. Build end wins.
 - 68 and 71 behave like the look notes: a pause keeps them, Stop releases them after 0.5 s.
 - **69 and 70 are held only while the clock runs** (approved by the user on 2026-12-29). Pause, Stop and a seek release them at once, because both cues strobe and Lightkey's steps stand still without a clock. They come back at the next bar line if they still apply.

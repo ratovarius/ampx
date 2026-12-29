@@ -128,15 +128,16 @@ final class LightsLookTests: LightsTimelineTestCase {
     /// Both accents strobe: they can't stay on while Lightkey's beat stands still.
     func testPauseStopAndSeekReleaseTheAccentAtOnce() {
         let deck = self.phrased([(1, .up), (33, .chorus)], genre: "Trance")
-        let moments: [(Double) -> LightsMoment] = [
-            { self.still(.paused, host: $0) }, { self.still(.stopped, host: $0) }, { self.playing(deck, at: $0 - 12, host: $0) },
+        let moments: [(after: (Double) -> LightsMoment, held: Set<UInt8>)] = [
+            ({ self.still(.paused, host: $0) }, [63, 71, 73]), ({ self.still(.stopped, host: $0) }, [63, 71]),
+            ({ self.playing(deck, at: $0 - 12, host: $0) }, [63, 71]),
         ]
-        for after in moments {
+        for (after, held) in moments {
             self.timeline = LightsTimeline()
             var messages = self.run(0.1 ..< 14.4) { self.playing(deck, at: $0, host: $0) }
             XCTAssertEqual(self.held(messages).last?.notes, [63, 69, 71])
             messages += self.run(14.4 ..< 14.5, after)
-            XCTAssertEqual(self.held(messages).last?.notes, [63, 71])
+            XCTAssertEqual(self.held(messages).last?.notes, held)
             XCTAssertEqual(self.hosts(.noteOff(69), messages).first ?? 0, 14.4, accuracy: 0.0201)
         }
     }
@@ -184,7 +185,7 @@ final class LightsLookTests: LightsTimelineTestCase {
         messages += self.timeline.advance(to: 2.01, self.still(.paused, host: 2.01))
         XCTAssertFalse(self.timeline.isIdle)
         messages += self.run(2.015 ..< 2.1) { self.still(.paused, host: $0) }
-        XCTAssertEqual(self.held(messages).last?.notes, [62])
+        XCTAssertEqual(self.held(messages).last?.notes, [62, 73])
         XCTAssertTrue(self.timeline.isIdle)
     }
 

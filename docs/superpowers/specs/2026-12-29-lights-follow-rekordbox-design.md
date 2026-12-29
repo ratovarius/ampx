@@ -107,12 +107,18 @@ One psytrance track played from rekordbox, with the real lights. The times come 
 
 | Measured | Result |
 |---|---|
-| AmpX's beat against the audible kick | About 40 ms early (two claps, about ±15 ms). No offset added |
-| Lightkey's steps after AmpX's beat, following AmpX | 14 to 54 ms, 9 steps |
-| Lightkey after AmpX's Stop | No more DMX changes after 0.1 s |
-| Finding the place after a resume | 1.7 to 4.5 s. Two faults: up to 0.2 s of silence was compared with the sound, and a resume too short to find left the remembered place behind. After the fix 1.5 to 1.7 s, simulated with the same track |
+| AmpX's beat against the kick, as seen and heard | 36 to 50 ms early. No offset added |
+| Flashes and colours against the kick | Drop B 13 ms early (80% between 27 early and 2 late), Drop A 5 ms early (80% between 18 early and 55 late, the late ones while rekordbox dropped blocks of sound) |
+| Drop A's 35° swing, sent on the kick over 0.3 s | Halfway after 0.4 s, done after 0.6 to 0.7 s: a beat and a half late |
+| Drop B's 15° swing, sent on the kick | Done after 0.4 s, just before the next kick |
+| Pause | Lightkey still after 0.1 s, the heads after 0.4 s. MH2's dots went on turning |
+| Finding the place after a pause | 1.7 to 4.5 s, now 1.7 to 2.2 s. Two faults: up to 0.2 s of silence was compared with the sound, and a resume too short to find left the remembered place behind |
 
-**Lightkey's beat source must be AmpX** (beat indicator > External > AmpX). In the filmed run it wasn't: Lightkey ran at its own 135 BPM under a 143 BPM track, also in the pause, and the lights looked late and slow. Check this first when the lights seem out of time.
+Two filmed runs with claps: the phone's sound is 87 to 90 ms after its picture, the same at both ends of a film. Tools: `~/ampx-spikes/lights-follow-rekordbox/tools`.
+
+**Changed with the user:** Drop A's swings start 1½ beats early, to arrive on the kick. In a pause AmpX holds the new notes 73 and 74, which stop MH2's dots and MH1's shake. Both need the project `Lightkey Looks early swings.lightkeyproj`.
+
+**Lightkey's beat source must be AmpX** (beat indicator > External > AmpX). In the first filmed run it wasn't: Lightkey ran at its own 135 BPM under a 143 BPM track, also in the pause, and the lights looked late and slow. Check this first when the lights seem out of time.
 
 ## Checks
 
