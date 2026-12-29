@@ -657,4 +657,30 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.status.plan?.reason, .notInLibrary(.next))
         XCTAssertEqual(self.status.next?.title, "Outsider")
     }
+
+    // MARK: - Vocals (better mixes spec § Vocal clashes)
+
+    private func singing(_ track: Track, _ stretch: ClosedRange<Double>) throws {
+        let url = try XCTUnwrap(track.url)
+        self.library.tracks[url]?.track.vocals = [VocalStretch(start: stretch.lowerBound, end: stretch.upperBound)]
+    }
+
+    func testArmsAMovedMix() async throws {
+        try self.singing(self.a, 335 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        await self.start([self.a, self.b], at: 289)
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+        await self.at(291)
+        XCTAssertEqual(self.preparedStarts, [300])
+        await self.at(299.2)
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+    }
+
+    func testMixNowShowsTheOverlap() async throws {
+        try self.singing(self.a, 100 ... 200)
+        try self.singing(self.b, 0 ... 60)
+        await self.startAndMixNow([self.a, self.b])
+        XCTAssertEqual(self.deck.prepared.first?.plan.vocals, .overlap)
+        XCTAssertEqual(self.coordinator.status.plan?.vocals, .overlap)
+    }
 }

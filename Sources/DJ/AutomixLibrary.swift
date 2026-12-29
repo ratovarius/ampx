@@ -49,7 +49,8 @@ struct LibraryEngineAutomixLibrary: AutomixLibrary {
             MixGrid(segments: $0, duration: total, shift: EncoderPadding.seconds(for: url))
         }
         let phrases = data?.phrases.flatMap(RekordboxAnalysisFile.unpack)
-        return (row, AutomixTrack(duration: total, trackClass: row.trackClass, grid: grid, phrases: phrases))
+        let vocals = data?.vocals.flatMap(RekordboxSoundAnalysis.unpackVocals)
+        return (row, AutomixTrack(duration: total, trackClass: row.trackClass, grid: grid, phrases: phrases, vocals: vocals))
     }
 
     /// How loud rekordbox plays the file; nil when it isn't in the library or has no level.

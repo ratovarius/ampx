@@ -256,4 +256,25 @@ final class AutomixReadoutTests: XCTestCase {
         XCTAssertEqual(clock(.mixing, status.next, 20, 1.024).tempo(.playing) ?? 0, 128, accuracy: 1e-9)
         XCTAssertEqual(clock(.mixing, status.next, 20, 1.024).tempo(.next) ?? 0, 128, accuracy: 1e-9)
     }
+
+    /// Better mixes spec § Vocal clashes.
+    func testVocalTexts() {
+        let mixing = "TEMPO MATCHED 129.0 → 128.0"
+        for (vocals, planned, isWarning, during) in [
+            (MixVocals.moved(bars: 32), "MOVED 32 BARS EARLIER: VOCALS", false, mixing),
+            (.shortened(bars: 8), "SHORTENED TO 8 BARS: VOCALS", false, mixing),
+            (.overlap, "VOCALS OVERLAP", true, "VOCALS OVERLAP"),
+        ] {
+            var plan = self.beatmatched()
+            plan.vocals = vocals
+            let before = self.readout(plan: plan, at: 270)
+            XCTAssertEqual(before.detail, planned)
+            XCTAssertEqual(before.isWarning, isWarning)
+            XCTAssertEqual(before.lamp, .on)
+            XCTAssertEqual(before.lampText, "BEATMATCHED")
+            let mix = self.readout(.mixing, plan: plan, at: 335)
+            XCTAssertEqual(mix.detail, during)
+            XCTAssertEqual(mix.isWarning, isWarning)
+        }
+    }
 }

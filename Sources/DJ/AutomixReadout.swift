@@ -24,7 +24,7 @@ struct AutomixReadout: Equatable, Sendable {
     }
 
     private var isEasing = false
-    /// Whether `detail` says why the mix isn't beat-matched.
+    /// Whether `detail` says why the mix isn't beat-matched, or that its vocals overlap.
     private(set) var isWarning = false
 
     init(clock: MixClock) {
@@ -85,6 +85,17 @@ struct AutomixReadout: Equatable, Sendable {
                 let tempo = "NEXT TEMPO \(Self.percent((rate - 1) * 100))"
                 self.detail = Self.key(clock.status).map { "\($0) · \(tempo)" } ?? tempo
             }
+        }
+        switch plan.vocals {
+        case .overlap:
+            self.detail = "VOCALS OVERLAP"
+            self.isWarning = true
+        case let .moved(bars) where !isMixing:
+            self.detail = "MOVED \(bars) BARS EARLIER: VOCALS"
+        case let .shortened(bars) where !isMixing:
+            self.detail = "SHORTENED TO \(bars) BARS: VOCALS"
+        case .moved, .shortened, nil:
+            break
         }
         self.filled = progress * Double(self.cells)
         self.setEasing(clock)
