@@ -56,10 +56,9 @@ final class AutomixWaveformView: AutomixDisplayView {
         self.updateWaveforms()
     }
 
-    /// Hidden, it finishes nothing new but keeps what it has.
     private func updateWaveforms() {
         let urls = [self.clock?.status.now?.url, self.clock?.status.next?.url].compactMap(\.self)
-        self.waveforms.keep(self.isVisible ? urls : urls.filter { self.waveforms.peaks(for: $0) != nil })
+        self.waveforms.keep(urls, for: .automix, isVisible: self.isVisible)
     }
 
     // MARK: - Motion

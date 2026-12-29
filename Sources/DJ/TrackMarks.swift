@@ -16,6 +16,10 @@ struct TrackMarks: Equatable, Sendable {
     /// Empty without rekordbox's sections.
     let sections: [Section]
 
+    init(_ track: AutomixTrack) {
+        self.init(grid: track.grid, phrases: track.phrases, vocals: track.vocals, duration: track.duration)
+    }
+
     init(grid: MixGrid?, phrases: RekordboxPhraseAnalysis?, vocals: [VocalStretch]?, duration: Double) {
         self.vocals = (vocals ?? [])
             .filter { $0.start < duration }

@@ -42,6 +42,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         }
     }
 
+    /// The Player and the Automix window measure each file once.
+    private let waveforms = WaveformStore()
+
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.
@@ -634,7 +637,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     }
 
     private func makeAutomixContent() -> AutomixModuleContent {
-        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer, waveforms: self.waveforms)
         if let libraryController = self.libraryController {
             content.follow(rekordboxData: libraryController.$hasRekordboxData.eraseToAnyPublisher())
         }

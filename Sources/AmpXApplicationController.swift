@@ -19,6 +19,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     private var rehearsalCaptionCancellable: AnyCancellable?
     private var levelObservations: Set<AnyCancellable> = []
     private var mixDataTask: Task<Void, Never>?
+    private var playingMarks: PlayingTrackMarks?
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
 
@@ -411,6 +412,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             clock: Self.isRunningUnderTest ? .manual : .live
         )
         self.hosts.automix = self.automix
+        self.playingMarks = PlayingTrackMarks(tracks: self.audioPlayer.$currentTrack.eraseToAnyPublisher()) {
+            libraryController?.engine.map { LibraryEngineAutomixLibrary(engine: $0) }
+        }
         self.hosts.onAddLibraryFolder = { [weak self] in self?.addLibraryFolder(nil) }
         if let automix = self.automix {
             let rehearsal = RehearsalCoordinator(
@@ -454,12 +458,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// What plays follows an import's levels and vocals without a restart.
     private func followMixData() {
         self.audioPlayer.reloadRekordboxLevel()
+        self.playingMarks?.reload()
         guard let engine = self.libraryController?.engine else { return }
         self.mixDataTask?.cancel()
         self.mixDataTask = Task { [weak self] in
             for await _ in await engine.mixFeatures.updates() {
                 self?.audioPlayer.reloadRekordboxLevel()
                 self?.automix?.libraryDataChanged()
+                self?.playingMarks?.reload()
             }
         }
     }
