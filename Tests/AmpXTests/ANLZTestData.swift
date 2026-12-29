@@ -61,6 +61,36 @@ enum ANLZTestData {
         return self.file([self.section("PCOB", headerLength: 12, body: [0, 0, 0, 0]), self.section("PSSI", headerLength: 32, body: body)])
     }
 
+    /// A `.2EX` with one certainty byte (0 to 4) for each vocal step.
+    static func ex2(vocals: [UInt8], sampleRate: UInt16 = 22050, count: Int? = nil) -> Data {
+        let header = self.u32Bytes(1024) + self.u16Bytes(sampleRate) + self.u16Bytes(1) + self.u32Bytes(UInt32(count ?? vocals.count))
+        return self.file([
+            self.section("PWVC", headerLength: 14, body: [0, 0, 0, 80, 0, 107, 0, 113]),
+            self.section("PVDI", headerLength: 24, body: header + vocals),
+        ])
+    }
+
+    /// A `.3EX` whose sound numbers are written as rekordbox does: a mix of 64-bit and 32-bit floats.
+    static func ex3(d6: [Double]) -> Data {
+        var bytes: [UInt8] = [0x81] + self.key("embedding") + [0x83] + self.key("d4") + [0xCB]
+        bytes += withUnsafeBytes(of: 343.5.bitPattern.bigEndian, Array.init)
+        bytes += self.key("d5") + [0x91, 0x92, 0x01, 0xC3]
+        bytes += self.key("d6") + [0xDC] + self.u16Bytes(UInt16(d6.count))
+        for (index, value) in d6.enumerated() {
+            if index.isMultiple(of: 3) {
+                bytes += [0xCA] + self.u32Bytes(Float(value).bitPattern)
+            } else {
+                bytes += [0xCB] + withUnsafeBytes(of: value.bitPattern.bigEndian, Array.init)
+            }
+        }
+        return Data(bytes)
+    }
+
+    /// A short MessagePack string.
+    static func key(_ text: String) -> [UInt8] {
+        [0xA0 | UInt8(text.utf8.count)] + Array(text.utf8)
+    }
+
     static func file(_ sections: [[UInt8]]) -> Data {
         let headerLength = 28
         let total = headerLength + sections.reduce(0) { $0 + $1.count }

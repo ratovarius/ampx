@@ -137,7 +137,7 @@ enum RekordboxAnalysisFile {
 
     /// The first section with `code`, as its bytes from the section start (indexed from 0). Sections follow the file header, whose
     /// length is at bytes 4–7; each has a 4-byte code, a header length and a total length.
-    private static func section(_ code: String, in bytes: [UInt8]) -> [UInt8]? {
+    static func section(_ code: String, in bytes: [UInt8]) -> [UInt8]? {
         guard bytes.count >= 12 else { return nil }
         let wanted = Array(code.utf8)
         var offset = Int(self.u32(bytes[...], 4))
@@ -152,12 +152,12 @@ enum RekordboxAnalysisFile {
         return nil
     }
 
-    private static func u16(_ bytes: [UInt8], _ offset: Int) -> UInt16 {
+    static func u16(_ bytes: [UInt8], _ offset: Int) -> UInt16 {
         UInt16(bytes[offset]) << 8 | UInt16(bytes[offset + 1])
     }
 
     /// Reads relative to the slice's start.
-    private static func u32(_ bytes: ArraySlice<UInt8>, _ offset: Int) -> UInt32 {
+    static func u32(_ bytes: ArraySlice<UInt8>, _ offset: Int) -> UInt32 {
         let base = bytes.startIndex + offset
         return (0 ..< 4).reduce(UInt32(0)) { $0 << 8 | UInt32(bytes[base + $1]) }
     }
