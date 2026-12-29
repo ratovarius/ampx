@@ -534,6 +534,18 @@ final class AutomixCoordinatorTests: XCTestCase {
 
     // MARK: - Status (Automix window spec § How it fits the code)
 
+    func testStatusCarriesVocals() async throws {
+        let url = try XCTUnwrap(self.a.url)
+        let known = try XCTUnwrap(self.library.tracks[url])
+        let vocals = [VocalStretch(start: 30, end: 60)]
+        self.library.tracks[url] = (known.row, AutomixTrack(
+            duration: 375, trackClass: .steady, grid: known.track.grid, phrases: nil, vocals: vocals
+        ))
+        await self.start([self.a, self.b], at: 100)
+        XCTAssertEqual(self.status.now?.marks.vocals, vocals)
+        XCTAssertEqual(self.status.next?.marks, TrackMarks.empty)
+    }
+
     private var status: AutomixStatus {
         self.coordinator.status
     }

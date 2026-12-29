@@ -96,7 +96,8 @@ final class AutomixCoordinator: ObservableObject {
                 grid: self.track.grid,
                 duration: self.track.duration,
                 phrases: self.track.phrases,
-                genre: self.row?.genre
+                genre: self.row?.genre,
+                vocals: self.track.vocals
             )
         }
     }
