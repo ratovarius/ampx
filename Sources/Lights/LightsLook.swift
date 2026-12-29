@@ -26,8 +26,13 @@ enum LightsAccent: UInt8, Sendable {
 /// What the lights show at one beat of a track.
 struct LightsScene: Equatable, Sendable {
     let look: LightsLook
-    let accent: LightsAccent?
+    var accent: LightsAccent?
     let isPsytrance: Bool
+
+    /// The notes held for it.
+    var notes: [UInt8] {
+        [self.look.rawValue] + (self.accent.map { [$0.rawValue] } ?? []) + (self.isPsytrance ? [LightsNote.psytrance] : [])
+    }
 
     private static let psytranceGenres = ["psy-trance", "psychedelic", "trance"]
     private static let buildEndBeats = 8

@@ -61,9 +61,9 @@ final class LightsLookTests: LightsTimelineTestCase {
     }
 
     func testLookChangesOnThePhraseBeat() {
-        let deck = self.phrased([(1, .intro), (33, .up), (65, .chorus)])
+        let deck = self.phrased([(1, .intro), (33, .up), (65, .down)])
         let messages = self.run(0.1 ..< 34) { self.playing(deck, at: $0, host: $0) }
-        for (host, new, old) in [(16.0, UInt8(63), UInt8(62)), (32.0, 64, 63)] {
+        for (host, new, old) in [(16.0, UInt8(63), UInt8(62)), (32.0, 65, 63)] {
             let together = messages.filter { abs($0.host - host) < 1e-6 }.map(\.kind)
             XCTAssertEqual(together, [.clock, .noteOn(new), .noteOff(old), .noteOn(60)])
         }
@@ -88,7 +88,7 @@ final class LightsLookTests: LightsTimelineTestCase {
     }
 
     func testExactlyOneLookIsHeld() {
-        let a = self.phrased([(1, .intro), (9, .up), (17, .chorus)])
+        let a = self.phrased([(1, .intro), (9, .up), (17, .chorus), (25, .chorus)], fills: [1: 11, 2: 21, 3: 29])
         let b = self.phrased([(1, .intro), (17, .down), (33, .chorus)])
         let mix = Mix(a: a, b: b, rate: 1, kind: .beatmatched(rate: 1, transition: .bassSwap))
         let bare = self.bare()
@@ -101,8 +101,64 @@ final class LightsLookTests: LightsTimelineTestCase {
         }
         for (host, notes) in self.held(messages) {
             XCTAssertEqual(notes.intersection(self.looks).count, 1, "\(notes) at \(host)")
+            XCTAssertFalse(notes.isSuperset(of: [69, 70]), "at \(host)")
         }
+        XCTAssertTrue(Set(messages.map(\.kind)).isSuperset(of: [.noteOn(68), .noteOn(69), .noteOn(70)]))
         XCTAssertEqual(Set(messages.map(\.kind)).intersection([.noteOn(61), .noteOn(62), .noteOn(63), .noteOn(64), .noteOn(65)]).count, 5)
+    }
+
+    // MARK: - Accents
+
+    func testBuildEndLeadsIntoTheDrop() {
+        let deck = self.phrased([(1, .up), (33, .chorus), (65, .chorus)])
+        let messages = self.run(0.1 ..< 34) { self.playing(deck, at: $0, host: $0) }
+        XCTAssertEqual(self.hosts(.noteOn(69), messages).map { ($0 * 1000).rounded() }, [12000])
+        let drop = messages.filter { abs($0.host - 16) < 1e-6 }.map(\.kind)
+        XCTAssertEqual(drop, [.clock, .noteOn(64), .noteOff(63), .noteOff(69), .noteOn(60)])
+        let second = messages.filter { abs($0.host - 32) < 1e-6 }.map(\.kind)
+        XCTAssertEqual(second, [.clock, .noteOn(68), .noteOff(64), .noteOn(60)])
+    }
+
+    /// Both accents strobe: they can't stay on while Lightkey's beat stands still.
+    func testPauseStopAndSeekReleaseTheAccentAtOnce() {
+        let deck = self.phrased([(1, .up), (33, .chorus)], genre: "Trance")
+        let moments: [(Double) -> LightsMoment] = [
+            { self.still(.paused, host: $0) }, { self.still(.stopped, host: $0) }, { self.playing(deck, at: $0 - 12, host: $0) },
+        ]
+        for after in moments {
+            self.timeline = LightsTimeline()
+            var messages = self.run(0.1 ..< 14.4) { self.playing(deck, at: $0, host: $0) }
+            XCTAssertEqual(self.held(messages).last?.notes, [63, 69, 71])
+            messages += self.run(14.4 ..< 14.5, after)
+            XCTAssertEqual(self.held(messages).last?.notes, [63, 71])
+            XCTAssertEqual(self.hosts(.noteOff(69), messages).first ?? 0, 14.4, accuracy: 0.0201)
+        }
+    }
+
+    /// Lightkey's sequences only fall on the beat when their note does.
+    func testAccentWaitsForTheBeatAfterASeek() {
+        let deck = self.phrased([(1, .up), (33, .chorus)])
+        let messages = self.run(12.7 ..< 16.5) { self.playing(deck, at: $0, host: $0) }
+        XCTAssertEqual(self.hosts(.noteOn(63), messages), [12.7])
+        XCTAssertEqual(self.hosts(.noteOn(69), messages).map { ($0 * 1000).rounded() }, [14000])
+    }
+
+    func testNotesNeverComeEarly() {
+        let deck = self.phrased([(1, .chorus), (17, .chorus), (33, .up), (65, .chorus)], fills: [1: 29])
+        // Easing back to its own tempo, a little slower at every step.
+        func file(_ host: Double) -> (time: Double, rate: Double) {
+            host < 40 ? (host * 1.04 - host * host * 0.0005, 1.04 - host * 0.001) : (40.8 + host - 40, 1)
+        }
+        let messages = self.run(0.1 ..< 36) { self.playing(deck, at: file($0).time, rate: file($0).rate, host: $0) }
+        let clocks = Set(self.hosts(.clock, messages))
+        for (note, beats) in [(UInt8(68), [16.0, 64]), (69, [56]), (70, [28])] {
+            let hosts = self.hosts(.noteOn(note), messages)
+            XCTAssertTrue(clocks.isSuperset(of: hosts), "\(note)")
+            XCTAssertEqual(hosts.count, note == 68 ? 1 : beats.count, "\(note)")
+            for (host, beat) in zip(hosts, beats) {
+                XCTAssertEqual(file(host).time, beat / 2, accuracy: 0.001, "\(note)")
+            }
+        }
     }
 
     // MARK: - Pause and stop
@@ -128,13 +184,14 @@ final class LightsLookTests: LightsTimelineTestCase {
 
     func testStopReleasesEverythingAfterTheGrace() {
         let mix = Mix(
-            a: self.phrased([(1, .chorus)]), b: self.deck([(0, 120)]), rate: 1, kind: .beatmatched(rate: 1, transition: .bassSwap)
+            a: self.phrased([(1, .chorus)], genre: "Trance"), b: self.deck([(0, 120)]), rate: 1,
+            kind: .beatmatched(rate: 1, transition: .bassSwap)
         )
         var messages = self.run(0.1 ..< 10) { mix.moment($0, switched: false) }
-        XCTAssertEqual(self.held(messages).last?.notes, [64, 66])
+        XCTAssertEqual(self.held(messages).last?.notes, [64, 66, 71])
         messages += self.run(10 ..< 10.45) { self.still(.stopped, host: $0) }
         XCTAssertEqual(self.hosts(.stop, messages).first ?? 0, 10, accuracy: 0.0201)
-        XCTAssertEqual(self.held(messages).last?.notes, [64, 66])
+        XCTAssertEqual(self.held(messages).last?.notes, [64, 66, 71])
         XCTAssertFalse(self.timeline.isIdle)
         messages += self.run(10.45 ..< 10.6) { self.still(.stopped, host: $0) }
         XCTAssertEqual(self.held(messages).last?.notes, [])
@@ -158,10 +215,11 @@ final class LightsLookTests: LightsTimelineTestCase {
 
     func testReleaseLeavesNothingHeld() {
         let mix = Mix(
-            a: self.deck([(0, 120)]), b: self.deck([(0, 120)]), rate: 1, kind: .beatmatched(rate: 1, transition: .bassSwap)
+            a: self.deck([(0, 120)]), b: self.phrased([(1, .up), (25, .chorus)], genre: "Trance"), rate: 1,
+            kind: .beatmatched(rate: 1, transition: .bassSwap)
         )
         var messages = self.run(0.1 ..< 16.01) { mix.moment($0, switched: false) }
-        XCTAssertEqual(self.held(messages).last?.notes, [62, 66, 67])
+        XCTAssertEqual(self.held(messages).last?.notes, [60, 63, 66, 67, 69, 71])
         messages += self.timeline.release(at: 16.03)
         XCTAssertEqual(self.held(messages).last?.notes, [])
         XCTAssertEqual(self.hosts(.stop, messages), [16.03])
@@ -186,6 +244,19 @@ final class LightsLookTests: LightsTimelineTestCase {
         // B's break starts on the switch.
         XCTAssertEqual(self.hosts(.noteOn(65), messages).first ?? 0, 16, accuracy: 1e-6)
         XCTAssertEqual(self.hosts(.noteOff(64), messages).count, 1)
+    }
+
+    func testMixSwitchesTheWholeScene() {
+        let mix = Mix(
+            a: self.phrased([(1, .chorus), (65, .down)], fills: [0: 29], genre: "Trance"),
+            b: self.phrased([(1, .intro), (17, .down)], genre: "Techno"), rate: 1,
+            kind: .beatmatched(rate: 1, transition: .bassSwap)
+        )
+        let messages = self.run(0.1 ..< 23) { mix.moment($0, switched: $0 >= 16.03) }
+        XCTAssertEqual(self.held(messages.filter { $0.host < 15.999 }).last?.notes, [64, 66, 70, 71])
+        let after = self.held(messages).filter { $0.host >= 15.999 }.map { $0.notes.intersection([62, 63, 64, 65, 68, 69, 70, 71]) }
+        XCTAssertTrue(after.allSatisfy { $0 == [65] }, "\(after)")
+        XCTAssertEqual(self.hosts(.noteOff(70), messages).map { ($0 * 1000).rounded() }, [16000])
     }
 
     func testBassSwapOnlyInABassSwap() {

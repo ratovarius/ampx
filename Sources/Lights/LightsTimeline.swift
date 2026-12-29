@@ -83,7 +83,8 @@ struct LightsTimeline: Sendable {
     }
 
     private var run: Run?
-    private var look: LightsLook?
+    /// What the held notes show.
+    private var scene: LightsScene?
     private var holdsMix = false
     /// Of the running mix.
     private var bassSwap = BassSwap.none
@@ -142,7 +143,7 @@ struct LightsTimeline: Sendable {
         self.followMix(clock.status, at: host, &messages)
         guard let grid = live.grid else {
             self.stop(at: host, &messages)
-            self.show(.home, at: host, &messages)
+            self.show(LightsScene(deck: live, beat: 0), at: host, &messages)
             return
         }
         if let run = self.run?.following(clock.status) {
@@ -161,7 +162,10 @@ struct LightsTimeline: Sendable {
 
         if self.run == nil {
             let fileTime = clock.fileTime + (host - moment.host) * clock.rate
-            self.show(LightsScene(deck: live, beat: grid.beat(at: fileTime)).look, at: host, &messages)
+            // Lightkey's accents only fall on the beat when their note does, so they wait for the clock.
+            var scene = LightsScene(deck: live, beat: grid.beat(at: fileTime))
+            scene.accent = nil
+            self.show(scene, at: host, &messages)
             let earliest = max(host, self.lastSent) + Self.startLead
             let tick = grid.barLine(atOrAfter: clock.fileTime + (earliest - moment.host) * clock.rate)
             guard moment.host(at: grid.time(ofTick: tick), clock) <= limit else { return }
@@ -188,8 +192,8 @@ struct LightsTimeline: Sendable {
         }
     }
 
-    /// The look at a tick, and the bass swap when it falls there. From the switch on, also before the player reports
-    /// it, the look is the next track's. True when the look changed.
+    /// The scene at a tick, and the bass swap when it falls there. From the switch on, also before the player reports
+    /// it, the scene is the next track's. True when the look changed.
     private mutating func showSection(
         at tick: Int, _ status: AutomixStatus, _ live: AutomixStatus.Deck, _ grid: MixGrid, _ host: Double,
         _ messages: inout [LightsMessage]
@@ -197,9 +201,9 @@ struct LightsTimeline: Sendable {
         let beat = Double(tick) / Double(Self.ticksPerBeat)
         guard !status.hasSwitched, status.phase == .mixing, let plan = status.plan, let next = status.next,
               grid.time(ofTick: tick) >= plan.switchTime - 1e-6, let nextBeat = status.nextBeat(at: beat)
-        else { return self.show(LightsScene(deck: live, beat: beat).look, at: host, &messages) }
+        else { return self.show(LightsScene(deck: live, beat: beat), at: host, &messages) }
         self.swapBass(at: host, &messages)
-        return self.show(LightsScene(deck: next, beat: nextBeat).look, at: host, &messages)
+        return self.show(LightsScene(deck: next, beat: nextBeat), at: host, &messages)
     }
 
     private mutating func followMix(_ status: AutomixStatus, at host: Double, _ messages: inout [LightsMessage]) {
@@ -226,37 +230,45 @@ struct LightsTimeline: Sendable {
 
     // MARK: - Messages
 
-    /// The new look goes on before the old one goes off. True when it changed.
+    /// The new notes go on before the old ones go off. True when the look changed.
     @discardableResult
-    private mutating func show(_ look: LightsLook, at host: Double, _ messages: inout [LightsMessage]) -> Bool {
-        guard look != self.look else { return false }
-        self.send(.noteOn(look.rawValue), at: host, &messages)
-        if let old = self.look {
-            self.send(.noteOff(old.rawValue), at: host, &messages)
+    private mutating func show(_ scene: LightsScene, at host: Double, _ messages: inout [LightsMessage]) -> Bool {
+        guard scene != self.scene else { return false }
+        let old = self.scene
+        for note in scene.notes where old?.notes.contains(note) != true {
+            self.send(.noteOn(note), at: host, &messages)
         }
-        self.look = look
-        return true
+        for note in old?.notes ?? [] where !scene.notes.contains(note) {
+            self.send(.noteOff(note), at: host, &messages)
+        }
+        self.scene = scene
+        return scene.look != old?.look
     }
 
     private var isDark: Bool {
-        self.look == nil && !self.holdsMix
+        self.scene == nil && !self.holdsMix
     }
 
     private mutating func goDark(at host: Double, _ messages: inout [LightsMessage]) {
-        if let look = self.look {
-            self.send(.noteOff(look.rawValue), at: host, &messages)
+        for note in self.scene?.notes ?? [] {
+            self.send(.noteOff(note), at: host, &messages)
         }
         if self.holdsMix {
             self.send(.noteOff(LightsNote.mix), at: host, &messages)
         }
-        self.look = nil
+        self.scene = nil
         self.holdsMix = false
         self.bassSwap = .none
     }
 
+    /// The accents strobe, and Lightkey's steps stand still without the clock: they can't stay on.
     private mutating func stop(at host: Double, _ messages: inout [LightsMessage]) {
         guard self.run != nil else { return }
         self.run = nil
+        if var scene = self.scene {
+            scene.accent = nil
+            self.show(scene, at: host, &messages)
+        }
         self.send(.stop, at: host, &messages)
     }
 

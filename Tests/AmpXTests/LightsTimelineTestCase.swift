@@ -148,5 +148,5 @@ class LightsTimelineTestCase: XCTestCase {
         return result
     }
 
-    let looks: Set<UInt8> = [61, 62, 63, 64, 65]
+    let looks: Set<UInt8> = [61, 62, 63, 64, 65, 68]
 }

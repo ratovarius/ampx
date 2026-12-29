@@ -98,7 +98,7 @@ final class LightsControllerTests: XCTestCase {
     }
 
     /// Silence with a steady beat and a drop from the start.
-    private func silence(seconds: Double = 10, bpm: Double = 120) throws -> Track {
+    private func silence(seconds: Double = 10, bpm: Double = 120, genre: String? = nil) throws -> Track {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).caf")
         self.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
@@ -106,7 +106,14 @@ final class LightsControllerTests: XCTestCase {
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44100 * seconds)))
         buffer.frameLength = buffer.frameCapacity
         try file.write(from: buffer)
-        self.library.tracks[url] = (nil, AutomixTrack(
+        let row = genre.map {
+            LibraryRow(
+                id: UUID(), rootID: UUID(), url: url, title: "Silence", artist: "", album: "", albumArtist: "", genre: $0,
+                trackNumber: nil, duration: seconds, fileSize: 1, bpm: bpm, musicalKey: nil, camelotKey: nil, bitrate: 0,
+                bitrateIsDerived: false, codec: "caf", isAvailable: true, searchKey: "silence"
+            )
+        }
+        self.library.tracks[url] = (row, AutomixTrack(
             duration: seconds, trackClass: .steady,
             grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: seconds),
             phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: Int(seconds * bpm / 60), phrases: [RekordboxPhrase(beat: 1, kind: .chorus)])
@@ -155,7 +162,7 @@ final class LightsControllerTests: XCTestCase {
 
     /// The real player, its clock and the coordinator, through play, pause, resume and quit.
     func testFollowsThePlayer() async throws {
-        let track = try self.silence()
+        let track = try self.silence(genre: "Psy-Trance")
         let lights = self.makeLights()
         lights.toggle()
         let player = try XCTUnwrap(self.player)
@@ -167,7 +174,7 @@ final class LightsControllerTests: XCTestCase {
 
         let output = try XCTUnwrap(self.made.first)
         await self.wait("the beat and the drop") {
-            Set(output.kinds).isSuperset(of: [.start, .clock, .noteOn(60), .noteOn(64)])
+            Set(output.kinds).isSuperset(of: [.start, .clock, .noteOn(60), .noteOn(64), .noteOn(71)])
         }
 
         player.pause()
