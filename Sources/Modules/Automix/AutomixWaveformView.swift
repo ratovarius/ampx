@@ -207,8 +207,10 @@ final class AutomixWaveformView: AutomixDisplayView {
         for span in marks.vocals {
             WaveformMark.drawVocals(span, y: top + Self.vocalLine, color: self.skin.text.withAlphaComponent(alpha), in: context)
         }
+        // The lower lane's triangles stay clear of the BASS SWAP label between the lanes.
+        let labelGap = 3 * (top - Self.lanes.minY) / Self.laneStep
         for x in marks.drops {
-            WaveformMark.drawDrop(x: x, top: top, alpha: alpha, in: context)
+            WaveformMark.drawDrop(x: x, top: top + labelGap, alpha: alpha, in: context)
         }
     }
 

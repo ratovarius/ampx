@@ -240,8 +240,8 @@ extension HelpSamples {
 
     // MARK: - A mix from Night Drive into Skyline
 
-    static let nightDrive = deck("Luna Vale - Night Drive", bpm: 127)
-    static let skyline = deck("Nova Park - Skyline", bpm: 128)
+    static let nightDrive = deck("Luna Vale - Night Drive", bpm: 127, dropBar: 152, vocalBars: 150 ... 167)
+    static let skyline = deck("Nova Park - Skyline", bpm: 128, dropBar: 8, vocalBars: 24 ... 40)
     static let staticBloom = deck("Ferro - Static Bloom", bpm: 130)
 
     /// A bar of Night Drive, in seconds.
@@ -256,11 +256,21 @@ extension HelpSamples {
         )
     }
 
-    private static func deck(_ title: String, bpm: Double) -> AutomixStatus.Deck {
-        AutomixStatus.Deck(
+    private static func deck(
+        _ title: String, bpm: Double, dropBar: Int? = nil, vocalBars: ClosedRange<Int>? = nil
+    ) -> AutomixStatus.Deck {
+        let bar = 240 / bpm
+        var deck = AutomixStatus.Deck(
             trackID: UUID(), url: URL(fileURLWithPath: "/Help/\(Int(bpm)).mp3"), title: title, bpm: bpm, camelot: "8A",
             grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: 400), duration: 400
         )
+        if let dropBar {
+            deck.phrases = RekordboxPhraseAnalysis(
+                mood: 1, endBeat: 800, phrases: [.init(beat: 1, kind: .up), .init(beat: dropBar * 4 + 1, kind: .chorus)]
+            )
+        }
+        deck.vocals = vocalBars.map { [VocalStretch(start: Double($0.lowerBound) * bar, end: Double($0.upperBound) * bar)] }
+        return deck
     }
 
     /// Kicks on the beat and hats between them, at the tempo the made-up file is named after.

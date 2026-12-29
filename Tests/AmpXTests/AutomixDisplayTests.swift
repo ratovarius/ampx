@@ -321,6 +321,22 @@ final class AutomixDisplayTests: XCTestCase {
         XCTAssertLessThan(pixel(kick(2), 84.5).redComponent, 0.35, "the next track's bass is still cut")
     }
 
+    /// Mixes are often placed so that the next track's drop falls on the bass swap.
+    func testADropOnTheBassSwapShowsBelowItsLabel() throws {
+        let view = self.content.waveformView
+        view.setEffectivelyVisible(true)
+        var status = self.status(.mixing)
+        status.next?.phrases = RekordboxPhraseAnalysis(
+            mood: 1, endBeat: 800, phrases: [.init(beat: 1, kind: .up), .init(beat: 33, kind: .chorus)]
+        )
+        let clock = self.clock(status, secondsToMix: -8 * 240 / 127.0 + 4)
+        view.show(clock, at: 0)
+        let picture = AutomixPicture(clock: clock, width: 451, playheadX: 95, ahead: view.ahead)
+        let drop = try XCTUnwrap(picture.marks(.next).drops.first)
+        XCTAssertEqual(drop, picture.x(mixTime: clock.switchTime), accuracy: 2)
+        self.assertColor(try self.pixels(view)(drop + 1.75, 67.5), 255, 210, 26, "a whole triangle under the label")
+    }
+
     /// Writes each state to `$TMPDIR/automix-render/`, to compare with the design's pictures.
     func testRendersEveryState() async throws {
         var off = self.status(.off)

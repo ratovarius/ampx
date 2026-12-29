@@ -47,7 +47,7 @@ final class HelpExploreTests: XCTestCase {
 
     func testEveryPartIsFoundInItsPicture() {
         XCTAssertEqual(HelpPart.windows, [.player, .equalizer, .playlist, .library, .automix])
-        XCTAssertEqual(HelpPart.windows.map { HelpPart.parts(of: $0).count }, [9, 4, 4, 5, 8])
+        XCTAssertEqual(HelpPart.windows.map { HelpPart.parts(of: $0).count }, [10, 4, 4, 5, 8])
         for id in HelpPart.windows {
             self.check(self.samples.module(id), id)
         }
@@ -56,7 +56,7 @@ final class HelpExploreTests: XCTestCase {
     /// Parts whose own label says it all are left out.
     func testOnlyPartsWorthExplainingAreListed() {
         XCTAssertEqual(HelpPart.windows.map { HelpPart.parts(of: $0).map(\.name) }, [
-            ["Play", "Add files", "Menu", "Balance", "EQ, PL and LIB", "automix", "Clock", "Mini visualizer", "Title bar"],
+            ["Play", "Add files", "Menu", "Balance", "EQ, PL and LIB", "automix", "Waveform", "Clock", "Mini visualizer", "Title bar"],
             ["Bands", "Preamp", "Auto", "Presets"],
             ["Tracks", "Remove", "Misc", "List options"],
             ["Folders", "Tracks", "Add to playlist", "BPM", "Mixes well"],
@@ -113,7 +113,7 @@ final class HelpExploreTests: XCTestCase {
             self.view.text.stringValue, "Chooses music to add to the Playlist. Hold ⇧ with the key to add a whole folder."
         )
         XCTAssertEqual(self.view.caps.keys, ["L"])
-        XCTAssertEqual(self.view.count.stringValue, "2 of 9")
+        XCTAssertEqual(self.view.count.stringValue, "2 of 10")
     }
 
     /// The clock lies inside the mini visualizer's area.
@@ -132,14 +132,14 @@ final class HelpExploreTests: XCTestCase {
 
     func testArrowsAndNextWalkTheParts() throws {
         XCTAssertTrue(try self.press(123))
-        XCTAssertEqual(self.view.selected.part, 8)
+        XCTAssertEqual(self.view.selected.part, 9)
         XCTAssertTrue(try self.press(124))
         XCTAssertEqual(self.view.selected.part, 0)
         XCTAssertTrue(try self.press(125))
         XCTAssertEqual(self.view.selected.part, 1)
         XCTAssertTrue(try self.press(126))
         self.view.previousKey.action?()
-        XCTAssertEqual(self.view.selected.part, 8)
+        XCTAssertEqual(self.view.selected.part, 9)
         self.view.nextKey.action?()
         XCTAssertEqual(self.view.selected.part, 0)
         XCTAssertFalse(try self.press(11))
@@ -176,7 +176,7 @@ final class HelpExploreTests: XCTestCase {
     }
 
     func testVoiceOverReadsEachPart() {
-        XCTAssertEqual(self.view.spots.count, 9)
+        XCTAssertEqual(self.view.spots.count, 10)
         for (spot, part) in zip(self.view.spots, HelpPart.parts(of: .player)) {
             XCTAssertEqual(spot.accessibilityRole(), .button)
             XCTAssertEqual(spot.accessibilityLabel(), part.name)

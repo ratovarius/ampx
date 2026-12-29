@@ -68,6 +68,14 @@ final class HelpSamplesTests: XCTestCase {
         XCTAssertEqual(player.positionBar.waveform, waveform)
     }
 
+    /// The text of "The two tracks" explains both.
+    func testTheAutomixPictureHasADropAndVocals() {
+        for deck in [HelpSamples.nightDrive, HelpSamples.skyline] {
+            XCTAssertEqual(deck.marks.drops.count, 1, deck.title)
+            XCTAssertEqual(deck.marks.vocals.count, 1, deck.title)
+        }
+    }
+
     func testSamplesNeverTouchTheRealThings() async throws {
         let tracks = self.playlist.tracks.map(\.id)
         let before = (
