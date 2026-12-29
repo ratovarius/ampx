@@ -15,6 +15,9 @@ struct LibraryBrowserServices: Sendable {
         MixesWell.matches(reference: reference, tempo: tempo, rows: rows)
     }
 
+    /// An element when `matches` can answer differently.
+    var matchesUpdates: @Sendable () async -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
+
     static func live(_ engine: LibraryEngine) -> LibraryBrowserServices {
         LibraryBrowserServices(
             query: { try await engine.index.query($0, generation: $1) },
@@ -22,7 +25,8 @@ struct LibraryBrowserServices: Sendable {
             versions: { await engine.index.versions() },
             progress: { await engine.progress() },
             roots: { try await engine.roots() },
-            matches: { await engine.mixFeatures.matches(reference: $0, tempo: $1, rows: $2, settings: $3) }
+            matches: { await engine.mixFeatures.matches(reference: $0, tempo: $1, rows: $2, settings: $3) },
+            matchesUpdates: { await engine.mixFeatures.updates() }
         )
     }
 }
@@ -40,6 +44,9 @@ final class LibraryBrowserModel: ObservableObject {
     @Published private(set) var roots: [LibraryRootSnapshot] = []
     /// Unavailable rows in the whole library (the footer's n MISSING), whatever the query filters.
     @Published private(set) var unavailableTotal = 0
+
+    /// `matches` can answer differently now.
+    let matchesUpdated = PassthroughSubject<Void, Never>()
 
     private let services: LibraryBrowserServices
     private let playlist: PlaylistManager
@@ -62,6 +69,7 @@ final class LibraryBrowserModel: ObservableObject {
 
         let versions = services.versions
         let progress = services.progress
+        let matchesUpdates = services.matchesUpdates
         self.subscriptions = [
             Task { [weak self] in
                 for await _ in await versions() {
@@ -74,6 +82,11 @@ final class LibraryBrowserModel: ObservableObject {
             Task { [weak self] in
                 for await event in await progress() where !Task.isCancelled {
                     self?.progress = event
+                }
+            },
+            Task { [weak self] in
+                for await _ in await matchesUpdates() where !Task.isCancelled {
+                    self?.matchesUpdated.send()
                 }
             },
         ]

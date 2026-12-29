@@ -190,7 +190,8 @@ final class LibraryModuleContentTests: XCTestCase {
 
     /// Three tracks that mix with each other; SELECTED is on.
     private func mixingContent(
-        matches: (@Sendable (LibraryRow, Double, [LibraryRow], AutomixSettings) async -> MixesWellResult)? = nil
+        matches: (@Sendable (LibraryRow, Double, [LibraryRow], AutomixSettings) async -> MixesWellResult)? = nil,
+        updates: AsyncStream<Void>? = nil
     ) async -> LibraryModuleContent {
         let rows = ["a", "b", "c"].map { title in
             LibraryRow(
@@ -209,6 +210,9 @@ final class LibraryModuleContentTests: XCTestCase {
         )
         if let matches {
             services.matches = matches
+        }
+        if let updates {
+            services.matchesUpdates = { updates }
         }
         let content = self.makeContent(controller: nil)
         content.attach(model: LibraryBrowserModel(services: services, playlist: self.playlist, bookmarkStore: .shared, beep: {}))
@@ -241,6 +245,21 @@ final class LibraryModuleContentTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(content.sidebar.lines.contains("Artist – a"), "\(content.sidebar.lines)")
         XCTAssertFalse(content.sidebar.lines.contains("Artist – b"))
+    }
+
+    /// The first sync brings vocals and sound after the list is on screen.
+    func testMatchesFollowNewMixData() async {
+        let clashes = SendableBox(false)
+        let (updates, continuation) = AsyncStream.makeStream(of: Void.self)
+        let content = await self.mixingContent(matches: { reference, tempo, rows, _ in
+            let clash = await MainActor.run { clashes.value }
+            return MixesWell.matches(reference: reference, tempo: tempo, rows: clash ? rows.filter { $0.title != "b" } : rows)
+        }, updates: updates)
+        content.selectAllRows()
+        await self.eventually { content.sidebar.lines.contains("Artist – b") }
+        clashes.value = true
+        continuation.yield()
+        await self.eventually { !content.sidebar.lines.contains("Artist – b") }
     }
 
     func testMatchesFollowTheBlendLength() async {

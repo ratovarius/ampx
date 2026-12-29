@@ -98,6 +98,39 @@ final class MixFeaturesTests: XCTestCase {
         await index.stop()
     }
 
+    func testChangeDuringTheFirstLoadAsksForAnother() async {
+        let track = UUID(), loads = Loads()
+        let second = self.features([track: [1, 2]])
+        let (changes, continuation) = AsyncStream.makeStream(of: LibraryChange.self)
+        let index = MixFeatureIndex(changes: changes) { await loads.next() == 1 ? .empty : second }
+        await self.wait(for: 1, loads)
+        continuation.yield(.mixDataChanged)
+        try? await Task.sleep(for: .milliseconds(50))
+        await loads.finishOne()
+        await self.wait(for: 2, loads)
+        await loads.finishOne()
+        try? await Task.sleep(for: .milliseconds(50))
+        let set = await index.current()
+        XCTAssertNotNil(set.closeness(track, track))
+        await index.stop()
+    }
+
+    func testSaysWhenALoadEnds() async {
+        let loads = Loads()
+        let index = MixFeatureIndex(changes: AsyncStream { $0.finish() }) {
+            _ = await loads.next()
+            return .empty
+        }
+        let updates = await index.updates()
+        let ended = Task { await updates.reduce(0) { count, _ in count + 1 } }
+        await self.wait(for: 1, loads)
+        await loads.finishOne()
+        try? await Task.sleep(for: .milliseconds(100))
+        await index.stop()
+        let count = await ended.value
+        XCTAssertEqual(count, 1)
+    }
+
     func testReloadsAfterMixDataChanged() async throws {
         let container = try LibraryContainerFactory.make(url: nil)
         let rootID = UUID(), a = UUID(), b = UUID()

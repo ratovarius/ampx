@@ -802,7 +802,9 @@ class AudioPlayer: NSObject, ObservableObject {
                     player.deckLevels[deck].rekordbox = level
                 }
             }
-            if rides {
+            // Later than its start, a new level would be heard as a jump.
+            let isHeard = self.isPlaying && self.currentTime > 1 && decks.contains(self.liveDeckIndex)
+            if rides || isHeard {
                 self.rideLevels(update)
             } else {
                 update(self)

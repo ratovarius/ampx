@@ -355,11 +355,28 @@ final class MixPointsTests: XCTestCase {
         try self.assertPlan(335 ... 350, position: 305, 360, 8, .shortened(bars: 8))
     }
 
-    func testSeekPastThePlanIsTooLate() throws {
-        let plan = try XCTUnwrap(self.plan(self.singing([335 ... 350]), self.singing([0 ... 60]), position: 331))
-        XCTAssertEqual(plan.reason, .tooLate(bars: 16))
-        XCTAssertEqual(plan.outgoingStart, 369, accuracy: 1e-9)
-        XCTAssertNil(plan.vocals)
+    /// The usual place has passed, the shortened mix's hasn't.
+    func testShortenedMixLastsUntilItStarts() throws {
+        for position in [0, 320, 331, 345, 359.9] {
+            try self.assertPlan(302 ... 350, position: position, 360, 8, .shortened(bars: 8))
+        }
+        for position in [0, 299.9, 301, 329.9] {
+            try self.assertPlan(242 ... 325, blend: 32, position: position, 330, 16, .shortened(bars: 16))
+        }
+    }
+
+    func testPastEveryChoiceIsTooLate() throws {
+        func assertTooLate(_ a: ClosedRange<Double>, blend: Int = 16, position: Double, line: UInt = #line) throws {
+            let plan = try XCTUnwrap(
+                self.plan(self.singing([a]), self.singing([0 ... 60]), position: position, settings: self.settings(blend: blend))
+            )
+            XCTAssertEqual(plan.reason, .tooLate(bars: blend), line: line)
+            XCTAssertEqual(plan.outgoingStart, 369, accuracy: 1e-9, line: line)
+            XCTAssertNil(plan.vocals, line: line)
+        }
+        try assertTooLate(335 ... 350, position: 361)
+        try assertTooLate(200 ... 329, position: 331)
+        try assertTooLate(262 ... 375, blend: 32, position: 301)
     }
 
     func testFourSecondsIsNotAClash() throws {

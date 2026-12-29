@@ -617,6 +617,19 @@ final class AudioPlayerTransitionTests: XCTestCase {
         XCTAssertEqual(self.volumes()[0], self.lowered, accuracy: 1e-4)
     }
 
+    func testALevelThatComesLateRides() {
+        self.player.rekordboxLevel = { _ in
+            try? await Task.sleep(for: .milliseconds(1800))
+            return RekordboxLevel(gain: 0.2, peak: 1)
+        }
+        self.player.setAutomixLevels(true)
+        self.startA()
+        self.wait(2.5)
+        XCTAssertEqual(self.volumes()[0], self.lowered, accuracy: 0.06, "no jump")
+        self.player.testing_advanceLevelRides(by: 30)
+        XCTAssertEqual(self.volumes()[0], 0.2 * self.lowered, accuracy: 1e-3)
+    }
+
     func testRideWaitsWhilePaused() {
         self.startA()
         self.player.pause()

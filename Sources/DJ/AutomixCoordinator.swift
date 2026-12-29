@@ -139,6 +139,8 @@ final class AutomixCoordinator: ObservableObject {
     private var continuationTriedFor: UUID?
     private var easing: Easing?
     private var isTicking = false
+    /// `live` and `next` are from before the library's last change.
+    private var isOutdated = false
 
     init(
         settings: AutomixSettingsStore,
@@ -180,6 +182,11 @@ final class AutomixCoordinator: ObservableObject {
         }
     }
 
+    /// The library has new mix data: the tracks are looked up again.
+    func libraryDataChanged() {
+        self.isOutdated = true
+    }
+
     // MARK: - Tick
 
     func tick() async {
@@ -196,6 +203,7 @@ final class AutomixCoordinator: ObservableObject {
         guard self.deck.isPlaying || self.deck.isPaused, let liveTrack = self.deck.currentTrack,
               let state = self.deck.liveEffectiveState()
         else { return }
+        await self.refreshTracksIfNeeded()
         guard self.settings.settings.enabled, self.deck.isPlaying else {
             if self.settings.settings.enabled || self.isShown {
                 await self.loadForDisplay(liveTrack)
@@ -273,6 +281,18 @@ final class AutomixCoordinator: ObservableObject {
         self.easing = nil
         if let rowID = context.row?.id {
             self.playedRowIDs.insert(rowID)
+        }
+    }
+
+    /// A prepared or running mix keeps the tracks it was planned with.
+    private func refreshTracksIfNeeded() async {
+        guard self.isOutdated, !self.deck.isBlending, case .idle = self.phase else { return }
+        self.isOutdated = false
+        self.next = nil
+        guard let source = self.live?.source else { return }
+        let live = await self.context(for: source)
+        if self.live?.trackID == source.id {
+            self.live = live
         }
     }
 

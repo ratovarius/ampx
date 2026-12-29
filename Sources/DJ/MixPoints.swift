@@ -89,10 +89,19 @@ enum MixPoints {
     ) -> MixPlan? {
         do {
             let plan = try self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings)
+            let isClash = VocalClash.isClash(plan, outgoing: a, incoming: b, outgoingRate: outgoingRate)
+            // A shorter blend starts later, so it can still be ahead when the usual place has passed.
+            if isClash, let other = self.withoutClash(
+                plan, a, b, outgoingRate: outgoingRate, outgoingPosition: outgoingPosition, settings: settings
+            ) {
+                return other
+            }
             guard outgoingPosition <= plan.outgoingStart else {
                 return self.crossfade(a, from: outgoingPosition, reason: .tooLate(bars: plan.blendBars))
             }
-            return self.avoidingClash(plan, a, b, outgoingRate: outgoingRate, outgoingPosition: outgoingPosition, settings: settings)
+            var chosen = plan
+            chosen.vocals = isClash ? .overlap : nil
+            return chosen
         } catch {
             return self.crossfade(a, from: outgoingPosition, reason: error)
         }
@@ -121,21 +130,16 @@ enum MixPoints {
 
     // MARK: - Vocal clashes
 
-    /// `plan`, or when both tracks sing during it, the first of these without a clash: a phrase earlier, a shorter
-    /// blend, further back (better mixes spec § Vocal clashes).
-    private static func avoidingClash(
+    /// Instead of `plan`, during which both tracks sing, the first of these without a clash that is still ahead: a phrase
+    /// earlier, a shorter blend, further back (better mixes spec § Vocal clashes).
+    private static func withoutClash(
         _ plan: MixPlan,
         _ a: AutomixTrack,
         _ b: AutomixTrack,
         outgoingRate: Double,
         outgoingPosition: Double,
         settings: AutomixSettings
-    ) -> MixPlan {
-        func clashes(_ plan: MixPlan) -> Bool {
-            VocalClash.isClash(plan, outgoing: a, incoming: b, outgoingRate: outgoingRate)
-        }
-        guard clashes(plan) else { return plan }
-
+    ) -> MixPlan? {
         func moved(_ bars: Int) -> MixPlan? {
             guard var moved = try? self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings, earlier: bars),
                   moved.blendBars == plan.blendBars, moved.outgoingStart >= a.duration * self.earliestMoved
@@ -153,13 +157,12 @@ enum MixPoints {
         let shorter = AutomixSettings.blendChoices.filter { $0 < plan.blendBars }.sorted(by: >)
         let choices = [{ moved(16) }] + shorter.map { bars in { shortened(bars) } } + [32, 48, 64].map { bars in { moved(bars) } }
         for choice in choices {
-            if let other = choice(), other.outgoingStart >= outgoingPosition, !clashes(other) {
+            if let other = choice(), other.outgoingStart >= outgoingPosition,
+               !VocalClash.isClash(other, outgoing: a, incoming: b, outgoingRate: outgoingRate) {
                 return other
             }
         }
-        var overlapping = plan
-        overlapping.vocals = .overlap
-        return overlapping
+        return nil
     }
 
     // MARK: - Beatmatched

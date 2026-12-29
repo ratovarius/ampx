@@ -228,7 +228,8 @@ actor RekordboxPhraseSync {
         }
     }
 
-    /// The write for one part of a row; nil when its file is unchanged, missing or unreadable.
+    /// The write for one part of a row; nil when its file is unchanged, missing or unreadable, also halfway through
+    /// rekordbox writing it: the row keeps what it has, and the next run tries again.
     private func check(
         _ part: RekordboxAnalysisPart,
         in folder: URL,
@@ -242,6 +243,7 @@ actor RekordboxPhraseSync {
         let value = part.value(in: data)
         if value == nil {
             phraseLogger.info("No data in \(file.path, privacy: .public)")
+            guard stored == nil else { return nil }
         }
         return RekordboxAnalysisWrite(rowID: rowID, part: part, value: value, stamp: stamp)
     }

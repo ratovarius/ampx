@@ -153,6 +153,35 @@ final class LibraryWiringTests: XCTestCase {
         return LibraryBrowserModel(services: services, playlist: self.playlist, bookmarkStore: .shared, beep: {})
     }
 
+    // MARK: - Automix
+
+    /// Better mixes spec § Loudness: the first sync reaches the track that is playing.
+    func testNewMixDataReloadsThePlayingLevel() async throws {
+        let controller = self.makeController()
+        let application = self.makeApplication(controller: controller)
+        application.start()
+        let engine = try await controller.ensureEngine()
+        let folder = self.directory.appendingPathComponent("DJ")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: folder.appendingPathComponent("a.mp3"))
+        _ = try await engine.addRoot(url: folder)
+        await engine.waitUntilIdle()
+        let rows = try await engine.index.everyRow(), row = try XCTUnwrap(rows.first)
+        _ = await engine.mixFeatures.current()
+        try await Task.sleep(for: .milliseconds(200))
+
+        let player = application.audioPlayer, reads = SendableBox(0)
+        player.rekordboxLevel = { _ in
+            reads.value += 1
+            return nil
+        }
+        player.currentTrack = Track(title: "a", artist: "", url: row.url)
+        try await engine.store.applyRekordboxAnalysis([
+            RekordboxAnalysisWrite(rowID: row.id, part: .vocals, value: RekordboxSoundAnalysis.pack(vocals: []), stamp: Data([1])),
+        ])
+        await self.eventually { reads.value > 0 }
+    }
+
     // MARK: - Keyboard
 
     func testSpaceTypesIntoLibrarySearch() throws {

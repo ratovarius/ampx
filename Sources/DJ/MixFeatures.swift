@@ -75,6 +75,7 @@ actor MixFeatureIndex {
     private var loading: Task<Void, Never>?
     private var isOutdated = false
     private var listener: Task<Void, Never>?
+    private var subscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     init(container: ModelContainer, changes: AsyncStream<LibraryChange>) {
         self.init(changes: changes) { Self.read(container) }
@@ -90,7 +91,7 @@ actor MixFeatureIndex {
         self.reload()
         self.listener = Task { [weak self] in
             for await case .mixDataChanged in changes {
-                await self?.reload()
+                await self?.dataChanged()
             }
         }
     }
@@ -98,6 +99,8 @@ actor MixFeatureIndex {
     func stop() {
         self.listener?.cancel()
         self.loading?.cancel()
+        self.subscribers.values.forEach { $0.finish() }
+        self.subscribers = [:]
     }
 
     func current() async -> MixFeatureSet {
@@ -108,15 +111,33 @@ actor MixFeatureIndex {
         return self.set ?? .empty
     }
 
+    /// An element each time a load ends: answers can differ from then on.
+    func updates() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        self.subscribers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeSubscriber(id) }
+        }
+        return stream
+    }
+
+    private func removeSubscriber(_ id: UUID) {
+        self.subscribers[id] = nil
+    }
+
     func matches(reference: LibraryRow, tempo: Double, rows: [LibraryRow], settings: AutomixSettings) async -> MixesWellResult {
         await MixesWell.matches(reference: reference, tempo: tempo, rows: rows, features: self.current(), settings: settings)
     }
 
+    private func dataChanged() {
+        // A running load may have read the store before the change.
+        self.isOutdated = self.loading != nil
+        self.reload()
+    }
+
     private func reload() {
-        guard self.loading == nil else {
-            self.isOutdated = self.set != nil
-            return
-        }
+        guard self.loading == nil else { return }
         self.loading = Task(priority: .utility) { [load] in
             let set = await load()
             self.finishLoading(set)
@@ -130,6 +151,7 @@ actor MixFeatureIndex {
             self.isOutdated = false
             self.reload()
         }
+        self.subscribers.values.forEach { $0.yield() }
     }
 
     private static func read(_ container: ModelContainer) -> MixFeatureSet? {

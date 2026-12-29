@@ -21,6 +21,8 @@ final class BetterMixesGateTests: XCTestCase {
         var pairs = 0
         var clashing = 0
         var cleared = 0
+        /// Cleared, but another plan by the time it would start.
+        var lost = 0
         var sameGenreInFive = 0.0
         var openSeconds = 0.0
         var importSeconds = 0.0
@@ -100,6 +102,7 @@ final class BetterMixesGateTests: XCTestCase {
         XCTAssertEqual(Double(report.heldShort) / Double(max(report.level, 1)), 0.03, accuracy: 0.02)
         XCTAssertEqual(Double(report.clashing) / Double(max(report.pairs, 1)), 0.043, accuracy: 0.011)
         XCTAssertEqual(Double(report.cleared) / Double(max(report.clashing, 1)), 0.74, accuracy: 0.1)
+        XCTAssertEqual(report.lost, 0)
         XCTAssertEqual(report.sameGenreInFive, 0.54, accuracy: 0.05)
         XCTAssertLessThan(report.matchesMilliseconds, 50)
     }
@@ -167,7 +170,12 @@ final class BetterMixesGateTests: XCTestCase {
             else { continue }
             report.pairs += 1
             report.clashing += plan.vocals == nil ? 0 : 1
-            report.cleared += plan.vocals == nil || plan.vocals == .overlap ? 0 : 1
+            guard plan.vocals != nil, plan.vocals != .overlap else { continue }
+            report.cleared += 1
+            let late = MixPoints.plan(
+                outgoing: a, incoming: b, outgoingRate: 1, outgoingPosition: plan.outgoingStart - 0.1, settings: AutomixSettings()
+            )
+            report.lost += late == plan ? 0 : 1
         }
     }
 

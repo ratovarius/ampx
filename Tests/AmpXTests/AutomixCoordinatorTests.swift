@@ -698,6 +698,41 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
     }
 
+    func testArmsAShortenedMix() async throws {
+        try self.singing(self.a, 302 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        await self.start([self.a, self.b], at: 325)
+        for time in [331, 345] as [Double] {
+            await self.at(time)
+            XCTAssertEqual(self.coordinator.status.plan?.vocals, .shortened(bars: 8))
+        }
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+        await self.at(351)
+        XCTAssertEqual(self.preparedStarts, [360])
+        await self.at(359.2)
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+    }
+
+    func testFollowsNewLibraryData() async throws {
+        await self.start([self.a, self.b], at: 100)
+        try self.singing(self.a, 335 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        self.coordinator.libraryDataChanged()
+        await self.at(101)
+        XCTAssertEqual(self.coordinator.status.plan?.vocals, .moved(bars: 16))
+    }
+
+    func testNewLibraryDataLeavesAPreparedMixAlone() async throws {
+        await self.start([self.a, self.b], at: 321)
+        try self.singing(self.a, 335 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        self.coordinator.libraryDataChanged()
+        await self.at(322)
+        await self.at(329.2)
+        XCTAssertEqual(self.preparedStarts, [330])
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+    }
+
     func testMixNowShowsTheOverlap() async throws {
         try self.singing(self.a, 100 ... 200)
         try self.singing(self.b, 0 ... 60)

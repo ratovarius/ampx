@@ -341,10 +341,30 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         XCTAssertEqual(try self.vocals(a), [], "read once it is back")
     }
 
-    func testDamagedFileClearsOnlyItsPart() async throws {
+    /// rekordbox may still be writing it.
+    func testCutShortFileKeepsData() async throws {
         let a = try self.seedWithSound()
         await self.run()
+        let before = try self.track(a), vocals = before.vocals, sound = before.sound, stamps = [before.vocalsStamp, before.soundStamp]
         self.analysis.set(folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: self.vocalBytes, count: 300), modified: 200)
+        self.analysis.set(folder: "P01/0001", extension: "3EX", ANLZTestData.ex3(d6: self.sound).dropLast(20), modified: 200)
+        await self.run()
+        XCTAssertNotNil(vocals)
+        XCTAssertNotNil(sound)
+        XCTAssertEqual(try self.track(a).vocals, vocals)
+        XCTAssertEqual(try self.track(a).sound, sound)
+        XCTAssertEqual(try [self.track(a).vocalsStamp, self.track(a).soundStamp], stamps, "tried again")
+
+        self.analysis.set(
+            folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: [UInt8](repeating: 0, count: 200)), modified: 300
+        )
+        await self.run()
+        XCTAssertEqual(try self.vocals(a), [])
+    }
+
+    func testDamagedFileLeavesOnlyItsPartEmpty() async throws {
+        let a = try self.seedWithSound()
+        self.analysis.set(folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: self.vocalBytes, count: 300))
         await self.run()
         XCTAssertNil(try self.track(a).vocals)
         XCTAssertNotNil(try self.track(a).vocalsStamp)

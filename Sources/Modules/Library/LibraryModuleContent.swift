@@ -257,6 +257,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         model.$progress.combineLatest(model.$unavailableTotal).sink { [weak self] _, _ in
             DispatchQueue.main.async { self?.updateFooter() }
         }.store(in: &self.modelObservations)
+        model.matchesUpdated.sink { [weak self] in self?.updateSidebarReference() }.store(in: &self.modelObservations)
         model.$roots.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async {
                 self?.rootsLoaded = true
