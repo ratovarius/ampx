@@ -64,7 +64,7 @@ This is the interface with the Lightkey project. Change it only together with th
 | Note 67, short | The bass swap | Optional |
 | Notes 68 to 71, held | Drop B, Build end, Fill, Psytrance | See [the richer looks](./2026-12-28-lights-looks-design.md#new-notes-in-the-midi-contract), approved on 2026-12-28 and 2026-12-29 |
 
-"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 or 68 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, send Stop at once and release every held note 0.5 s later, so a track change without a mix doesn't go dark. When Lights is turned off, release them at once. A short note is Note On, then Note Off 50 ms later.
+"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 or 68 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, send Stop at once and release every held note 0.5 s later, so a track change without a mix doesn't go dark. **69 and 70 are the exception:** they strobe, so pause, stop and a seek release them at once, before Stop. When Lights is turned off, release them at once. A short note is Note On, then Note Off 50 ms later.
 
 ## Behaviour
 
@@ -109,7 +109,7 @@ Follow `AGENTS.md` and `docs/PROCESS.md`. Add tests for:
 - 24 clocks per beat at a fixed tempo, across a tempo change within the grid, and while easing.
 - No gap or doubled beat across a beat-matched bass swap.
 - Stop and Start on pause, seek and a track without a grid.
-- Exactly one of notes 61 to 65 held while playing, and none after a stop.
+- Exactly one of notes 61 to 65 or 68 held while playing, and none after a stop.
 - Every phrase kind and mood in the table.
 - Phrases stored as version 1 still work, and are read again and upgraded.
 - `MixPoints` results unchanged.
@@ -145,7 +145,7 @@ Four filmed rounds with techno and psytrance at 130 to 155 bpm, on a build that 
 The user's answers, already applied above:
 
 1. An outro looks like Groove.
-2. When paused, the look freezes: Stop is sent and its note stays held. The first draft released it.
+2. When paused, the look freezes: Stop is sent and its note stays held, but 69 and 70 go off. The first draft released it.
 3. Note 60 is sent at a section change only when the look changes and the beat is a downbeat. In the user's 2,222 analysed tracks, about 2% of phrases start off beat 1, where it would move Lightkey's downbeat, and about half of phrase changes keep the same look.
 4. After a stop, held notes are released 0.5 s later. The first draft released them at once.
 5. Start is sent again when the bar position shifts, and note 60 is optional in Lightkey, because the Lightkey session found that only Start sets the bar.
