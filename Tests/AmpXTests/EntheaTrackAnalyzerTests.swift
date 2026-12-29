@@ -179,7 +179,8 @@ final class EntheaTrackBridgeTests: XCTestCase {
         XCTAssertEqual(try self.timeline(in: evaluator.scripts.last), EntheaTimeline(marks: self.marks, duration: 300))
         bridge.hostDidBecomeReady()
         XCTAssertEqual(evaluator.scripts.count, 3)
-        XCTAssertEqual(evaluator.scripts[2], evaluator.scripts[1])
+        // The fields' order in the text changes, so not the texts themselves.
+        XCTAssertEqual(try self.timeline(in: evaluator.scripts[2]), try self.timeline(in: evaluator.scripts[1]))
     }
 
     func testNoTrackClearsOnce() {
@@ -214,10 +215,14 @@ final class EntheaTrackBridgeTests: XCTestCase {
         try writeMinimalSlam(url: url)
         let bridge = EntheaTrackBridge()
         bridge.trackDidChange(url: url)
-        try await Task.sleep(for: .milliseconds(500))
-        let evaluator = RecordingTrackEvaluator()
-        bridge.attach(evaluator: evaluator)
-        bridge.hostDidBecomeReady()
+        var evaluator = RecordingTrackEvaluator()
+        for _ in 0 ..< 200 where evaluator.scripts.isEmpty {
+            try await Task.sleep(for: .milliseconds(50))
+            // A new page each time: only an analysis that is already there reaches it.
+            evaluator = RecordingTrackEvaluator()
+            bridge.attach(evaluator: evaluator)
+            bridge.hostDidBecomeReady()
+        }
         XCTAssertEqual(evaluator.scripts.count, 1)
         XCTAssertGreaterThan(try self.timeline(in: evaluator.scripts.last).dur, 2)
     }
