@@ -113,7 +113,7 @@ class PlaylistManager: ObservableObject {
 
     /// Startup chime plays only on a fresh launch with no restored playlist.
     var shouldPlayStartupSoundOnLaunch: Bool {
-        self.tracks.isEmpty
+        self.tracks.isEmpty && !self.isRestoringState
     }
 
     func addTrack(_ track: Track) {
