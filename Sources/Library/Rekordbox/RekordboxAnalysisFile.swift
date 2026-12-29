@@ -154,15 +154,14 @@ enum RekordboxAnalysisFile {
     static func unpack(_ data: Data) -> RekordboxPhraseAnalysis? {
         let bytes = [UInt8](data)
         guard bytes.count >= 4, (1 ... self.packVersion).contains(bytes[0]) else { return nil }
-        let size = bytes[0] < 3 ? 3 : 5
+        let size = bytes[0] >= 3 ? 5 : 3
         guard (bytes.count - 4).isMultiple(of: size) else { return nil }
         var phrases: [RekordboxPhrase] = []
         for offset in stride(from: 4, to: bytes.count, by: size) {
             guard let kind = RekordboxPhraseKind(rawValue: bytes[offset + 2]) else { return nil }
             let fill = size == 5 ? Int(bytes[offset + 3]) | Int(bytes[offset + 4]) << 8 : 0
-            phrases.append(RekordboxPhrase(
-                beat: Int(bytes[offset]) | Int(bytes[offset + 1]) << 8, kind: kind, fillBeat: fill > 0 ? fill : nil
-            ))
+            let beat = Int(bytes[offset]) | Int(bytes[offset + 1]) << 8
+            phrases.append(RekordboxPhrase(beat: beat, kind: kind, fillBeat: fill == 0 ? nil : fill))
         }
         return RekordboxPhraseAnalysis(mood: Int(bytes[1]), endBeat: Int(bytes[2]) | Int(bytes[3]) << 8, phrases: phrases)
     }
