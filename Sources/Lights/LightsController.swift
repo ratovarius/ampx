@@ -26,13 +26,14 @@ final class LightsController {
         player: AudioPlayer,
         automix: AutomixCoordinator,
         rekordbox: RekordboxFollower? = nil,
+        settling: Double = 1,
         makeOutput: @escaping @Sendable () throws -> any LightsOutput = { try LightsMIDISource() }
     ) {
         self.defaults = defaults
         self.player = player
         self.automix = automix
         self.rekordbox = rekordbox
-        self.pump = LightsPump(makeOutput: makeOutput)
+        self.pump = LightsPump(settling: settling, makeOutput: makeOutput)
         self.isOn = defaults.bool(forKey: Self.settingsKey)
         if self.isOn {
             self.start()

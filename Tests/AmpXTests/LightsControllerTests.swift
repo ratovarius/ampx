@@ -31,9 +31,11 @@ final class LightsControllerTests: XCTestCase {
         )
     }
 
-    private func makeLights(_ rekordbox: RekordboxFollower? = nil) -> LightsController {
+    private func makeLights(_ rekordbox: RekordboxFollower? = nil, settling: Double = 0) -> LightsController {
         let outputs = self.outputs
-        return LightsController(defaults: self.defaults, player: self.player, automix: self.automix, rekordbox: rekordbox) {
+        return LightsController(
+            defaults: self.defaults, player: self.player, automix: self.automix, rekordbox: rekordbox, settling: settling
+        ) {
             let output = FakeLightsOutput()
             outputs.withLock { $0.append(output) }
             return output
@@ -177,6 +179,20 @@ final class LightsControllerTests: XCTestCase {
         self.addTeardownBlock { @MainActor in await follower.shutDown() }
         follower.toggle()
         return (follower, input)
+    }
+
+    /// Lightkey misses what comes right after the source appears.
+    func testTheFirstLookWaitsUntilLightkeyListens() async throws {
+        let (follower, _) = try await self.followRekordbox()
+        let lights = self.makeLights(follower, settling: 0.4)
+        lights.toggle()
+        await self.wait("the source") { !self.made.isEmpty }
+        let output = try XCTUnwrap(self.made.first)
+        let made = CACurrentMediaTime()
+        await self.wait("a look") { !output.kinds.isEmpty }
+        let first = try XCTUnwrap(output.state.withLock { $0.sent.first?.at })
+        XCTAssertGreaterThan(first - made, 0.3)
+        await lights.shutDown()
     }
 
     func testTheLightsFollowRekordboxUntilItQuits() async throws {
