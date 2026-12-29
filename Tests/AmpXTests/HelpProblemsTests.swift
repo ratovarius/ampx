@@ -47,7 +47,7 @@ final class HelpProblemsTests: XCTestCase {
     // MARK: - Problems
 
     func testEveryOrangeMessageIsExplained() {
-        XCTAssertEqual(HelpAnswer.problems.count, 7)
+        XCTAssertEqual(HelpAnswer.problems.count, 8)
         XCTAssertEqual(HelpAnswer.automixMessages.count, 8)
         var reasons: [CrossfadeReason] = [.tempoTooFar(percent: 9.1), .tooLate(bars: 16)]
         for side in [CrossfadeReason.Side.playing, .next] {
@@ -70,9 +70,16 @@ final class HelpProblemsTests: XCTestCase {
         XCTAssertEqual(explained.count, 8)
     }
 
+    func testEveryReasonForNoRekordboxTrackIsExplained() throws {
+        let answer = try XCTUnwrap(HelpAnswer.problems.first { $0.question == "The Rekordbox window finds no track" }).answer
+        for reason in ["Follow rekordbox", "analyzed", "Streamed", "30 minutes", "Privacy & Security", "Allow Access to rekordbox Analysis…"] {
+            XCTAssertTrue(answer.contains(reason), reason)
+        }
+    }
+
     func testQuestionsOpenAndClose() throws {
         let view = try self.openProblems()
-        XCTAssertEqual(view.questions.count, 15)
+        XCTAssertEqual(view.questions.count, 16)
         XCTAssertFalse(view.questions.contains(where: \.isOpen))
         let first = view.questions[0]
         XCTAssertEqual(first.accessibilityRole(), .disclosureTriangle)
@@ -104,7 +111,7 @@ final class HelpProblemsTests: XCTestCase {
         let list = try XCTUnwrap(view.scrollView.documentView)
         XCTAssertGreaterThan(list.frame.height, view.scrollView.contentView.bounds.height)
         XCTAssertEqual(view.scrollbar.contentLength, list.frame.height)
-        let last = view.questions[13]
+        let last = view.questions[14]
         XCTAssertTrue(view.scrollView.documentVisibleRect.contains(last.text.frame), "opening the last answer shows it")
 
         view.scrollbar.onScroll?(0)
@@ -158,6 +165,13 @@ final class HelpProblemsTests: XCTestCase {
         XCTAssertEqual(self.help.content.chapter, .keyboard)
         XCTAssertEqual((self.help.content.chapterView as? HelpKeyboardView)?.scope, .rehearsal)
         XCTAssertEqual(view.focusViews.count, 4)
+    }
+
+    func testACardExplainsFollowingRekordbox() throws {
+        let text = try self.openCards().subviews.compactMap { ($0 as? HelpText)?.stringValue }.joined(separator: "\n")
+        for part in ["Playback ▸ Follow rekordbox", "record", "Playback ▸ Lights", "View ▸ Rekordbox", "mix"] {
+            XCTAssertTrue(text.contains(part), part)
+        }
     }
 
     func testCardTextsFit() throws {
