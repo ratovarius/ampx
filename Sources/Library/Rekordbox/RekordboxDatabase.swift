@@ -33,6 +33,7 @@ struct RekordboxDatabaseDetails: Sendable, Equatable {
     let cues: [RekordboxCue]
     /// nil when rekordbox has none or it isn't one AmpX understands.
     var level: RekordboxLevel?
+    var genre: String?
 }
 
 /// Tracks and ratings in rekordbox's own database (direct ratings and direct sync specs). The only code that knows its SQL.
@@ -62,7 +63,7 @@ struct RekordboxDatabase: Sendable {
         let rows = try connection.query(
             """
             select c.ID, c.FolderPath, c.FileSize, c.Length, c.BPM, k.ScaleName, c.Rating, c.DJPlayCount, l.Name, r.Name, o.Name,
-                g.Commnt, c.Subtitle, c.Title, a.Name, c.TrackNo, c.DiscNo, c.AnalysisDataPath
+                g.Commnt, c.Subtitle, c.Title, a.Name, c.TrackNo, c.DiscNo, c.AnalysisDataPath, n.Name
             from djmdContent c
                 left join djmdKey k on k.ID = c.KeyID
                 left join djmdLabel l on l.ID = c.LabelID
@@ -70,6 +71,7 @@ struct RekordboxDatabase: Sendable {
                 left join djmdArtist o on o.ID = c.ComposerID
                 left join djmdArtist a on a.ID = c.ArtistID
                 left join djmdColor g on g.ID = c.ColorID
+                left join djmdGenre n on n.ID = c.GenreID
             where coalesce(c.rb_local_deleted, 0) = 0
             """
         )
@@ -87,7 +89,7 @@ struct RekordboxDatabase: Sendable {
                 bpm: number(4) > 0 ? Double(number(4)) / 100 : nil, tonality: text(5), rating: number(6), playCount: number(7),
                 label: text(8), remixer: text(9), composer: text(10), grouping: text(11), mix: text(12),
                 title: row[13] ?? "", artist: row[14] ?? "", trackNumber: number(15), discNumber: number(16),
-                analysisPath: text(17), cues: cues[id] ?? [], level: levels[id]
+                analysisPath: text(17), cues: cues[id] ?? [], level: levels[id], genre: text(18)
             )
         }
     }

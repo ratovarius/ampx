@@ -39,6 +39,7 @@ enum RekordboxDatabaseTestSupport {
         ("djmdKey", "ScaleName VARCHAR(255), Seq INTEGER"),
         ("djmdLabel", "Name VARCHAR(255)"),
         ("djmdArtist", "Name VARCHAR(255), SearchStr VARCHAR(255)"),
+        ("djmdGenre", "Name VARCHAR(255)"),
         ("djmdColor", "ColorCode INTEGER, SortKey INTEGER, Commnt VARCHAR(255)"),
         ("djmdMixerParam", "ContentID VARCHAR(255), GainHigh INTEGER, GainLow INTEGER, PeakHigh INTEGER, PeakLow INTEGER"),
     ]
