@@ -177,6 +177,87 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         XCTAssertNotNil(try self.track(a).phrasesStamp)
     }
 
+    // MARK: - Another format
+
+    private let versionOne = Data([1, 1, 0x44, 0x03, 1, 0, 1, 65, 0, 0, 0x11, 0x03, 2])
+
+    /// The stamp a build without a format in it stores for an EXT last modified at 100.
+    private func plainStamp(_ ext: Data) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(RekordboxFileStamp(size: Int64(ext.count), modifiedAt: Date(timeIntervalSince1970: 100)))
+    }
+
+    /// A row as an older build left it, and its EXT.
+    private func seedVersionOne() throws -> (id: UUID, stamp: Data) {
+        let id = try self.seed("a.mp3")
+        let ext = ANLZTestData.ext(mood: 1, endBeat: 836, entries: [(1, 1), (65, 2), (785, 6)], masked: true)
+        self.analysis.add(folder: "P01/0001", trackPath: "?/a.mp3", ext: ext)
+        let stamp = try self.plainStamp(ext)
+        let context = ModelContext(self.h.container)
+        let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
+        (track.phrases, track.phrasesStamp) = (self.versionOne, stamp)
+        try context.save()
+        return (id, stamp)
+    }
+
+    func testUpgradesVersionOne() async throws {
+        let (id, _) = try self.seedVersionOne()
+        await self.run()
+        let phrases = try XCTUnwrap(try self.track(id).phrases)
+        XCTAssertEqual(phrases.first, 3)
+        XCTAssertEqual(RekordboxAnalysisFile.unpack(phrases)?.phrases.map(\.kind), [.intro, .up, .outro])
+        XCTAssertEqual(self.analysis.extReadCount, 1)
+
+        await self.run()
+        XCTAssertEqual(self.analysis.extReadCount, 1)
+    }
+
+    func testUpgradesVersionTwo() async throws {
+        struct Stamp: Encodable {
+            let file: RekordboxFileStamp
+            let format: UInt8
+        }
+        let id = try self.seed("a.mp3")
+        let ext = ANLZTestData.ext(mood: 1, endBeat: 836, entries: [(1, 1), (65, 2)], masked: true, fills: [0: 61])
+        self.analysis.add(folder: "P01/0001", trackPath: "?/a.mp3", ext: ext)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let file = RekordboxFileStamp(size: Int64(ext.count), modifiedAt: Date(timeIntervalSince1970: 100))
+        let context = ModelContext(self.h.container)
+        let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
+        track.phrases = Data([2, 1, 0x44, 0x03, 1, 0, 1, 65, 0, 3])
+        track.phrasesStamp = try encoder.encode(Stamp(file: file, format: 2))
+        try context.save()
+
+        await self.run()
+        let phrases = try XCTUnwrap(try self.track(id).phrases)
+        XCTAssertEqual(phrases.first, 3)
+        XCTAssertEqual(RekordboxAnalysisFile.unpack(phrases)?.phrases.map(\.fillBeat), [61, nil])
+    }
+
+    func testKeepsVersionOneUntilReadAgain() async throws {
+        let (id, stamp) = try self.seedVersionOne()
+        self.access.source = nil
+        await self.run()
+        XCTAssertEqual(try self.track(id).phrases, self.versionOne)
+
+        self.access.source = self.analysis
+        self.analysis.setUnreadable(["EXT"])
+        await self.run()
+        XCTAssertEqual(self.analysis.extReadCount, 1)
+        XCTAssertEqual(try self.track(id).phrases, self.versionOne)
+        XCTAssertEqual(try self.track(id).phrasesStamp, stamp)
+    }
+
+    /// Older builds compare the whole stamp, so they read again what they can't unpack.
+    func testStampDiffersFromOlderBuilds() async throws {
+        let (id, stamp) = try self.seedVersionOne()
+        await self.run()
+        XCTAssertNotNil(try self.track(id).phrasesStamp)
+        XCTAssertNotEqual(try self.track(id).phrasesStamp, stamp)
+    }
+
     func testNoAccessDoesNothing() async throws {
         let a = try self.seed("a.mp3")
         self.analysis.add(folder: "P01/0001", trackPath: "?/a.mp3", ext: self.ext(836))

@@ -44,14 +44,18 @@ enum ANLZTestData {
         (0 ..< count).map { (beat: $0 % 4 + 1, bpm: bpm, ms: start + Int((Double($0) * 60000 / bpm).rounded())) }
     }
 
-    /// `entries` are `(beat, kind)` pairs; `count` overrides the stored entry count (to corrupt it).
-    static func ext(mood: Int, endBeat: Int, entries: [(Int, Int)], masked: Bool, count: Int? = nil) -> Data {
+    /// `entries` are `(beat, kind)` pairs; `count` overrides the stored entry count (to corrupt it). `fills` gives the
+    /// beat where an entry's fill starts, by its index.
+    static func ext(
+        mood: Int, endBeat: Int, entries: [(Int, Int)], masked: Bool, count: Int? = nil, fills: [Int: Int] = [:]
+    ) -> Data {
         let stored = UInt16(count ?? entries.count)
         var body = Self.u32Bytes(24) + Self.u16Bytes(stored) + Self.u16Bytes(UInt16(mood))
         body += [UInt8](repeating: 0, count: 6) + Self.u16Bytes(UInt16(endBeat)) + [UInt8](repeating: 0, count: 4)
         for (index, (beat, kind)) in entries.enumerated() {
             body += Self.u16Bytes(UInt16(index + 1)) + Self.u16Bytes(UInt16(beat)) + Self.u16Bytes(UInt16(kind))
-            body += [UInt8](repeating: 0, count: 18)
+            body += [UInt8](repeating: 0, count: 15)
+            body += [fills[index] == nil ? 0 : 1] + Self.u16Bytes(UInt16(fills[index] ?? 0))
         }
         if masked {
             for index in 6 ..< body.count {

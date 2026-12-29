@@ -24,6 +24,7 @@ enum AmpXMenuCatalog {
         case volumeDown = "Volume Down"
         case shuffle = "Shuffle"
         case `repeat` = "Repeat"
+        case lights = "Lights"
         case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
 

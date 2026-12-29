@@ -55,7 +55,8 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
             playlistManager: playlistManager,
             hosts: hosts,
             libraryController: libraryController,
-            automixSettings: AutomixSettingsStore(defaults: .standard)
+            automixSettings: AutomixSettingsStore(defaults: .standard),
+            lightsDefaults: .standard
         )
         self.applicationController = application
 
@@ -84,14 +85,22 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// macOS brings only one window forward. The docked modules belong with it, as in Winamp.
+    func applicationDidBecomeActive(_: Notification) {
+        guard self.applicationController != nil else { return }
+        AmpXWindowChrome.raise(frontToBack: NSApp.orderedWindows)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
         false
     }
 
-    /// Stops the library before AppKit exits, so its scan and import tokens are revoked and saves drained.
+    /// Releases the lights, then stops the library before AppKit exits, so its scan and import tokens are revoked and
+    /// saves drained.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let controller = self.applicationController else { return .terminateNow }
         Task { @MainActor in
+            await controller.lights?.shutDown()
             await controller.shutDownLibrary()
             sender.reply(toApplicationShouldTerminate: true)
         }

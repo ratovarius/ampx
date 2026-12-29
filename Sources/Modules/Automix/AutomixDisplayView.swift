@@ -46,20 +46,24 @@ class AutomixDisplayView: AmpXContinuousView {
         }
     }
 
-    /// Nil for the moment between another track starting and the coordinator noticing it.
     func readClock(at time: TimeInterval) -> MixClock? {
-        guard let status = self.coordinator?.status, let audioPlayer = self.audioPlayer else { return nil }
-        if let track = audioPlayer.currentTrack, status.now != nil,
-           track.id != (status.hasSwitched ? status.next : status.now)?.trackID
-        {
-            return nil
-        }
-        let live = audioPlayer.liveClock(at: AVAudioTime.hostTime(forSeconds: time))
-        return MixClock(status: status, fileTime: live?.fileTime ?? 0, rate: live?.rate ?? 1)
+        guard let status = self.coordinator?.status else { return nil }
+        return self.audioPlayer?.mixClock(status, at: time)
     }
 
     /// `time` is the display's clock, for what moves by itself.
     func show(_: MixClock, at _: TimeInterval) {
         self.needsDisplay = true
+    }
+}
+
+extension AudioPlayer {
+    /// The mix at host time `time`. Nil for the moment between another track starting and the coordinator noticing it.
+    func mixClock(_ status: AutomixStatus, at time: TimeInterval) -> MixClock? {
+        if let track = self.currentTrack, status.now != nil, track.id != status.live?.trackID {
+            return nil
+        }
+        let live = self.liveClock(at: AVAudioTime.hostTime(forSeconds: time))
+        return MixClock(status: status, fileTime: live?.fileTime ?? 0, rate: live?.rate ?? 1)
     }
 }

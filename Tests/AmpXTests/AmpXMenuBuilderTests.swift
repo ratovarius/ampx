@@ -368,6 +368,27 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertFalse(item.isEnabled)
     }
 
+    func testLightsTogglesAndShowsItsState() throws {
+        let application = self.makeApplication()
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let automix = AutomixCoordinator(
+            settings: application.automixSettings, playlist: application.playlistManager, deck: application.audioPlayer,
+            library: { nil }, clock: .manual
+        )
+        let lights = LightsController(defaults: defaults, player: application.audioPlayer, automix: automix) { FakeLightsOutput() }
+        application.lights = lights
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        let item = try XCTUnwrap(playback.item(withTitle: "Lights"))
+        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Normalize Volume (ReplayGain)") - 1)
+        playback.update()
+        XCTAssertEqual(item.state, .off)
+        application.toggleLights(nil)
+        playback.update()
+        XCTAssertTrue(lights.isOn)
+        XCTAssertEqual(item.state, .on)
+    }
+
     func testAutomixOptionsGroupsAndDefaultsChecked() throws {
         let options = try self.automixMenu(self.makeApplication())
         let headers = options.items.filter(\.isSectionHeader).map(\.title)

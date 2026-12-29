@@ -211,6 +211,11 @@ enum AmpXMenuBuilder {
         )
         menu.addItem(.separator())
         menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.lights.rawValue,
+            action: #selector(AmpXApplicationController.toggleLights(_:)),
+            target: application
+        )
+        menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.normalizeVolume.rawValue,
             action: #selector(AmpXApplicationController.toggleVolumeNormalization(_:)),
             target: application

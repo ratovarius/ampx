@@ -38,14 +38,16 @@ enum RekordboxAnalysisPart: CaseIterable, Sendable {
     func stamp(_ file: RekordboxFileStamp) -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        return self == .phrases ? try? encoder.encode(file) : try? encoder.encode(RekordboxAnalysisStamp(file: file, format: 1))
+        let format = self == .phrases ? RekordboxAnalysisFile.packVersion : 1
+        return try? encoder.encode(RekordboxAnalysisStamp(file: file, format: format))
     }
 }
 
-/// `format` goes up when AmpX reads or stores the part differently.
+/// `format` goes up when AmpX reads or stores the part differently, so builds that share a library each read again what
+/// the other wrote.
 private struct RekordboxAnalysisStamp: Encodable {
     let file: RekordboxFileStamp
-    let format: Int
+    let format: UInt8
 }
 
 struct RekordboxAnalysisWrite: Sendable, Equatable {

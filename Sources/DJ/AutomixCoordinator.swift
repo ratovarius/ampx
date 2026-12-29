@@ -74,6 +74,8 @@ final class AutomixCoordinator: ObservableObject {
     @Published private(set) var status = AutomixStatus()
     /// Whether the Automix window is open: it shows the tracks also with Automix off.
     var isShown = false
+    /// Whether Lights is on: it follows the playing track also with Automix off and its window closed.
+    var feedsLights = false
 
     private struct Context {
         let source: Track
@@ -92,7 +94,9 @@ final class AutomixCoordinator: ObservableObject {
                 bpm: self.row?.bpm ?? self.track.grid?.localBPM(at: 0),
                 camelot: self.row?.camelotKey,
                 grid: self.track.grid,
-                duration: self.track.duration
+                duration: self.track.duration,
+                phrases: self.track.phrases,
+                genre: self.row?.genre
             )
         }
     }
@@ -205,7 +209,7 @@ final class AutomixCoordinator: ObservableObject {
         else { return }
         await self.refreshTracksIfNeeded()
         guard self.settings.settings.enabled, self.deck.isPlaying else {
-            if self.settings.settings.enabled || self.isShown {
+            if self.settings.settings.enabled || self.isShown || self.feedsLights {
                 await self.loadForDisplay(liveTrack)
             }
             // Turned off while easing: finish it.

@@ -130,6 +130,11 @@ class AudioPlayer: NSObject, ObservableObject {
     private var timer: Timer?
     /// The live deck's position at one host time, for the display; nil until the first reading after a start.
     private var clockAnchor: PlaybackAnchor?
+    /// Whether the live position has been read since playback started or moved to another track.
+    var hasClock: Bool {
+        self.clockAnchor != nil
+    }
+
     /// The last position shown, which stands while paused.
     private var shownTime: Double?
     private nonisolated(unsafe) var shouldAutoAdvance = true
