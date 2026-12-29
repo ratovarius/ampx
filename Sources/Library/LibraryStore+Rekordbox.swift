@@ -102,7 +102,7 @@ extension LibraryStore {
             let roots = try self.writeRekordbox(plan.writes)
             try self.recordExport(fileName, stamp: stamp, report: plan.report, rootID: token.rootID)
                 .lastImportAt = self.dependencies.now()
-            return roots.map { .rowsChanged(rootID: $0) } + [.rekordboxSourcesChanged]
+            return roots.map { .rowsChanged(rootID: $0) } + (roots.isEmpty ? [] : [.mixDataChanged]) + [.rekordboxSourcesChanged]
         }
     }
 
@@ -147,7 +147,7 @@ extension LibraryStore {
         }
         guard !plan.writes.isEmpty else { return }
         try self.commit(nil) {
-            try self.writeRekordbox(plan.writes).map { .rowsChanged(rootID: $0) }
+            try self.writeRekordbox(plan.writes).map { .rowsChanged(rootID: $0) } + [.mixDataChanged]
         }
     }
 
@@ -189,19 +189,19 @@ extension LibraryStore {
         }
     }
 
-    /// Each row's stored phrase stamp (JSON `RekordboxFileStamp` of its `.EXT`), for rows that have one.
-    func phraseStamps() throws -> [UUID: Data] {
-        var stamps: [UUID: Data] = [:]
-        for track in try self.modelContext.fetch(FetchDescriptor<LibraryTrack>()) {
-            if let stamp = track.phrasesStamp {
-                stamps[track.id] = stamp
-            }
-        }
-        return stamps
+    /// The stamps of the analysis files each row was last read from.
+    func analysisStamps() throws -> [UUID: [RekordboxAnalysisPart: Data]] {
+        try Dictionary(uniqueKeysWithValues: self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map { track in
+            var stamps: [RekordboxAnalysisPart: Data] = [:]
+            stamps[.phrases] = track.phrasesStamp
+            stamps[.vocals] = track.vocalsStamp
+            stamps[.sound] = track.soundStamp
+            return (track.id, stamps)
+        })
     }
 
-    /// One transaction for a phrase-import run; writes for rows that no longer exist are skipped.
-    func applyRekordboxPhrases(_ writes: [RekordboxPhraseWrite]) throws {
+    /// One transaction for an import run; writes for rows that no longer exist are skipped.
+    func applyRekordboxAnalysis(_ writes: [RekordboxAnalysisWrite]) throws {
         guard !writes.isEmpty else { return }
         try self.commit(nil) {
             let rows = try Dictionary(
@@ -210,13 +210,16 @@ extension LibraryStore {
             var roots: [UUID] = []
             for write in writes {
                 guard let row = rows[write.rowID] else { continue }
-                row.phrases = write.phrases
-                row.phrasesStamp = write.stamp
+                switch write.part {
+                case .phrases: (row.phrases, row.phrasesStamp) = (write.value, write.stamp)
+                case .vocals: (row.vocals, row.vocalsStamp) = (write.value, write.stamp)
+                case .sound: (row.sound, row.soundStamp) = (write.value, write.stamp)
+                }
                 if !roots.contains(row.rootID) {
                     roots.append(row.rootID)
                 }
             }
-            return roots.map { .rowsChanged(rootID: $0) }
+            return roots.map { .rowsChanged(rootID: $0) } + [.mixDataChanged]
         }
     }
 

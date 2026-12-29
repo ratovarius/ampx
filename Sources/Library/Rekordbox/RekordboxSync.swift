@@ -82,7 +82,7 @@ actor RekordboxSync {
                     switch change {
                     case .rekordboxSourcesChanged, .rootRemoved:
                         await self?.publishIfIdle()
-                    case .rootsChanged, .rowsChanged:
+                    case .rootsChanged, .rowsChanged, .mixDataChanged:
                         break
                     }
                 }

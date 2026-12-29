@@ -306,7 +306,7 @@ actor LibraryEngine {
         case let .rootRemoved(rootID):
             self.unwatch(rootID)
             self.availableRoots.remove(rootID)
-        case .rowsChanged, .rekordboxSourcesChanged:
+        case .rowsChanged, .rekordboxSourcesChanged, .mixDataChanged:
             break
         }
     }
