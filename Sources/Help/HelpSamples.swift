@@ -163,12 +163,13 @@ extension HelpSamples {
         }
         let parts = [
             Part(beat: 1, kind: .intro, bass: 0.75, mids: 0.3, highs: 0.4), Part(beat: 129, kind: .up, bass: 0.45, mids: 0.6, highs: 0.6),
-            Part(beat: 193, kind: .chorus, bass: 1, mids: 0.7, highs: 0.8), Part(beat: 321, kind: .down, bass: 0.15, mids: 0.6, highs: 0.35),
+            Part(beat: 193, kind: .chorus, bass: 1, mids: 0.7, highs: 0.8),
+            Part(beat: 321, kind: .down, bass: 0.15, mids: 0.6, highs: 0.35),
             Part(beat: 417, kind: .up, bass: 0.4, mids: 0.7, highs: 0.7), Part(beat: 481, kind: .chorus, bass: 1, mids: 0.75, highs: 0.8),
             Part(beat: 641, kind: .outro, bass: 0.75, mids: 0.25, highs: 0.35),
         ]
         let (duration, beat) = (388.0, 60 / 123.0)
-        var (whole, bass, mids, highs): ([Float], [Float], [Float], [Float]) = ([], [], [], [])
+        var whole: [Float] = [], bass: [Float] = [], mids: [Float] = [], highs: [Float] = []
         for index in 0 ..< Int(duration) * WaveformPeaks.perSecond {
             let time = Double(index) / Double(WaveformPeaks.perSecond)
             guard let part = parts.last(where: { Double($0.beat - 1) * beat <= time }) else { continue }

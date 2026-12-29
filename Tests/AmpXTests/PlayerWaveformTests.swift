@@ -19,7 +19,8 @@ final class PlayerWaveformTests: XCTestCase {
         self.addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         self.store = WaveformStore { _ in Self.peaks }
         self.bar = self.makeBar()
-        self.window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 60), styleMask: .borderless, backing: .buffered, defer: false)
+        let frame = CGRect(x: 0, y: 0, width: 500, height: 60)
+        self.window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         self.window.contentView?.addSubview(self.bar)
         self.bar.frame = CGRect(origin: .zero, size: AmpXMetrics.playerPosition.size)
         self.bar.layoutSubtreeIfNeeded()
@@ -174,6 +175,32 @@ final class PlayerWaveformTests: XCTestCase {
         XCTAssertFalse(draws { self.bar.follow(next, marks: self.marks) })
     }
 
+    /// The library's length and the file's can differ.
+    func testMarksPastTheEndAreLeftOut() async throws {
+        try await self.showTrack()
+        self.bar.updatePlayback(current: 0, duration: 102)
+        var waveform = self.bar.waveform
+        let bounds = CGRect(origin: .zero, size: AmpXMetrics.playerPosition.size)
+        let x = { (time: Double) in 2 + 452 * CGFloat(time / 102) }
+        XCTAssertEqual(waveform.drop(at: CGPoint(x: x(100), y: 4), in: bounds), 100)
+        XCTAssertNil(waveform.drop(at: CGPoint(x: x(103), y: 4), in: bounds), "the drop at 104 s isn't shown")
+
+        waveform.duration = 210
+        self.bar.updatePlayback(current: 0, duration: 210)
+        let pixel = try self.pixels()
+        self.assertColor(pixel(2 + 452 * 205 / 210, 22.5), [238, 243, 252], "vocals up to the end")
+        XCTAssertLessThan(pixel(455, 22.5).max() ?? 255, 120, "and not over the well's edge")
+    }
+
+    /// Arrow keys, scrolling and VoiceOver start from the exact time, also where a pixel is many seconds long.
+    func testTheValueIsExactOnLongSets() throws {
+        let slider = try self.slider
+        self.bar.updatePlayback(current: 1000, duration: 24000)
+        self.bar.updatePlayback(current: 1009, duration: 24000)
+        XCTAssertEqual(slider.value * 24000, 1009, accuracy: 0.001)
+        XCTAssertEqual(slider.accessibilityValue() as? String, "16:49")
+    }
+
     // MARK: - Colors
 
     func testThePaletteIsRemembered() {
@@ -194,7 +221,7 @@ final class PlayerWaveformTests: XCTestCase {
         XCTAssertEqual(try items().map(\.title), ["Shades of Green", "Colors"])
         XCTAssertEqual(try items().map(\.state), [.on, .off])
         let colors = try items()[1]
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(colors.action), to: colors.target, from: colors))
+        XCTAssertTrue(try NSApp.sendAction(XCTUnwrap(colors.action), to: colors.target, from: colors))
         XCTAssertEqual(self.bar.waveform.palette, .bands)
         XCTAssertEqual(try items().map(\.state), [.off, .on])
 
@@ -208,7 +235,8 @@ final class PlayerWaveformTests: XCTestCase {
 
     private func pixels() throws -> (CGFloat, CGFloat) -> [Int] {
         let rep = try XCTUnwrap(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(self.bar.bounds.width * 2), pixelsHigh: Int(self.bar.bounds.height * 2), bitsPerSample: 8,
+            bitmapDataPlanes: nil, pixelsWide: Int(self.bar.bounds.width * 2), pixelsHigh: Int(self.bar.bounds.height * 2),
+            bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
         rep.size = self.bar.bounds.size

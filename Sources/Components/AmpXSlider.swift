@@ -22,7 +22,13 @@ final class AmpXSlider: AmpXControlView {
     }
 
     var value: Double = 0 {
-        didSet { needsDisplay = true }
+        didSet {
+            // A drawn track moves by whole pixels, and playback sets the value on every tick.
+            if case .drawn = self.artwork, self.pixel(oldValue) == self.pixel(self.value) {
+                return
+            }
+            needsDisplay = true
+        }
     }
 
     var range: ClosedRange<Double> = 0 ... 1 {
@@ -102,6 +108,11 @@ final class AmpXSlider: AmpXControlView {
         if sendChange {
             self.onChange?(clamped)
         }
+    }
+
+    private func pixel(_ value: Double) -> Int {
+        let scale = Double(self.trackRect.width * (self.window?.backingScaleFactor ?? 2))
+        return Int((AmpXControlMath.fraction(value: value, range: self.range) * scale).rounded())
     }
 
     // MARK: - Geometry shared by drawing and pointer mapping

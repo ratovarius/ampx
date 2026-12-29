@@ -120,7 +120,8 @@ final class EntheaBridgeJSTests: XCTestCase {
     /// The bridge with the page's own scheduler. `play` is a position and the frame after it.
     private static func makePage() throws -> JSContext {
         let context = try self.makeBridgeContext()
-        let page = try String(contentsOf: self.bridgeURL().deletingLastPathComponent().appendingPathComponent("index.html"), encoding: .utf8)
+        let index = try self.bridgeURL().deletingLastPathComponent().appendingPathComponent("index.html")
+        let page = try String(contentsOf: index, encoding: .utf8)
         let start = try XCTUnwrap(page.range(of: "function updateTimeline(a){")).lowerBound
         let end = try XCTUnwrap(page.range(of: "\n}", range: start ..< page.endIndex)).upperBound
         context.evaluateScript(String(page[start ..< end]))
@@ -179,7 +180,7 @@ final class EntheaBridgeJSTests: XCTestCase {
     private static func bridgeURL() throws -> URL {
         if let bundled = EntheaBundleLoader.directoryURL(in: .main)?
             .appendingPathComponent("bridge.js"),
-            FileManager.default.fileExists(atPath: bundled.path)
+           FileManager.default.fileExists(atPath: bundled.path)
         {
             return bundled
         }

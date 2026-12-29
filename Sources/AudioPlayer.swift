@@ -452,6 +452,10 @@ class AudioPlayer: NSObject, ObservableObject {
         self.isPaused = false
         self.isPlaying = false
         self.currentTime = 0
+        if track.url != self.currentTrack?.url {
+            // Unknown until the file is open; the last track's would put this one's marks in the wrong places.
+            self.duration = 0
+        }
         self.currentTrack = track
         // A loaded track always starts at its original tempo, on the live deck alone.
         self.liveRate = 1

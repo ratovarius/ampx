@@ -37,11 +37,16 @@ struct PlayerWaveform: Equatable {
         bounds.minX + Self.inset + (bounds.width - 2 * Self.inset) * CGFloat(time / self.duration)
     }
 
+    /// Those inside the file, which can be shorter than the library says.
+    private var drops: [Double] {
+        self.marks.drops.filter { $0 <= self.duration }
+    }
+
     /// The drop whose triangle is at `point`.
     func drop(at point: CGPoint, in bounds: CGRect) -> Double? {
         guard self.duration > 0, point.y <= Self.well(in: bounds).minY + Self.dropReach.height else { return nil }
         let distance = { (drop: Double) in abs(self.x(drop, in: bounds) - point.x) }
-        return self.marks.drops
+        return self.drops
             .filter { distance($0) <= Self.dropReach.width }
             .min { distance($0) < distance($1) }
     }
@@ -54,11 +59,11 @@ struct PlayerWaveform: Equatable {
         guard self.duration > 0 else { return }
         let now = self.x(fraction * self.duration, in: bounds)
         self.drawWave(in: well, now: now, color: skin.green, context: context, scale: scale)
-        for span in self.marks.vocals {
-            let (from, to) = (self.x(span.start, in: bounds), self.x(span.end, in: bounds))
+        for span in self.marks.vocals where span.start < self.duration {
+            let (from, to) = (self.x(span.start, in: bounds), self.x(min(span.end, self.duration), in: bounds))
             WaveformMark.drawVocals(from ... max(from, to), y: well.minY + Self.vocalLine, color: skin.text, in: context)
         }
-        for drop in self.marks.drops where drop <= self.duration {
+        for drop in self.drops {
             WaveformMark.drawDrop(x: self.x(drop, in: bounds), top: well.minY, lineEnd: well.maxY - 1, in: context)
         }
         context.setFillColor(NSColor.white.cgColor)

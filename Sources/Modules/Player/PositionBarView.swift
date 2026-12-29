@@ -104,14 +104,7 @@ final class PositionBarView: AmpXContinuousView {
             self.waveform.duration = duration
             self.slider.needsDisplay = true
         }
-        let fraction = duration > 0 ? current / duration : 0
-        // A redraw only for a step the white line can show.
-        guard self.pixel(fraction) != self.pixel(self.slider.value) else { return }
-        self.slider.setValue(fraction, sendChange: false)
-    }
-
-    private func pixel(_ fraction: Double) -> Int {
-        Int((fraction * Double(self.slider.trackRect.width * self.scale)).rounded())
+        self.slider.setValue(duration > 0 ? current / duration : 0, sendChange: false)
     }
 
     private var scale: CGFloat {

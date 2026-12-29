@@ -334,7 +334,8 @@ final class AutomixDisplayTests: XCTestCase {
         let picture = AutomixPicture(clock: clock, width: 451, playheadX: 95, ahead: view.ahead)
         let drop = try XCTUnwrap(picture.marks(.next).drops.first)
         XCTAssertEqual(drop, picture.x(mixTime: clock.switchTime), accuracy: 2)
-        self.assertColor(try self.pixels(view)(drop + 1.75, 67.5), 255, 210, 26, "a whole triangle under the label")
+        let pixel = try self.pixels(view)
+        self.assertColor(pixel(drop + 1.75, 67.5), 255, 210, 26, "a whole triangle under the label")
     }
 
     /// Writes each state to `$TMPDIR/automix-render/`, to compare with the design's pictures.
