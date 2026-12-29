@@ -461,6 +461,7 @@ final class PlaylistManagerTests: XCTestCase {
             alertPresenter: SilentPlaylistAlertPresenter()
         )
 
+        XCTAssertFalse(manager.shouldPlayStartupSoundOnLaunch, "launch asks before the saved tracks are in")
         // Bookmark resolution is async; wait until the restored track lands.
         waitForMainQueue(until: { !manager.tracks.isEmpty })
         XCTAssertFalse(manager.tracks.isEmpty)
