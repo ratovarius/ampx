@@ -27,7 +27,7 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 - Transport buttons, waveform, volume and balance, **Shuffle** and **Repeat**
 - **Waveform:** the whole track; the white line is now. Click or drag to move. Bass is the bright core, mids and highs lie around it. With rekordbox's analysis, a yellow triangle marks each drop: click it to jump there. A white line below marks vocals. Right-click to choose **Shades of Green** or **Colors** (bass amber, mids green, highs blue).
 - **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags. Automix uses its own levels instead.
-- **Mini visualizer:** click to cycle through modes, double-click for the large visualizer. Right-click to choose a mode or color palette.
+- **Mini visualizer:** click to cycle through modes. Right-click to choose a mode or color palette.
 
 ## Equalizer
 
