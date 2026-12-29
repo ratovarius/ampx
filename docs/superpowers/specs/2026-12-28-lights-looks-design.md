@@ -31,7 +31,7 @@ The user wants the two moving heads to give a great room show for techno and psy
 |---|---|---|
 | **Groove** | Slow figure-eights, heads mirrored, 8 beats a round | Two colors, slow dot rotation |
 | **Build** | Swings on every beat, narrower than today so MH1 finishes them | Brightness pulses on every beat |
-| **Build end**, last 8 beats before a drop | Heads close in on the center | Pulses on half beats, then a strobe for 3 beats, then 1 beat dark |
+| **Build end**, last 8 beats before a drop | Heads close in on the center | One pulse, then a strobe for 6 beats, then 1 beat dark |
 | **Drop A** | Today's wide crossing swings, every 2 beats | Heads flash in turn, colors change on the beat |
 | **Drop B** | Short swings on every beat | Fast dot rotation, shaking pattern |
 | **Break** | Slow, tall sweeps up to the ceiling, 16 beats | One deep color, a pattern, slow dots |
@@ -49,7 +49,7 @@ Beat counts were starting values *(my call)*. What was built is in **Final setti
 - **Motors:** MH1 needs 0.45 to 0.48 s for Drop's full swing. A beat is 0.46 s at 130 bpm and 0.39 s at 155. In Build, at one swing a beat, it covers about two thirds of a swing a third as wide. High speed must come from strobe, rotation and brightness.
 - **Color wheel:** MH1 takes about 0.1 to 0.25 s to change color and shows two colors meanwhile. MH2's LEDs change at once. Put on-the-beat color accents on MH2.
 - **Beams:** never tilt a beam down to face height.
-- **Strobe:** it can trigger seizures in people with photosensitive epilepsy. Use it only in Build end and Fill, for at most 4 beats at a time. A **No strobe** button in Lightkey overrides both.
+- **Strobe:** it can trigger seizures in people with photosensitive epilepsy. Use it only in Build end, for at most 6 beats at a time, and in Fill, for at most 4. The user raised Build end from 3 beats to 6 on 2026-12-29, after seeing it on the lights. A **No strobe** button in Lightkey overrides both.
 - **Channels:** the project uses 24, which is the limit without a Lightkey license.
 
 ## Approaches
@@ -141,15 +141,14 @@ Built in `Lightkey Looks.lightkeyproj`, a copy of the user's project, and accept
 | Beats | MH1 | MH2 |
 |---|---|---|
 | 1 | Dark, while its color wheel turns | One pulse: full for half a beat, 10% for the other half |
-| 2 to 4 | One pulse a beat | One pulse a beat |
-| 5 to 7 | Strobe, 10.6 a second | Strobe, 8.2 a second |
+| 2 to 7 | Strobe, 10.6 a second | Strobe, 8.2 a second |
 | 8 | Dark | Dark |
 
 **Home**, note 61, is as it was.
 
 What differs from the approved table, and why:
 
-- **Build end pulses once a beat**, not twice. At 150 bpm two a beat came out as 5 flashes a second, close to the strobe that follows.
+- **Build end pulses once**, then strobes for 6 beats. Pulses on half beats came out as 5 flashes a second at 150 bpm, close to the strobe that follows, and a strobe of 3 beats was too short for the user.
 - **Fill darkens MH1.** With it lit, the room only dipped to 62% and the strobe got lost.
 - **Drop B flashes MH2.** Without it, Drop B moved less than Drop A and looked weaker.
 - **Break is 12 beats a round**, not 16, the longest Lightkey's curve ran. Its ends stay on beats, but not always on the bar.
