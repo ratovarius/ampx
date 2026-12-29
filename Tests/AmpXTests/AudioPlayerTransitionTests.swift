@@ -663,7 +663,12 @@ final class AudioPlayerTransitionTests: XCTestCase {
 
     func testAutomixOffKeepsTodaysGain() {
         self.setLevels(a: RekordboxLevel(gain: 2, peak: 0.1))
+        // The file's own tags are read in the background, and would replace the gain set here.
+        let tagsRead = expectation(description: "tags read")
+        let subscription = self.player.$currentReplayGain.dropFirst().first().sink { _ in tagsRead.fulfill() }
+        defer { subscription.cancel() }
         self.startA()
+        wait(for: [tagsRead], timeout: 5)
         self.player.testing_setReplayGain(ReplayGain(trackGainDB: -6), deck: 0)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertEqual(self.volumes()[0], 1)
