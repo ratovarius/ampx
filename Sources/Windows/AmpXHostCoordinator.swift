@@ -621,6 +621,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             EntheaModuleContent(
                 skin: self.skin,
                 audioPlayer: self.audioPlayer,
+                marks: { [weak self] url in
+                    guard let marks = self?.playingMarks else { return .empty }
+                    return marks.marks(for: url)
+                },
                 isTheater: { [weak self] in self?.theaterController.isActive ?? false },
                 onToggleTheater: { [weak self] in self?.toggleTheater() }
             )

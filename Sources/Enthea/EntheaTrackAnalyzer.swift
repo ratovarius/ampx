@@ -16,6 +16,22 @@ struct EntheaTimeline: Sendable, Equatable, Codable {
     var sections: [EntheaTimelineSection]
     var fps: Double
 
+    init(dur: Double, drops: [Double], sections: [EntheaTimelineSection], fps: Double) {
+        self.dur = dur
+        self.drops = drops
+        self.sections = sections
+        self.fps = fps
+    }
+
+    /// rekordbox's sections and drops. Nil for a track without sections.
+    init?(marks: TrackMarks, duration: Double) {
+        guard !marks.sections.isEmpty else { return nil }
+        self.init(
+            dur: duration, drops: marks.drops,
+            sections: marks.sections.map { EntheaTimelineSection(t: $0.start, energy: $0.isHigh ? 1 : 0) }, fps: 0
+        )
+    }
+
     /// Encode for `winampAudio.setTimeline(...)` (runtime pointer fields added in JS).
     func jsonObjectString() throws -> String {
         let encoder = JSONEncoder()

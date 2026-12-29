@@ -135,6 +135,93 @@ final class EntheaTrackBridgeTests: XCTestCase {
         )
     }
 
+    // MARK: - rekordbox's drops
+
+    /// 120 BPM: low from 0, high with a drop at 100 s, low from 150 s.
+    private let marks = TrackMarks(
+        grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: 120, meter: "4/4", beat: 1)], duration: 300),
+        phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: 600, phrases: [
+            .init(beat: 1, kind: .intro), .init(beat: 201, kind: .chorus), .init(beat: 301, kind: .down),
+        ]),
+        vocals: nil, duration: 300
+    )
+    private let missing = URL(fileURLWithPath: "/no/such/file.mp3")
+    private static let clear = "window.winampAudio&&window.winampAudio.setTimeline(null);"
+
+    private func timeline(in script: String?) throws -> EntheaTimeline {
+        let script = try XCTUnwrap(script)
+        let json = try XCTUnwrap(script.firstIndex(of: "{")) ... XCTUnwrap(script.lastIndex(of: "}"))
+        return try JSONDecoder().decode(EntheaTimeline.self, from: Data(script[json].utf8))
+    }
+
+    func testTimelineFromSections() throws {
+        let timeline = try XCTUnwrap(EntheaTimeline(marks: self.marks, duration: 300))
+        XCTAssertEqual(timeline.drops, [100])
+        XCTAssertEqual(timeline.sections, [.init(t: 0, energy: 0), .init(t: 100, energy: 1), .init(t: 150, energy: 0)])
+        XCTAssertEqual(timeline.dur, 300)
+
+        let calm = TrackMarks(
+            grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: 120, meter: "4/4", beat: 1)], duration: 300),
+            phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: 600, phrases: [.init(beat: 1, kind: .intro)]), vocals: nil, duration: 300
+        )
+        XCTAssertEqual(EntheaTimeline(marks: calm, duration: 300)?.drops, [])
+        XCTAssertNil(EntheaTimeline(marks: .empty, duration: 300))
+    }
+
+    func testSectionsAreSentWithoutReadingTheFile() throws {
+        let evaluator = RecordingTrackEvaluator()
+        let bridge = EntheaTrackBridge(evaluator: evaluator)
+        bridge.trackDidChange(url: self.missing, marks: nil, duration: 300)
+        XCTAssertEqual(evaluator.scripts, [Self.clear], "still being looked up")
+        bridge.trackDidChange(url: self.missing, marks: self.marks, duration: 300)
+        bridge.trackDidChange(url: self.missing, marks: self.marks, duration: 300)
+        XCTAssertEqual(evaluator.scripts.count, 2)
+        XCTAssertEqual(try self.timeline(in: evaluator.scripts.last), EntheaTimeline(marks: self.marks, duration: 300))
+        bridge.hostDidBecomeReady()
+        XCTAssertEqual(evaluator.scripts.count, 3)
+        XCTAssertEqual(evaluator.scripts[2], evaluator.scripts[1])
+    }
+
+    func testNoTrackClearsOnce() {
+        let evaluator = RecordingTrackEvaluator()
+        let bridge = EntheaTrackBridge(evaluator: evaluator)
+        bridge.trackDidChange(url: self.missing, marks: self.marks, duration: 300)
+        bridge.trackDidChange(url: nil)
+        bridge.trackDidChange(url: nil)
+        XCTAssertEqual(evaluator.scripts.count, 2)
+        XCTAssertEqual(evaluator.scripts.last, Self.clear)
+        bridge.hostDidBecomeReady()
+        XCTAssertEqual(evaluator.scripts.count, 2)
+    }
+
+    func testSectionsReplaceARunningAnalysis() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("enthea-bridge-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try writeMinimalSlam(url: url)
+        let evaluator = RecordingTrackEvaluator()
+        let bridge = EntheaTrackBridge(evaluator: evaluator)
+        bridge.trackDidChange(url: url)
+        bridge.trackDidChange(url: url, marks: self.marks, duration: 300)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(evaluator.scripts.count, 2)
+        XCTAssertEqual(try self.timeline(in: evaluator.scripts.last).drops, [100])
+    }
+
+    /// The page loads after the track, so nobody was there to hear the analysis.
+    func testAnAnalysisIsKeptForThePage() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("enthea-bridge-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try writeMinimalSlam(url: url)
+        let bridge = EntheaTrackBridge()
+        bridge.trackDidChange(url: url)
+        try await Task.sleep(for: .milliseconds(500))
+        let evaluator = RecordingTrackEvaluator()
+        bridge.attach(evaluator: evaluator)
+        bridge.hostDidBecomeReady()
+        XCTAssertEqual(evaluator.scripts.count, 1)
+        XCTAssertGreaterThan(try self.timeline(in: evaluator.scripts.last).dur, 2)
+    }
+
     func testPositionTickRateLimited() {
         let evaluator = RecordingTrackEvaluator()
         let bridge = EntheaTrackBridge(evaluator: evaluator)
