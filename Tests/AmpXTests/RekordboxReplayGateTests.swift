@@ -3,9 +3,9 @@ import AVFoundation
 import XCTest
 
 /// Two recordings of rekordbox played with an XDJ-RX, through the follower (follow rekordbox spec § Checks). Opt-in:
-/// `TEST_RUNNER_AMPX_REPLAY_FOLDER`, a folder the sandbox can read with `rec-first/audio.raw`, `rec-blend/audio.raw`
-/// (Int16, stereo, 44.1 kHz) and the tracks as `0.flac`, `1.flac` and `2.flac`. The music is copyrighted: never commit it. Writes what it found
-/// next to them.
+/// `TEST_RUNNER_AMPX_REPLAY_FOLDER` is a folder the sandbox can read, with `rec-first/audio.raw`, `rec-blend/audio.raw`
+/// (Int16, stereo, 44.1 kHz) and the tracks as `0.flac`, `1.flac` and `2.flac`. What it found is written next to them.
+/// The music is copyrighted: never commit it.
 final class RekordboxReplayGateTests: XCTestCase {
     /// While `from` … `to`, track `track` is at the recording's time plus `offset`.
     private struct Truth {

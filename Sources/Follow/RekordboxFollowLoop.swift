@@ -1,5 +1,8 @@
 import AVFoundation
+import os
 import QuartzCore
+
+private let followLogger = Logger(subsystem: "com.ampx.macos", category: "Follow")
 
 /// rekordbox, as far as AmpX can see and hear it.
 protocol RekordboxInput: Sendable {
@@ -53,6 +56,7 @@ actor RekordboxFollowLoop {
     private var listeningSince: Double?
     private var hasHeard = false
     private var soundSince: Double?
+    private var logged = "", loggedFailure = ""
 
     init(input: any RekordboxInput, lookup: RekordboxTrackLookup) {
         self.input = input
@@ -89,13 +93,24 @@ actor RekordboxFollowLoop {
         let state = self.follower.update(sound: sound.samples, host: sound.host)
         var status = self.status(state, at: sound.host)
         status.version = version
+        self.log(status, state)
         return status
     }
 
     /// Nothing has arrived, or no more: that is silence.
     private func sound(at host: Double) async -> (samples: [Float], host: Double) {
-        guard let latest = try? await self.input.latest(), host - latest.host < Self.staleAfter else { return ([], host) }
-        return latest
+        do {
+            guard let latest = try await self.input.latest(), host - latest.host < Self.staleAfter else { return ([], host) }
+            self.loggedFailure = ""
+            return latest
+        } catch {
+            let failure = "\(error)"
+            if failure != self.loggedFailure {
+                self.loggedFailure = failure
+                followLogger.error("No sound: \(failure, privacy: .public)")
+            }
+            return ([], host)
+        }
     }
 
     private func close() async {
@@ -112,6 +127,20 @@ actor RekordboxFollowLoop {
         self.hasHeard = false
         self.soundSince = nil
         await self.input.stop()
+    }
+
+    /// Each change of phase, track, look or problem.
+    private func log(_ status: RekordboxFollowStatus, _ state: TrackFollower.State) {
+        let look = status.now.map { LightsScene(deck: $0, beat: $0.grid?.beat(at: status.fileTime) ?? 0).look }
+        let shown = status.frozenLook ?? look
+        let names = [shown.map { "\($0)" }, status.problem.map { "\($0)" }, status.now.map { String($0.trackID.uuidString.prefix(4)) }]
+        let change = "\(status.phase) " + names.compactMap(\.self).joined(separator: " ")
+        guard change != self.logged else { return }
+        self.logged = change
+        followLogger.notice("\(change, privacy: .public)")
+        if case let .following(place) = state {
+            followLogger.notice("at \(place.time, format: .fixed(precision: 2)) × \(place.rate) score \(place.score)")
+        }
     }
 
     // MARK: - Files
