@@ -25,7 +25,7 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 ## Player
 
 - Transport buttons, seek bar, volume and balance, **Shuffle** and **Repeat**
-- **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags.
+- **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags. Automix uses its own levels instead.
 - **Mini visualizer:** click to cycle through modes, double-click for the large visualizer. Right-click to choose a mode or color palette.
 
 ## Equalizer
@@ -46,6 +46,7 @@ Shows all the music in the folders you choose, to search and filter. Open it wit
 
 - Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
+- **MIXES WELL** lists tracks that fit the playing or selected one by key and tempo. With rekordbox data, those that sound most alike come first. An orange `VOCALS` means both would sing at the same time during the mix.
 
 ## Ratings
 
@@ -114,12 +115,16 @@ Automix plays the playlist as one continuous set: it matches tempos, lines up th
 - **ON:** Automix on or off. A mix that has started finishes.
 - **8 · 16 · 32:** how many bars a blend lasts.
 - **BASS SWAP:** only one track's bass plays at a time. **CROSSFADE** fades everything together.
-- **AUTO-ADD:** when the playlist ends, adds a track with a matching key and a close tempo, from the same genre if there is one.
+- **AUTO-ADD:** when the playlist ends, adds a track with a matching key and a close tempo, from the same genre if there is one. Among those it takes the one that sounds most like the playing track and avoids overlapping vocals.
 - **MIX NOW:** starts the next mix at the next bar, within about 4 seconds.
 
 New settings apply to the next mix, unless it is under 5 seconds away.
 
-**Orange means a plain 6-second crossfade.** The line says why:
+**Loudness.** While Automix is on, all tracks play equally loud. When you switch it on or off, the playing track changes gradually, over 30 seconds. This needs [Sync with rekordbox](#sync-with-rekordbox); other tracks use their ReplayGain tags.
+
+**Vocals.** When both tracks would sing at the same time for more than 4 seconds, Automix starts the mix earlier or makes it shorter, and the line says so. This needs access to rekordbox's analysis (step 2). **MIX NOW** mixes where you press it.
+
+**Orange text** says why a mix is a plain 6-second crossfade, or that its vocals overlap:
 
 | It says | Meaning | What to do |
 |---|---|---|
@@ -131,6 +136,7 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 | TEMPO TOO FAR | More than 6% apart | Play a track with a tempo in between |
 | IS TOO SHORT | No room for a blend | Try fewer bars |
 | TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
+| VOCALS OVERLAP | Both tracks sing during the mix, and there was no better place for it | Try fewer bars or another track |
 
 ### Rehearse a set
 

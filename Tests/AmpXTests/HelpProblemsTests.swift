@@ -47,7 +47,7 @@ final class HelpProblemsTests: XCTestCase {
     // MARK: - Problems
 
     func testEveryOrangeMessageIsExplained() {
-        XCTAssertEqual(HelpAnswer.problems.count, 6)
+        XCTAssertEqual(HelpAnswer.problems.count, 7)
         XCTAssertEqual(HelpAnswer.automixMessages.count, 8)
         var reasons: [CrossfadeReason] = [.tempoTooFar(percent: 9.1), .tooLate(bars: 16)]
         for side in [CrossfadeReason.Side.playing, .next] {
@@ -72,7 +72,7 @@ final class HelpProblemsTests: XCTestCase {
 
     func testQuestionsOpenAndClose() throws {
         let view = try self.openProblems()
-        XCTAssertEqual(view.questions.count, 14)
+        XCTAssertEqual(view.questions.count, 15)
         XCTAssertFalse(view.questions.contains(where: \.isOpen))
         let first = view.questions[0]
         XCTAssertEqual(first.accessibilityRole(), .disclosureTriangle)
