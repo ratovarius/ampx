@@ -39,7 +39,7 @@ The user wants the two moving heads to give a great room show for techno and psy
 | **Fill**, 2 to 4 beats | Unchanged | A short white accent |
 | **Bass swap** | Unchanged | Both heads swap colors |
 
-Beat counts are starting values *(my call)*. Tune them on the real lights.
+Beat counts were starting values *(my call)*. What was built is in **Final settings**, which wins where the two differ.
 
 - Drop A and B alternate at each new drop section, counted from the start of the track, so a seek gives the same look as playing through.
 - **Techno:** few colors, white and red, hard cuts. **Psytrance:** more colors, more rotation.
@@ -112,12 +112,52 @@ MH2's small steps could not be read. A swing on every beat may be 16 wide, wider
 
 **Light**
 
-- **Strobe:** MH1 flashes 1.3 times a second at 63 and 5 times at 127, and is steady at 255. MH2 flashes 1.7 times at 22, 3 at 71, 4.6 at 132 and about 24 at 255. The 8 to 12 a second that suit a build are still to be found, between 128 and 254.
+- **Strobe:** MH1 flashes 1.3 times a second at 63 and 5 times at 127, and is steady at 255. MH2 flashes 1.7 times at 22, 3 at 71, 4.6 at 132 and about 24 at 255. Measured later from video: MH1 6.1 a second at 153, 7.7 at 178 and 10.6 at 216; MH2 5.6 at 169, 6.5 at 193 and 8.2 at 218. The looks use 216 and 218.
 - **MH1's shutter:** Lightkey's profile has no "open" for it, and sends 255 instead. **No strobe** and every accent must use 0.
 - **MH1's patterns:** 1 open, 2 sun, 3 star of lines, 4 rose, 5 swirl, 6 flower, 7 small stars, 8 broken glass. Shake runs at 3 or 8.7 times a second.
 - **MH2's dots** turn at a speed from 128 to 191. At 128 a dot moves its own width in 0.2 s, at 169 in 0.07 s.
 
 **Picks, to be tuned with the user** *(my calls)*: swirl in Break, broken glass with the fast shake in Drop B, dots at 128 in Groove and Break and at 169 in the drops. LED strip steady red in Groove and Build, white in the drops, blue in Break: its chases can't follow the beat.
+
+## Final settings
+
+Built in `Lightkey Looks.lightkeyproj`, a copy of the user's project, and accepted by the user on 2026-12-29 after a filmed run and a preview on the real lights. Swings are to each side of the center. Both heads mirror each other in pan.
+
+| Cue | Note | Priority | Movement | Brightness | Colors | Pattern, dots, LED strip |
+|---|---|---|---|---|---|---|
+| **Groove** | 62 | 5 | Figure-eight curve, 25° pan, 16° of tilt upward, 8 beats a round | 60% | Red and white, opposite on the two heads, swapped every 4 beats | Open, dots 128, strip red |
+| **Build** | 63 | 5 | 15°, one swing a beat | 84% for half a beat, 15% for the other half | Red | Open, dots 128, strip red |
+| **Drop A** | 64 | 5 | 35°, one swing every 2 beats | Heads take turns each beat, 96% and 10% | MH2 white, red, red, white, one a beat. MH1 red and white, 4 beats each | Open, dots 169, strip white |
+| **Drop B** | 68 | 5 | 15°, one swing a beat, 8° higher in beats 3 and 4 of every 4 | MH1 steady at 96%. MH2 96% for half a beat, 15% for the other half | MH2 red and white, one a beat. MH1 red and white, 4 beats each | Broken glass with the fast shake, dots 169, strip white |
+| **Break** | 65 | 7 | Curve, 35° pan, 35° of tilt upward, 12 beats a round | 35% | Blue | Swirl, dots 128, strip blue |
+| **Build end** | 69 | 8 | Both heads at the center | See below | White | Open, dots 128, strip off |
+| **Fill** | 70 | 8 | Unchanged | MH1 dark, MH2 strobes for 4 beats, then steady | MH2 white | Strip off |
+| **Psytrance colors** | 71 | 6 | Unchanged | Unchanged | MH2 one color a beat: green, magenta, cyan, violet, magenta, green, violet, cyan. MH1 green, magenta, cyan, blue, 4 beats each | Unchanged |
+| **No strobe** | button | 9 | Unchanged | Holds both shutters open | Unchanged | Unchanged |
+
+**Build end**, 8 beats:
+
+| Beats | MH1 | MH2 |
+|---|---|---|
+| 1 | Dark, while its color wheel turns | One pulse: full for half a beat, 10% for the other half |
+| 2 to 4 | One pulse a beat | One pulse a beat |
+| 5 to 7 | Strobe, 10.6 a second | Strobe, 8.2 a second |
+| 8 | Dark | Dark |
+
+**Home**, note 61, is as it was.
+
+What differs from the approved table, and why:
+
+- **Build end pulses once a beat**, not twice. At 150 bpm two a beat came out as 5 flashes a second, close to the strobe that follows.
+- **Fill darkens MH1.** With it lit, the room only dipped to 62% and the strobe got lost.
+- **Drop B flashes MH2.** Without it, Drop B moved less than Drop A and looked weaker.
+- **Break is 12 beats a round**, not 16, the longest Lightkey's curve ran. Its ends stay on beats, but not always on the bar.
+- **MH1 shows blue for violet**, which its wheel doesn't have.
+- **Bass swap, note 67, does nothing.** Swapping colors would need a cue that outlives the short note.
+
+Known limits: at 150 bpm MH1 reaches about 85% of a 15° swing. MH2's swings could not be measured on video.
+
+In this copy MH1's profile has 0 as the open shutter and corrected shake values for swirl and broken glass. The three new accent buttons and **No strobe** stand 20 points apart, because Lightkey treats touching buttons as one group with one active.
 
 ## How it fits
 

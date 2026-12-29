@@ -94,8 +94,8 @@ Keep the note of each existing look. Priorities: Groove, Build, Drop A and Drop 
 
 ### Task 5: Tune with the user
 
-- [ ] **Step 1:** Stop `sim` and turn AmpX's Lights back on. Play *Orbit Motion* and *Jinki*. AmpX sends the old notes, and Drop B, Build end, Fill and Psytrance are pressed by hand in Lightkey.
-- [ ] **Step 2:** The user films, clapping first, about 2 minutes a track. Measure MH1's swings as in the earlier rounds. Expected: it finishes them in every look.
-- [ ] **Step 3:** Ask the user which looks to change, change them, and repeat until they're happy.
-- [ ] **Step 4:** Record the final settings of every cue in the spec, and commit `docs(lights): record the new looks`.
+- [x] **Step 1:** Stop `sim` and turn AmpX's Lights back on. Play *Orbit Motion* and *Jinki*. AmpX sends the old notes, and Drop B, Build end, Fill and Psytrance are pressed by hand in Lightkey.
+- [x] **Step 2:** The user films, clapping first, about 2 minutes a track. Measure MH1's swings as in the earlier rounds. Expected: it finishes them in every look.
+- [x] **Step 3:** Ask the user which looks to change, change them, and repeat until they're happy.
+- [x] **Step 4:** Record the final settings of every cue in the spec, and commit `docs(lights): record the new looks`.
 - [ ] **Step 5:** Ask whether the new project should replace the old one. Then write the plan for AmpX's notes 68 to 71.
