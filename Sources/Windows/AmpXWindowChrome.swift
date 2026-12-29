@@ -19,6 +19,13 @@ enum AmpXWindowChrome {
         window.contentMinSize = NSSize(width: 490 * 0.85, height: minimumHeaderHeight)
     }
 
+    /// Brings the visible windows in front of other apps, keeping their order.
+    static func raise(frontToBack windows: [NSWindow]) {
+        for window in windows.reversed() where window.isVisible {
+            window.orderFront(nil)
+        }
+    }
+
     private static func hideNativeButtons(in window: NSWindow) {
         window.standardWindowButton(.closeButton)?.isHidden = true
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true

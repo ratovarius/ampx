@@ -217,6 +217,28 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.window(for: .playlist)?.isVisible, true)
     }
 
+    /// macOS brings only one window forward when AmpX becomes active again.
+    func testRaisingWindowsKeepsTheirOrderAndLeavesClosedOnesHidden() throws {
+        let coordinator = self.makeCoordinator()
+        coordinator.showAll()
+        coordinator.closeModule(.equalizer)
+        let player = try XCTUnwrap(coordinator.window(for: .player))
+        let equalizer = try XCTUnwrap(coordinator.window(for: .equalizer))
+        let playlist = try XCTUnwrap(coordinator.window(for: .playlist))
+        let cover = NSWindow(contentRect: player.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        self.addTeardownBlock { @MainActor in cover.orderOut(nil) }
+        cover.orderFront(nil)
+        player.orderFront(nil)
+        XCTAssertGreaterThan(playlist.orderedIndex, cover.orderedIndex)
+
+        AmpXWindowChrome.raise(frontToBack: [player, equalizer, playlist])
+
+        XCTAssertLessThan(player.orderedIndex, playlist.orderedIndex)
+        XCTAssertLessThan(playlist.orderedIndex, cover.orderedIndex)
+        XCTAssertFalse(equalizer.isVisible)
+    }
+
     func testFlushLayoutPersistenceWritesLiveFrames() {
         let store = self.makeIsolatedLayoutStore()
         let coordinator = self.makeCoordinator(store: store)

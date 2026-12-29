@@ -85,6 +85,12 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// macOS brings only one window forward. The docked modules belong with it, as in Winamp.
+    func applicationDidBecomeActive(_: Notification) {
+        guard self.applicationController != nil else { return }
+        AmpXWindowChrome.raise(frontToBack: NSApp.orderedWindows)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
         false
     }
