@@ -116,6 +116,16 @@ One psytrance track played from rekordbox, with the real lights. The times come 
 
 Two filmed runs with claps: the phone's sound is 87 to 90 ms after its picture, the same at both ends of a film. Tools: `~/ampx-spikes/lights-follow-rekordbox/tools`.
 
+A third film, with those changes:
+
+| Measured | Result |
+|---|---|
+| Flashes and colours against the kick | 2 to 21 ms early in the drops |
+| Drop A's swings | Done 50 to 80 ms before the kick |
+| The same after a pause | Half a beat late: Lightkey's steps go on from where Stop froze them. AmpX now restarts a drop's note on the first beat after Start |
+| Pause | Dots and pattern told to stop after 0.06 s, the heads still after 0.7 s when a swing had just begun. The dots stay in place |
+| Lightkey under load (load average above 100 just after the film) | Its output froze for up to 0.6 s three times, in the middle of a swing. AmpX's clock was never more than 13 ms late |
+
 **Changed with the user:** Drop A's swings start 1½ beats early, to arrive on the kick. In a pause AmpX holds the new notes 73 and 74, which stop MH2's dots and MH1's shake. Both need the project `Lightkey Looks early swings.lightkeyproj`.
 
 **Lightkey's beat source must be AmpX** (beat indicator > External > AmpX). In the first filmed run it wasn't: Lightkey ran at its own 135 BPM under a 143 BPM track, also in the pause, and the lights looked late and slow. Check this first when the lights seem out of time.

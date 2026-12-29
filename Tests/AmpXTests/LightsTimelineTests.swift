@@ -203,6 +203,24 @@ final class LightsTimelineTests: LightsTimelineTestCase {
         }
     }
 
+    /// Lightkey's steps go on from where Stop froze them, so after a pause or a seek the look starts over on the beat.
+    func testTheLookStartsOverOnTheFirstBeatAfterAStart() throws {
+        let deck = self.phrased([(1, .chorus)])
+        let afters: [(Double) -> LightsMoment] = [
+            { $0 < 12 ? self.still(.paused, host: $0) : self.playing(deck, at: $0 - 2, host: $0) },
+            { self.playing(deck, at: $0 + 20.7, host: $0) },
+        ]
+        for after in afters {
+            self.timeline = LightsTimeline()
+            _ = self.run(4 ..< 10.3) { self.playing(deck, at: $0, host: $0) }
+            let messages = self.run(10.3 ..< 18, after)
+            let start = try XCTUnwrap(messages.firstIndex { $0.kind == .start })
+            XCTAssertEqual(messages[(start + 1)...].prefix(3).map(\.kind), [.clock, .noteOff(64), .noteOn(64)])
+            XCTAssertEqual(Set(messages[(start + 1)...].prefix(3).map(\.host)).count, 1)
+            XCTAssertEqual(self.hosts(.noteOn(64), messages).count, 1)
+        }
+    }
+
     func testAPauseWithoutALookHoldsNothing() {
         XCTAssertEqual(self.run(0 ..< 2) { self.still(.paused, host: $0) }, [])
     }
