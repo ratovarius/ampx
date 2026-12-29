@@ -95,3 +95,17 @@ Names, storage format, and where the fingerprint comparison runs, as long as MIX
 - **Files:** damaged, missing and changed `.2EX` and `.3EX`.
 - **Real collection (opt-in):** repeat the measurements above with the app's own code.
 - **By ear (user):** rekordbox's vocal positions were right in the ranges checked (2026-12-29). After the build: one set for loudness and moved mixes.
+
+## Results
+
+Measured with the app's own code on copies of the real library and database (`BetterMixesGateTests`, 2026-12-29):
+
+| Check | Result |
+|---|---|
+| Tracks with phrases whose file is there | 2,189: all have vocals and a level, 2,164 have sound |
+| Ratings after the migration and both imports | Unchanged |
+| Held more than 2 dB short by their peak | 2.1% |
+| Random pairs with matching tempo (8,742) | 4.2% clash; moving or shortening clears 76% of those |
+| Five closest by sound that share the genre | 53% |
+| MIXES WELL for one track | Under 13 ms (debug build) |
+| First read of the analysis files; later ones | 11–12 s; under 3 s |
