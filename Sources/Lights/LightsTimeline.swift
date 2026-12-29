@@ -21,6 +21,8 @@ struct LightsMoment: Equatable, Sendable {
     /// Nil while a new track is looked up or the player's clock is not known yet.
     let clock: MixClock?
     let host: Double
+    /// The place is a guess, so the look must not change and nothing may strobe. The beat goes on.
+    var holds = false
 
     /// The host time at which the live track reaches `fileTime`.
     fileprivate func host(at fileTime: Double, _ clock: MixClock) -> Double {
@@ -100,6 +102,7 @@ struct LightsTimeline: Sendable {
     private var stoppedAt: Double?
     private var lastSent = -Double.infinity
     private var transport = LightsMoment.Transport.stopped
+    private var holds = false
 
     /// Nothing more to send until another moment comes: stopped and released, or paused.
     var isIdle: Bool {
@@ -111,6 +114,7 @@ struct LightsTimeline: Sendable {
         var messages: [LightsMessage] = []
         let limit = host + Self.lookahead
         self.transport = moment.transport
+        self.holds = moment.holds
         self.play(moment, at: host, until: limit, &messages)
         if moment.transport == .stopped {
             let stoppedAt = self.stoppedAt ?? host
@@ -244,9 +248,14 @@ struct LightsTimeline: Sendable {
 
     // MARK: - Messages
 
-    /// The new notes go on before the old ones go off. True when the look changed.
+    /// The new notes go on before the old ones go off. A hold keeps the look. True when the look changed.
     @discardableResult
     private mutating func show(_ scene: LightsScene, at host: Double, _ messages: inout [LightsMessage]) -> Bool {
+        var scene = scene
+        if self.holds {
+            scene = self.scene ?? scene
+            scene.accent = nil
+        }
         guard scene != self.scene else { return false }
         let old = self.scene
         for note in scene.notes where old?.notes.contains(note) != true {

@@ -95,12 +95,13 @@ final class AmpXAppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
-    /// Releases the lights, then stops the library before AppKit exits, so its scan and import tokens are revoked and
+    /// Releases the lights and rekordbox's sound, then stops the library before AppKit exits, so its scan and import tokens are revoked and
     /// saves drained.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let controller = self.applicationController else { return .terminateNow }
         Task { @MainActor in
             await controller.lights?.shutDown()
+            await controller.rekordbox?.shutDown()
             await controller.shutDownLibrary()
             sender.reply(toApplicationShouldTerminate: true)
         }

@@ -14,6 +14,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     private(set) var automix: AutomixCoordinator?
     /// Playback ▸ Lights; created with the playback bindings.
     var lights: LightsController?
+    /// Playback ▸ Follow rekordbox; created with the playback bindings, but not under test.
+    var rekordbox: RekordboxFollower?
     /// Plays only the Playlist's transitions while on (Automix ▸ Rehearse Transitions).
     var rehearsal: RehearsalCoordinator?
     private var rehearsalCaptionCancellable: AnyCancellable?
@@ -102,7 +104,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.toggleAutomixContinuation(_:)), #selector(self.toggleLights(_:)):
+             #selector(self.toggleAutomixContinuation(_:)), #selector(self.toggleLights(_:)),
+             #selector(self.toggleFollowRekordbox(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
         case #selector(self.toggleRehearseTransitions(_:)):
@@ -275,6 +278,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.lights?.toggle()
     }
 
+    @objc func toggleFollowRekordbox(_: Any?) {
+        self.rekordbox?.toggle()
+    }
+
     @objc func chooseAutomixTransition(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: String.self).flatMap(TransitionStyle.init(rawValue:)) else { return }
         self.automixSettings.settings.transition = value
@@ -293,13 +300,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         (sender as? NSMenuItem)?.representedObject as? T
     }
 
-    /// Whether an Automix menu item, or Lights, is checked for the current settings.
+    /// Whether an Automix menu item, Lights or Follow rekordbox is checked for the current settings.
     private func automixMenuState(_ item: NSMenuItem) -> Bool {
         let settings = self.automixSettings.settings
         let value = item.representedObject
         switch item.action {
         case #selector(self.toggleAutomix(_:)): return settings.enabled
         case #selector(self.toggleLights(_:)): return self.lights?.isOn == true
+        case #selector(self.toggleFollowRekordbox(_:)): return self.rekordbox?.isOn == true
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
@@ -427,7 +435,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             }
         }
         if let automix = self.automix {
-            self.lights = LightsController(defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix)
+            self.rekordbox = Self.isRunningUnderTest ? nil : .live(defaults: self.lightsDefaults)
+            self.lights = LightsController(
+                defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix, rekordbox: self.rekordbox
+            )
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,
                 effectiveTempo: { [weak automix] in automix?.effectiveTempo },

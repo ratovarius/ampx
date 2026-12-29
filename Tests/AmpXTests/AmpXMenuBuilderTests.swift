@@ -380,13 +380,33 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
         let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
         let item = try XCTUnwrap(playback.item(withTitle: "Lights"))
-        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Normalize Volume (ReplayGain)") - 1)
+        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Follow rekordbox") - 1)
         playback.update()
         XCTAssertEqual(item.state, .off)
         application.toggleLights(nil)
         playback.update()
         XCTAssertTrue(lights.isOn)
         XCTAssertEqual(item.state, .on)
+    }
+
+    func testFollowRekordboxTogglesAndShowsItsState() async throws {
+        let application = self.makeApplication()
+        let follower = try RekordboxFollower(
+            defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), input: FakeRekordboxInput(time: { 0 }),
+            lookup: RekordboxTrackLookup(folder: { nil }, database: { _ in nil })
+        )
+        application.rekordbox = follower
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        let item = try XCTUnwrap(playback.item(withTitle: "Follow rekordbox"))
+        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Normalize Volume (ReplayGain)") - 1)
+        playback.update()
+        XCTAssertEqual(item.state, .off)
+        application.toggleFollowRekordbox(nil)
+        playback.update()
+        XCTAssertTrue(follower.isOn)
+        XCTAssertEqual(item.state, .on)
+        await follower.shutDown()
     }
 
     func testAutomixOptionsGroupsAndDefaultsChecked() throws {

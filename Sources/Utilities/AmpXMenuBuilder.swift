@@ -216,6 +216,11 @@ enum AmpXMenuBuilder {
             target: application
         )
         menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.followRekordbox.rawValue,
+            action: #selector(AmpXApplicationController.toggleFollowRekordbox(_:)),
+            target: application
+        )
+        menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.normalizeVolume.rawValue,
             action: #selector(AmpXApplicationController.toggleVolumeNormalization(_:)),
             target: application
