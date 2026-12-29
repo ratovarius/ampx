@@ -26,9 +26,17 @@ final class AmpXLayoutTests: XCTestCase {
         XCTAssertEqual(self.size(.automix, state: state), self.size(.equalizer, state: state))
     }
 
-    private func defaultFrames(visibleFrame: CGRect) -> [AmpXModuleID: CGRect] {
+    func testRekordboxSize() {
+        var state = AmpXModuleState()
+        XCTAssertEqual(self.size(.rekordbox), CGSize(width: 490, height: 255))
+        state.setCollapsed(.rekordbox, true)
+        state.setCollapsed(.automix, true)
+        XCTAssertEqual(self.size(.rekordbox, state: state), self.size(.automix, state: state))
+    }
+
+    private func defaultFrames(visibleFrame: CGRect, state: AmpXModuleState = AmpXModuleState()) -> [AmpXModuleID: CGRect] {
         AmpXLayout.defaultFrames(
-            state: AmpXModuleState(),
+            state: state,
             playlistViewportHeight: self.viewport,
             playlistWidth: AmpXMetrics.defaultPlaylistWidth,
             anchorTopLeft: AmpXLayout.defaultAnchor(visibleFrame: visibleFrame),
@@ -55,6 +63,39 @@ final class AmpXLayoutTests: XCTestCase {
         let visible = CGRect(x: 0, y: 0, width: 1200, height: 750)
         let automix = try XCTUnwrap(self.defaultFrames(visibleFrame: visible)[.automix])
         XCTAssertTrue(visible.contains(automix), "\(automix)")
+    }
+
+    func testRekordboxDefaultsLeftOfPlayer() throws {
+        let frames = self.defaultFrames(visibleFrame: CGRect(x: 0, y: 0, width: 1600, height: 1200))
+        let (rekordbox, player) = try (XCTUnwrap(frames[.rekordbox]), XCTUnwrap(frames[.player]))
+        XCTAssertEqual(rekordbox.maxX, player.minX)
+        XCTAssertEqual(rekordbox.maxY, player.maxY)
+    }
+
+    func testRekordboxDefaultsUnderAnOpenAutomix() throws {
+        var state = AmpXModuleState()
+        state.reopen(.automix)
+        let frames = self.defaultFrames(visibleFrame: CGRect(x: 0, y: 0, width: 1600, height: 1200), state: state)
+        let (rekordbox, automix) = try (XCTUnwrap(frames[.rekordbox]), XCTUnwrap(frames[.automix]))
+        XCTAssertEqual(rekordbox.maxY, automix.minY)
+        XCTAssertEqual(rekordbox.minX, automix.minX)
+    }
+
+    func testRekordboxDefaultsBelowStackWithoutRoom() throws {
+        let frames = self.defaultFrames(visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        let (rekordbox, playlist) = try (XCTUnwrap(frames[.rekordbox]), XCTUnwrap(frames[.playlist]))
+        XCTAssertEqual(rekordbox.maxY, playlist.minY)
+        XCTAssertEqual(rekordbox.minX, playlist.minX)
+
+        let small = CGRect(x: 0, y: 0, width: 1200, height: 750)
+        for automixIsOpen in [false, true] {
+            var state = AmpXModuleState()
+            if automixIsOpen {
+                state.reopen(.automix)
+            }
+            let onSmall = try XCTUnwrap(self.defaultFrames(visibleFrame: small, state: state)[.rekordbox])
+            XCTAssertTrue(small.contains(onSmall), "\(onSmall)")
+        }
     }
 
     func testModuleSizesAreWholePoints() {

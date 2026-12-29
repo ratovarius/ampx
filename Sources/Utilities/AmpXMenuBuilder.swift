@@ -334,6 +334,11 @@ enum AmpXMenuBuilder {
             action: #selector(AmpXApplicationController.toggleAutomixWindow(_:)),
             target: application
         )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.rekordbox.rawValue,
+            action: #selector(AmpXApplicationController.toggleRekordboxWindow(_:)),
+            target: application
+        )
         if application.hosts.isEntheaEnabled {
             menu.addItem(
                 titled: AmpXMenuCatalog.ViewPanel.visualizer.rawValue,

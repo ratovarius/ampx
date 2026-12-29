@@ -64,6 +64,7 @@ enum AmpXMenuCatalog {
         case playlist = "Playlist"
         case library = "Library"
         case automix = "Automix"
+        case rekordbox = "Rekordbox"
         case visualizer = "Visualizer"
     }
 

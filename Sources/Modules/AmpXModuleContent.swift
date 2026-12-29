@@ -53,6 +53,8 @@ class AmpXModuleContent: AmpXDrawingView {
             preconditionFailure("Library module content must be constructed by AmpXHostCoordinator")
         case .automix:
             preconditionFailure("Automix module content must be constructed by AmpXHostCoordinator")
+        case .rekordbox:
+            preconditionFailure("Rekordbox module content must be constructed by AmpXHostCoordinator")
         }
     }
 }

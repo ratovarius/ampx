@@ -42,6 +42,14 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         }
     }
 
+    /// What the Rekordbox window shows and controls; set by the application. Nil in tests.
+    var rekordbox: (follower: RekordboxFollower, lights: LightsController)? {
+        didSet {
+            (self.moduleViews[.rekordbox]?.content as? RekordboxModuleContent)?.source = self.rekordbox
+            (self.moduleViews[.rekordbox]?.compactContent as? RekordboxCompactContent)?.source = self.rekordbox
+        }
+    }
+
     /// The playing track's drops, vocals and sections; set by the application.
     var playingMarks: PlayingTrackMarks?
 
@@ -577,6 +585,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 }
             case .automix:
                 AutomixCompactContent(skin: self.skin, audioPlayer: self.audioPlayer)
+            case .rekordbox:
+                RekordboxCompactContent(skin: self.skin)
             default:
                 nil
             }
@@ -624,6 +634,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             self.makeLibraryContent()
         case .automix:
             self.makeAutomixContent()
+        case .rekordbox:
+            RekordboxModuleContent(skin: self.skin)
         }
     }
 

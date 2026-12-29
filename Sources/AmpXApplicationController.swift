@@ -131,6 +131,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         case #selector(self.toggleAutomixWindow(_:)):
             menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
             return true
+        case #selector(self.toggleRekordboxWindow(_:)):
+            menuItem.state = self.hosts.state.closed.contains(.rekordbox) ? .off : .on
+            return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
             return self.hosts.isEntheaEnabled
@@ -339,6 +342,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.toggleModule(.automix)
     }
 
+    /// The window only: Playback ▸ Follow rekordbox starts and stops the listening.
+    @objc func toggleRekordboxWindow(_: Any?) {
+        self.toggleModule(.rekordbox)
+    }
+
     // MARK: - Window
 
     /// Same as the Player's own button: the other windows hide with it. Help minimizes on its own.
@@ -441,9 +449,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         }
         if let automix = self.automix {
             self.rekordbox = Self.isRunningUnderTest ? nil : .live(defaults: self.lightsDefaults)
-            self.lights = LightsController(
+            let lights = LightsController(
                 defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix, rekordbox: self.rekordbox
             )
+            self.lights = lights
+            self.hosts.rekordbox = self.rekordbox.map { ($0, lights) }
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,
                 effectiveTempo: { [weak automix] in automix?.effectiveTempo },

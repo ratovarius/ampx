@@ -18,7 +18,7 @@ struct HelpPart {
         case .playlist: self.playlist
         case .library: self.library
         case .automix: self.automix
-        case .enthea: []
+        case .enthea, .rekordbox: []
         }
     }
 
