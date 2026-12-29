@@ -75,6 +75,19 @@ final class LibraryStoreRekordboxTests: XCTestCase {
         XCTAssertEqual(track.beatGrid, Data([1]))
     }
 
+    func testLevelReachesTheMixDataAndTheNextSnapshot() async throws {
+        let store = T.makeStore(self, container: self.container)
+        let token = try await store.beginRekordboxSync(rootID: self.dj)
+        var values = self.values()
+        values.level = RekordboxLevel(gain: 1.5, peak: 0.5)
+        try await store.applyRekordbox(self.plan([RekordboxRowWrite(rowID: self.a, rootID: self.dj, values: values)]), tokens: [token])
+
+        let level = try await store.mixData(rowID: self.a)?.level
+        XCTAssertEqual(level, values.level)
+        let row = try await store.rekordboxSnapshot().rows.first { $0.id == self.a }
+        XCTAssertEqual(row?.level, values.level)
+    }
+
     func testRatingClickedDuringImportSurvives() async throws {
         let store = T.makeStore(self, container: self.container)
         let token = try await store.beginRekordboxSync(rootID: self.dj)
@@ -124,13 +137,13 @@ final class LibraryStoreRekordboxTests: XCTestCase {
         ]), fileName: "collection.xml", stamp: self.stamp, token: token)
 
         var received: [LibraryChange] = []
-        for _ in 0 ..< 3 {
+        for _ in 0 ..< 4 {
             if let change = await changes.next() {
                 received.append(change)
             }
         }
         XCTAssertEqual(Set(received.map(String.init(describing:))), Set([
-            LibraryChange.rowsChanged(rootID: self.dj), .rowsChanged(rootID: self.other), .rekordboxSourcesChanged,
+            LibraryChange.rowsChanged(rootID: self.dj), .rowsChanged(rootID: self.other), .mixDataChanged, .rekordboxSourcesChanged,
         ].map(String.init(describing:))))
     }
 

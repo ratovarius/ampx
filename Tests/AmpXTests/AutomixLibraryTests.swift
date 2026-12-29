@@ -55,6 +55,17 @@ final class AutomixLibraryTests: XCTestCase {
         URL(fileURLWithPath: "/Music/DJ/\(path)")
     }
 
+    func testTrackHasItsVocals() async throws {
+        let id = try self.seed("a.mp3")
+        let stretches = [VocalStretch(start: 10, end: 20)]
+        let context = ModelContext(self.container)
+        try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
+            .vocals = RekordboxSoundAnalysis.pack(vocals: stretches)
+        try context.save()
+        let (_, track) = await self.library.track(url: self.url("a.mp3"), duration: 300)
+        XCTAssertEqual(track.vocals, stretches)
+    }
+
     func testTrackForLibraryURLHasGridPhrasesAndClass() async throws {
         let id = try self.seed("a.mp3")
         let (row, track) = await self.library.track(url: self.url("a.mp3"), duration: 299.5)

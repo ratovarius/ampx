@@ -114,7 +114,7 @@ actor RekordboxRatingSync {
                     switch change {
                     case .rowsChanged, .rootsChanged:
                         await self?.request(after: delay)
-                    case .rootRemoved, .rekordboxSourcesChanged:
+                    case .rootRemoved, .rekordboxSourcesChanged, .mixDataChanged:
                         break
                     }
                 }

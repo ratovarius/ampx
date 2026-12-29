@@ -77,6 +77,7 @@ final class MockAutomixDeck: AutomixDeckControlling {
 final class MockAutomixLibrary: AutomixLibrary, @unchecked Sendable {
     var tracks: [URL: (row: LibraryRow?, track: AutomixTrack)] = [:]
     var poolRows: [LibraryRow] = []
+    var mixFeatures = MixFeatureSet.empty
     private(set) var poolRequests = 0
     private(set) var trackRequests: [(URL, Double)] = []
     private(set) var registeredRoots: [UUID] = []
@@ -94,6 +95,10 @@ final class MockAutomixLibrary: AutomixLibrary, @unchecked Sendable {
             await whilePoolLoads()
         }
         return self.poolRows
+    }
+
+    func features() async -> MixFeatureSet {
+        self.mixFeatures
     }
 
     func registerRoot(of row: LibraryRow) async {

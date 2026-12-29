@@ -194,6 +194,33 @@ final class LibraryChromeTests: XCTestCase {
         ])
     }
 
+    /// Better mixes spec § Clashes in the list.
+    func testVocalsTagIsOrange() throws {
+        func sidebar(clashing: Bool) -> LibraryMixesSidebarView {
+            let sidebar = LibraryMixesSidebarView(skin: self.skin)
+            sidebar.frame = CGRect(x: 0, y: 0, width: LibraryMixesSidebarView.width, height: 400)
+            sidebar.updateReference(self.mixRow("ref"))
+            let match = MixesWellMatch(row: self.mixRow("a"), key: .same, octave: .normal, bpmDeltaPercent: 0, vocalsClash: clashing)
+            sidebar.updateMatches(MixesWellResult(matches: [match], chapter: []))
+            return sidebar
+        }
+        func orangePixels(_ view: NSView) throws -> Int {
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: AmpXCompactCaptureSupport.capture(view, scale: 2)))
+            return (0 ..< bitmap.pixelsHigh).reduce(0) { count, y in
+                count + (0 ..< bitmap.pixelsWide).count { x in
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+                    return color.redComponent > 0.6 && color.blueComponent < 0.35 && color.redComponent > color.greenComponent + 0.2
+                }
+            }
+        }
+        XCTAssertEqual(try orangePixels(sidebar(clashing: false)), 0)
+        XCTAssertGreaterThan(try orangePixels(sidebar(clashing: true)), 20)
+        XCTAssertEqual(sidebar(clashing: true).lines, ["Artist – a", "SAME KEY  ±0%  VOCALS"])
+        let texts = sidebar(clashing: true).accessibilityChildren()?
+            .compactMap { ($0 as? NSAccessibilityElement)?.accessibilityValue() as? String }
+        XCTAssertEqual(texts, ["Artist – a, SAME KEY, ±0%, VOCALS"])
+    }
+
     func testSidebarQueueNeedsSelection() {
         let sidebar = LibraryMixesSidebarView(skin: self.skin)
         sidebar.frame = CGRect(x: 0, y: 0, width: LibraryMixesSidebarView.width, height: 400)

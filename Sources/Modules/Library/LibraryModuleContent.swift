@@ -95,6 +95,8 @@ final class LibraryModuleContent: AmpXModuleContent {
     var onRekordboxAnalysisGranted: (() -> Void)?
     /// Every library row, for MIXES WELL; refreshed whenever the model publishes rows.
     private var libraryRows: [LibraryRow] = []
+    /// The matches for the current reference and tempo; a new request drops the one before.
+    private var matchesTask: Task<Void, Never>?
 
     private let controller: LibraryController?
     private let playlist: PlaylistManager?
@@ -111,10 +113,12 @@ final class LibraryModuleContent: AmpXModuleContent {
     /// the live tempo.
     var automix: LibraryAutomixLink? {
         didSet {
-            self.automixObservation = self.automix?.tempoChanges
-                .removeDuplicates()
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.updateSidebarReference() }
+            self.automixObservation = self.automix.map { automix in
+                automix.tempoChanges.removeDuplicates()
+                    .combineLatest(automix.settings.$settings.map(\.blendBars).removeDuplicates())
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] _ in self?.updateSidebarReference() }
+            }
             self.updateSidebarReference()
         }
     }
@@ -253,6 +257,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         model.$progress.combineLatest(model.$unavailableTotal).sink { [weak self] _, _ in
             DispatchQueue.main.async { self?.updateFooter() }
         }.store(in: &self.modelObservations)
+        model.matchesUpdated.sink { [weak self] in self?.updateSidebarReference() }.store(in: &self.modelObservations)
         model.$roots.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async {
                 self?.rootsLoaded = true
@@ -276,6 +281,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         self.pendingTask = nil
         self.ratingSyncTask?.cancel()
         self.ratingSyncTask = nil
+        self.matchesTask?.cancel()
         self.model?.stop()
         self.model = nil
         self.modelObservations.removeAll()
@@ -333,9 +339,17 @@ final class LibraryModuleContent: AmpXModuleContent {
         let liveTempo = self.sidebar.followsSelection || self.automix?.settings.settings.enabled != true
             ? nil : self.automix?.effectiveTempo()
         self.sidebar.updateReference(row, tempo: liveTempo)
-        self.sidebar.updateMatches(row.flatMap { reference in
-            (liveTempo ?? reference.bpm).map { MixesWell.matches(reference: reference, tempo: $0, rows: self.libraryRows) }
-        })
+        self.matchesTask?.cancel()
+        guard let row, let tempo = liveTempo ?? row.bpm, let model = self.model else {
+            self.sidebar.updateMatches(nil)
+            return
+        }
+        let settings = self.automix?.settings.settings ?? AutomixSettings()
+        self.matchesTask = Task { [weak self, libraryRows] in
+            let matches = await model.matches(reference: row, tempo: tempo, rows: libraryRows, settings: settings)
+            guard !Task.isCancelled else { return }
+            self?.sidebar.updateMatches(matches)
+        }
     }
 
     private func refreshOverlay() {

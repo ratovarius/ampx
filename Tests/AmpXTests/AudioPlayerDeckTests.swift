@@ -9,7 +9,10 @@ final class AudioPlayerDeckTests: XCTestCase {
     private var fixtureURL: URL!
 
     override func setUpWithError() throws {
-        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player = try AudioPlayer(
+            installRemoteCommands: false,
+            eqSettingsStore: EQSettingsStore(userDefaults: XCTUnwrap(UserDefaults(suiteName: "AmpX.player.\(UUID().uuidString)")))
+        )
         self.fixtureURL = try XCTUnwrap(Bundle(for: AudioPlayerDeckTests.self).url(forResource: "short", withExtension: "wav"))
     }
 

@@ -36,7 +36,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
             musicalKey: track.musicalKey, comment: track.comment, dateAdded: track.dateAdded,
             lastPlayedAt: track.lastPlayedAt, playCount: track.playCount, rating: track.rating, isMissing: track.isMissing
         )
-        XCTAssertEqual(track.schemaVersion, 5)
+        XCTAssertEqual(track.schemaVersion, 6)
     }
 
     func testNewTrackDefaults() {
@@ -44,7 +44,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
             id: UUID(), rootID: UUID(), relativePath: "a.mp3", title: "T", artist: "A",
             fileSize: 1, contentModifiedAt: Date(timeIntervalSince1970: 0), dateAdded: Date(timeIntervalSince1970: 0)
         )
-        XCTAssertEqual(track.schemaVersion, 5)
+        XCTAssertEqual(track.schemaVersion, 6)
         XCTAssertNil(track.analysisSource)
         XCTAssertNil(track.camelotKey)
         XCTAssertNil(track.beatGrid)
@@ -53,6 +53,9 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         XCTAssertNil(track.phrases)
         XCTAssertNil(track.phrasesStamp)
         XCTAssertNil(track.mixScan)
+        XCTAssertNil(track.vocals)
+        XCTAssertNil(track.sound)
+        XCTAssertNil(track.rekordboxGain)
         XCTAssertNil(track.tagsWrittenHash)
         XCTAssertNil(track.label)
         XCTAssertNil(track.ratingSource)
@@ -124,7 +127,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         XCTAssertEqual(track.rating, 3)
         XCTAssertEqual(track.playCount, 2)
         XCTAssertEqual(track.dateAdded, Date(timeIntervalSince1970: 400))
-        XCTAssertEqual(track.schemaVersion, 5)
+        XCTAssertEqual(track.schemaVersion, 6)
         XCTAssertEqual(track.analysisSource, .fileTag)
         XCTAssertEqual(track.camelotKey, "8A")
         XCTAssertEqual(track.rekordboxPlayCount, 0)
@@ -138,12 +141,12 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         let untagged = try XCTUnwrap(tracks.first { $0.id != self.trackID })
         XCTAssertNil(untagged.analysisSource)
         XCTAssertNil(untagged.camelotKey)
-        XCTAssertEqual(untagged.schemaVersion, 5)
+        XCTAssertEqual(untagged.schemaVersion, 6)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<RekordboxSource>()), 0)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryRoot>()), 1)
     }
 
-    func testMigrationToTestV6() throws {
+    func testMigrationToTestV7() throws {
         let storeURL = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("Library.store")
         do {
             let context = try ModelContext(LibraryContainerFactory.make(url: storeURL))
@@ -153,11 +156,11 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         }
 
         for _ in 0 ..< 2 { // second open proves idempotence
-            let context = try ModelContext(LibraryTestSchemaV6.makeContainer(url: storeURL))
-            let tracks = try context.fetch(FetchDescriptor<LibraryTestSchemaV6.LibraryTrack>())
+            let context = try ModelContext(LibraryTestSchemaV7.makeContainer(url: storeURL))
+            let tracks = try context.fetch(FetchDescriptor<LibraryTestSchemaV7.LibraryTrack>())
             XCTAssertEqual(tracks.count, 1)
             let track = try XCTUnwrap(tracks.first)
-            XCTAssertEqual(track.schemaVersion, 6)
+            XCTAssertEqual(track.schemaVersion, 7)
             XCTAssertNil(track.testOnlyField)
             self.assertTrackFields(
                 id: track.id, rootID: track.rootID, relativePath: track.relativePath,
@@ -169,7 +172,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
                 musicalKey: track.musicalKey, comment: track.comment, dateAdded: track.dateAdded,
                 lastPlayedAt: track.lastPlayedAt, playCount: track.playCount, rating: track.rating, isMissing: track.isMissing
             )
-            XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryTestSchemaV6.LibraryRoot>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryTestSchemaV7.LibraryRoot>()), 1)
         }
     }
 
@@ -180,13 +183,13 @@ final class LibrarySchemaMigrationTests: XCTestCase {
             context.insert(self.makeTrack())
             try context.save()
         }
-        _ = try LibraryTestSchemaV6.makeContainer(url: storeURL)
+        _ = try LibraryTestSchemaV7.makeContainer(url: storeURL)
 
         XCTAssertThrowsError(try LibraryContainerFactory.make(url: storeURL)) { error in
-            XCTAssertEqual(error as? LibraryContainerError, .newerSchema(found: "6.0.0"))
+            XCTAssertEqual(error as? LibraryContainerError, .newerSchema(found: "7.0.0"))
         }
-        let context = try ModelContext(LibraryTestSchemaV6.makeContainer(url: storeURL))
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryTestSchemaV6.LibraryTrack>()), 1)
+        let context = try ModelContext(LibraryTestSchemaV7.makeContainer(url: storeURL))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryTestSchemaV7.LibraryTrack>()), 1)
     }
 
     func testV2StoreMigratesKeepingValues() throws {
@@ -231,7 +234,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         let tracks = try context.fetch(FetchDescriptor<LibraryTrack>())
         XCTAssertEqual(tracks.count, 2)
         let track = try XCTUnwrap(tracks.first { $0.id == self.trackID })
-        XCTAssertEqual(track.schemaVersion, 5)
+        XCTAssertEqual(track.schemaVersion, 6)
         XCTAssertEqual(track.bpm, 128)
         XCTAssertEqual(track.musicalKey, "Am")
         XCTAssertEqual(track.camelotKey, "8A")
@@ -249,7 +252,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(track.tempoSpread), 2.0 / 128 * 100, accuracy: 1e-9)
         let gridless = try XCTUnwrap(tracks.first { $0.id != self.trackID })
         XCTAssertNil(gridless.tempoSpread)
-        XCTAssertEqual(gridless.schemaVersion, 5)
+        XCTAssertEqual(gridless.schemaVersion, 6)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryRoot>()), 1)
         // V3 imports cues: an unchanged export must be read again to supply them.
         let source = try XCTUnwrap(context.fetch(FetchDescriptor<RekordboxSource>()).first)
@@ -282,7 +285,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
 
         let context = try ModelContext(LibraryContainerFactory.make(url: storeURL))
         let track = try XCTUnwrap(context.fetch(FetchDescriptor<LibraryTrack>()).first)
-        XCTAssertEqual(track.schemaVersion, 5)
+        XCTAssertEqual(track.schemaVersion, 6)
         XCTAssertEqual(track.rating, 3)
         XCTAssertEqual(track.ratingSource, .rekordbox)
         XCTAssertNil(track.rekordboxRating)
@@ -294,7 +297,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         XCTAssertNil(source.stampModifiedAt)
     }
 
-    func testV4StoreMigratesToV5AndRereadsExports() throws {
+    func testV4StoreMigratesAndRereadsExports() throws {
         let storeURL = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("Library.store")
         do {
             let schema = Schema(versionedSchema: LibrarySchemaV4.self)
@@ -317,7 +320,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
 
         let context = try ModelContext(LibraryContainerFactory.make(url: storeURL))
         let track = try XCTUnwrap(context.fetch(FetchDescriptor<LibraryTrack>()).first)
-        XCTAssertEqual(track.schemaVersion, 5)
+        XCTAssertEqual(track.schemaVersion, 6)
         XCTAssertEqual(track.rating, 3)
         XCTAssertEqual(track.ratingSource, .user)
         XCTAssertEqual(track.rekordboxRating, 2)
@@ -325,6 +328,44 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         let source = try XCTUnwrap(context.fetch(FetchDescriptor<RekordboxSource>()).first)
         XCTAssertNil(source.stampSize)
         XCTAssertNil(source.stampModifiedAt)
+    }
+
+    func testV5StoreMigratesToV6KeepingValues() throws {
+        let storeURL = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("Library.store")
+        do {
+            let schema = Schema(versionedSchema: LibrarySchemaV5.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: storeURL))
+            let context = ModelContext(container)
+            let track = LibrarySchemaV5.LibraryTrack(
+                id: self.trackID, rootID: self.rootID, relativePath: "Techno/a.mp3", title: "Song", artist: "Artist",
+                fileSize: 12345, contentModifiedAt: Date(timeIntervalSince1970: 300), dateAdded: Date(timeIntervalSince1970: 400)
+            )
+            track.rating = 4
+            track.ratingSource = .user
+            track.rekordboxRating = 4
+            track.beatGrid = Data([1])
+            track.phrases = Data([2])
+            track.phrasesStamp = Data([3])
+            track.rekordboxEntry = Data([4])
+            let source = LibrarySchemaV5.RekordboxSource(rootID: self.rootID, fileName: "collection.xml")
+            source.stampSize = 42
+            context.insert(track)
+            context.insert(source)
+            try context.save()
+        }
+
+        let context = try ModelContext(LibraryContainerFactory.make(url: storeURL))
+        let track = try XCTUnwrap(context.fetch(FetchDescriptor<LibraryTrack>()).first)
+        XCTAssertEqual(track.schemaVersion, 6)
+        XCTAssertEqual(track.rating, 4)
+        XCTAssertEqual(track.ratingSource, .user)
+        XCTAssertEqual(track.rekordboxRating, 4)
+        XCTAssertEqual([track.beatGrid, track.phrases, track.phrasesStamp, track.rekordboxEntry], [Data([1]), Data([2]), Data([3]), Data([4])])
+        XCTAssertEqual([track.vocals, track.vocalsStamp, track.sound, track.soundStamp], [nil, nil, nil, nil])
+        XCTAssertNil(track.rekordboxGain)
+        XCTAssertNil(track.rekordboxPeak)
+        // An unchanged export is not read again.
+        XCTAssertEqual(try context.fetch(FetchDescriptor<RekordboxSource>()).first?.stampSize, 42)
     }
 
     // MARK: - Helpers

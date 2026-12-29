@@ -13,19 +13,48 @@ protocol RekordboxAnalysisSource: Sendable {
     func close()
 }
 
-struct RekordboxPhraseWrite: Sendable, Equatable {
-    let rowID: UUID
-    /// Packed `RekordboxPhraseAnalysis`; nil when the file had none or did not decode.
-    let phrases: Data?
-    /// JSON `RekordboxPhraseStamp`.
-    let stamp: Data
+/// What the import takes from a track's analysis folder: one file each.
+enum RekordboxAnalysisPart: CaseIterable, Sendable {
+    case phrases, vocals, sound
+
+    var fileName: String {
+        switch self {
+        case .phrases: "ANLZ0000.EXT"
+        case .vocals: "ANLZ0000.2EX"
+        case .sound: "ANLZ0000.3EX"
+        }
+    }
+
+    /// As stored in the library; nil when the file has none or doesn't decode.
+    func value(in data: Data) -> Data? {
+        switch self {
+        case .phrases: RekordboxAnalysisFile.phrases(ext: data).map(RekordboxAnalysisFile.pack)
+        case .vocals: RekordboxSoundAnalysis.vocals(ex2: data).map(RekordboxSoundAnalysis.pack(vocals:))
+        case .sound: RekordboxSoundAnalysis.sound(ex3: data).map(RekordboxSoundAnalysis.pack(sound:))
+        }
+    }
+
+    /// When this changes, the file is read again.
+    func stamp(_ file: RekordboxFileStamp) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let format = self == .phrases ? RekordboxAnalysisFile.packVersion : 1
+        return try? encoder.encode(RekordboxAnalysisStamp(file: file, format: format))
+    }
 }
 
-/// When this changes, a row's phrases are read again. The format is part of it, so builds that pack phrases
-/// differently and share a library each read again what the other wrote.
-private struct RekordboxPhraseStamp: Encodable {
+/// `format` goes up when AmpX reads or stores the part differently, so builds that share a library each read again what
+/// the other wrote.
+private struct RekordboxAnalysisStamp: Encodable {
     let file: RekordboxFileStamp
     let format: UInt8
+}
+
+struct RekordboxAnalysisWrite: Sendable, Equatable {
+    let rowID: UUID
+    let part: RekordboxAnalysisPart
+    let value: Data?
+    let stamp: Data
 }
 
 /// The granted rekordbox folder on disk, opened for one run.
@@ -102,9 +131,9 @@ struct RekordboxAnalysisMatcher: Sendable {
     }
 }
 
-/// Imports rekordbox's phrase analysis into the library (DJ mode spec Revision 2 § rekordbox phrases). Runs as an
-/// exclusive job in the scanner's FIFO, after each rekordbox import, at launch and when access is granted. Only
-/// `.EXT` files whose stamp changed are read. Failures reach the console log only.
+/// Imports rekordbox's phrases, vocals and sound into the library (DJ mode spec Revision 2 § rekordbox phrases, better
+/// mixes spec § Data). Runs as an exclusive job in the scanner's FIFO, after each rekordbox import, at launch and when
+/// access is granted. Only files whose stamp changed are read. Failures reach the console log only.
 actor RekordboxPhraseSync {
     private let store: LibraryStore
     private let scanner: LibraryScanner
@@ -114,8 +143,6 @@ actor RekordboxPhraseSync {
     private var requested = false
     private var stopped = false
     private var jobTask: Task<Void, Never>?
-    /// Per row, the stamp whose decode failure was already logged.
-    private var loggedFailures: [UUID: Data] = [:]
 
     init(
         store: LibraryStore,
@@ -172,7 +199,7 @@ actor RekordboxPhraseSync {
                 caseSensitivity[root.id] = try? await self.fileSystem.volume(at: root.url).caseSensitive
             }
             let matcher = try await RekordboxAnalysisMatcher(self.store.rekordboxSnapshot(caseSensitivity: caseSensitivity))
-            let stored = try await self.store.phraseStamps()
+            let stored = try await self.store.analysisStamps()
             // Claim rows first: a row two folders claim is ambiguous and skipped.
             var claims: [UUID: [URL]] = [:]
             for folder in try await source.trackFolders() {
@@ -183,44 +210,43 @@ actor RekordboxPhraseSync {
                 else { continue }
                 claims[rowID, default: []].append(folder)
             }
-            var writes: [RekordboxPhraseWrite] = []
+            var writes: [RekordboxAnalysisWrite] = []
             for (rowID, folders) in claims.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
                 guard !self.stopped, !Task.isCancelled else { return }
                 guard folders.count == 1 else {
                     phraseLogger.info("\(folders.count) analysis folders claim one row; skipped")
                     continue
                 }
-                if let write = await self.check(folders[0], rowID: rowID, source: source, stored: stored) {
-                    writes.append(write)
+                for part in RekordboxAnalysisPart.allCases {
+                    if let write = await self.check(part, in: folders[0], rowID: rowID, source: source, stored: stored[rowID]?[part]) {
+                        writes.append(write)
+                    }
                 }
             }
-            try await self.store.applyRekordboxPhrases(writes)
-            phraseLogger.info("Phrase import: \(claims.count) rows matched, \(writes.count) updated")
+            try await self.store.applyRekordboxAnalysis(writes)
+            phraseLogger.info("Analysis import: \(claims.count) rows matched, \(writes.count) parts updated")
         } catch {
-            phraseLogger.error("Phrase import failed: \(error.localizedDescription, privacy: .public)")
+            phraseLogger.error("Analysis import failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    /// The write for a row's folder, or nil when its EXT is unchanged or unreadable.
+    /// The write for one part of a row; nil when its file is unchanged, missing or unreadable, also halfway through
+    /// rekordbox writing it: the row keeps what it has, and the next run tries again.
     private func check(
-        _ folder: URL,
+        _ part: RekordboxAnalysisPart,
+        in folder: URL,
         rowID: UUID,
         source: any RekordboxAnalysisSource,
-        stored: [UUID: Data]
-    ) async -> RekordboxPhraseWrite? {
-        let ext = folder.appendingPathComponent("ANLZ0000.EXT")
-        guard let stamp = try? await source.stamp(ext) else { return nil }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        guard let stampData = try? encoder.encode(RekordboxPhraseStamp(file: stamp, format: RekordboxAnalysisFile.packVersion)),
-              stored[rowID] != stampData,
-              let data = try? await source.read(ext)
+        stored: Data?
+    ) async -> RekordboxAnalysisWrite? {
+        let file = folder.appendingPathComponent(part.fileName)
+        guard let stamp = try? await part.stamp(source.stamp(file)), stamp != stored, let data = try? await source.read(file)
         else { return nil }
-        let analysis = RekordboxAnalysisFile.phrases(ext: data)
-        if analysis == nil, self.loggedFailures[rowID] != stampData {
-            self.loggedFailures[rowID] = stampData
-            phraseLogger.info("No phrases in \(ext.path, privacy: .public)")
+        let value = part.value(in: data)
+        if value == nil {
+            phraseLogger.info("No data in \(file.path, privacy: .public)")
+            guard stored == nil else { return nil }
         }
-        return RekordboxPhraseWrite(rowID: rowID, phrases: analysis.map(RekordboxAnalysisFile.pack), stamp: stampData)
+        return RekordboxAnalysisWrite(rowID: rowID, part: part, value: value, stamp: stamp)
     }
 }

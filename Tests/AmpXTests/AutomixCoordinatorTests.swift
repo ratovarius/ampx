@@ -123,6 +123,40 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.library.poolRequests, 1)
     }
 
+    func testContinuationPicksBySound() async throws {
+        self.settings.settings.continueWithMixesWell = true
+        let near = self.row("Near"), alike = self.row("Alike", bpm: 131)
+        self.library.poolRows = [near, alike]
+        let live = try XCTUnwrap(try self.library.tracks[XCTUnwrap(self.a.url)]?.row)
+        self.library.mixFeatures = MixFeatureSet(tracks: [live.id: [1, 0], near.id: [-1, 0], alike.id: [1, 0]].mapValues {
+            MixFeatures(sound: $0, grid: nil, phrases: nil, vocals: nil)
+        })
+        await self.start([self.a], at: 1)
+        XCTAssertEqual(self.playlist.tracks.last?.url, alike.url)
+    }
+
+    func testAutoAddSkipsAClashingTrack() async throws {
+        self.settings.settings.continueWithMixesWell = true
+        let near = self.row("Near"), alike = self.row("Alike", bpm: 131)
+        self.library.poolRows = [near, alike]
+        let live = try XCTUnwrap(try self.library.tracks[XCTUnwrap(self.a.url)]?.row)
+        func features(_ sound: [Float], bpm: Double = 128, sings: Bool) -> MixFeatures {
+            MixFeatures(
+                sound: sound, grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: 375),
+                phrases: nil, vocals: sings ? [VocalStretch(start: 0, end: 375)] : []
+            )
+        }
+        for (nearSings, pick) in [(false, near), (true, alike)] {
+            self.library.mixFeatures = MixFeatureSet(tracks: [
+                live.id: features([1, 0], sings: true), alike.id: features([1, 0], bpm: 131, sings: true),
+                near.id: features([-1, 0], sings: nearSings),
+            ])
+            self.playlist.clearPlaylist()
+            await self.start([Track(title: "A", artist: "Artist", duration: 375, url: self.a.url)], at: 1)
+            XCTAssertEqual(self.playlist.tracks.last?.url, pick.url)
+        }
+    }
+
     func testContinuationOffOrRepeatOnNeverPicks() async {
         self.library.poolRows = [self.row("Pick")]
         await self.start([self.a], at: 1)
@@ -668,5 +702,66 @@ final class AutomixCoordinatorTests: XCTestCase {
         await self.start([self.a, outsider], at: 100)
         XCTAssertEqual(self.status.plan?.reason, .notInLibrary(.next))
         XCTAssertEqual(self.status.next?.title, "Outsider")
+    }
+
+    // MARK: - Vocals (better mixes spec § Vocal clashes)
+
+    private func singing(_ track: Track, _ stretch: ClosedRange<Double>) throws {
+        let url = try XCTUnwrap(track.url)
+        self.library.tracks[url]?.track.vocals = [VocalStretch(start: stretch.lowerBound, end: stretch.upperBound)]
+    }
+
+    func testArmsAMovedMix() async throws {
+        try self.singing(self.a, 335 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        await self.start([self.a, self.b], at: 289)
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+        await self.at(291)
+        XCTAssertEqual(self.preparedStarts, [300])
+        await self.at(299.2)
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+    }
+
+    func testArmsAShortenedMix() async throws {
+        try self.singing(self.a, 302 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        await self.start([self.a, self.b], at: 325)
+        for time in [331, 345] as [Double] {
+            await self.at(time)
+            XCTAssertEqual(self.coordinator.status.plan?.vocals, .shortened(bars: 8))
+        }
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+        await self.at(351)
+        XCTAssertEqual(self.preparedStarts, [360])
+        await self.at(359.2)
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+    }
+
+    func testFollowsNewLibraryData() async throws {
+        await self.start([self.a, self.b], at: 100)
+        try self.singing(self.a, 335 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        self.coordinator.libraryDataChanged()
+        await self.at(101)
+        XCTAssertEqual(self.coordinator.status.plan?.vocals, .moved(bars: 16))
+    }
+
+    func testNewLibraryDataLeavesAPreparedMixAlone() async throws {
+        await self.start([self.a, self.b], at: 321)
+        try self.singing(self.a, 335 ... 350)
+        try self.singing(self.b, 0 ... 60)
+        self.coordinator.libraryDataChanged()
+        await self.at(322)
+        await self.at(329.2)
+        XCTAssertEqual(self.preparedStarts, [330])
+        XCTAssertEqual(self.deck.armed, [self.deck.prepared[0].token])
+    }
+
+    func testMixNowShowsTheOverlap() async throws {
+        try self.singing(self.a, 100 ... 200)
+        try self.singing(self.b, 0 ... 60)
+        await self.startAndMixNow([self.a, self.b])
+        XCTAssertEqual(self.deck.prepared.first?.plan.vocals, .overlap)
+        XCTAssertEqual(self.coordinator.status.plan?.vocals, .overlap)
     }
 }

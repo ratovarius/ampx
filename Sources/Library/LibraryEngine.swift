@@ -53,6 +53,7 @@ actor LibraryEngine {
     /// Keeps ratings the same in rekordbox's database (direct ratings spec), and says when to read the rest.
     /// nil in a build without its key.
     nonisolated let ratingSync: RekordboxRatingSync?
+    nonisolated let mixFeatures: MixFeatureIndex
     private var watchedURLs: [UUID: URL] = [:]
     private var listener: Task<Void, Never>?
     private var pendingRewatches: [Task<Void, Never>] = []
@@ -68,10 +69,12 @@ actor LibraryEngine {
         phraseSync: RekordboxPhraseSync,
         tagWriter: TagWriteService,
         ratingSync: RekordboxRatingSync?,
+        mixFeatures: MixFeatureIndex,
         bookmarkStore: SecurityScopedBookmarkStore
     ) {
         self.rekordbox = rekordbox
         self.ratingSync = ratingSync
+        self.mixFeatures = mixFeatures
         self.rekordboxExporter = RekordboxExporter(store: store) { await ratingSync?.state().isActive ?? false }
         self.phraseSync = phraseSync
         self.tagWriter = tagWriter
@@ -112,7 +115,7 @@ actor LibraryEngine {
             RekordboxRatingSync(store: store, fileSystem: configuration.fileSystem, configuration: $0)
         }
         let directCollection = configuration.ratingSync.map { RekordboxDirectCollection(folder: $0.folder, database: $0.database) }
-        let engine = LibraryEngine(
+        let engine = await LibraryEngine(
             store: store,
             index: index,
             scanner: scanner,
@@ -133,6 +136,7 @@ actor LibraryEngine {
             ),
             tagWriter: TagWriteService(store: store, scanner: scanner, settings: configuration.tagWriteSettings),
             ratingSync: ratingSync,
+            mixFeatures: MixFeatureIndex(container: container, changes: store.changes()),
             bookmarkStore: configuration.bookmarkStore
         )
         reference.engine = engine
@@ -286,6 +290,7 @@ actor LibraryEngine {
         await self.watcher.stop()
         self.watchedURLs.removeAll()
         await self.index.stop()
+        await self.mixFeatures.stop()
         await self.store.stopAllAccess()
     }
 
@@ -306,7 +311,7 @@ actor LibraryEngine {
         case let .rootRemoved(rootID):
             self.unwatch(rootID)
             self.availableRoots.remove(rootID)
-        case .rowsChanged, .rekordboxSourcesChanged:
+        case .rowsChanged, .rekordboxSourcesChanged, .mixDataChanged:
             break
         }
     }

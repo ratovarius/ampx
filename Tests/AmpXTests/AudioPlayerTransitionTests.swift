@@ -34,7 +34,10 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         self.trackA = try Track(title: "A", artist: "T", url: Self.tone(directory.appendingPathComponent("a.caf"), frequency: 220))
         self.trackB = try Track(title: "B", artist: "T", url: Self.tone(directory.appendingPathComponent("b.caf"), frequency: 330))
-        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player = try AudioPlayer(
+            installRemoteCommands: false,
+            eqSettingsStore: EQSettingsStore(userDefaults: XCTUnwrap(UserDefaults(suiteName: "AmpX.player.\(UUID().uuidString)")))
+        )
         self.player.testing_manualBlendTicks = true
         let events = self.events
         self.player.onAutomixTrackChanged = { track in events.changes.append(track) }
@@ -558,5 +561,147 @@ final class AudioPlayerTransitionTests: XCTestCase {
             XCTAssertFalse(picture.automixLight.isMixing)
             XCTAssertFalse(picture.automixLight.isBlinking)
         }
+    }
+
+    // MARK: - Automix levels (better mixes spec § Loudness)
+
+    /// What a track without any data plays at while Automix is on.
+    private let lowered = Float(pow(10, -4.0 / 20))
+
+    private func volumes() -> [Float] {
+        self.settle()
+        return self.snapshot().map(\.playerVolume)
+    }
+
+    private func setLevels(a: RekordboxLevel?, b: RekordboxLevel? = nil) {
+        let urlA = self.trackA.url
+        self.player.rekordboxLevel = { $0 == urlA ? a : b }
+    }
+
+    /// Waits until the deck's level has been read and applied.
+    private func waitForVolume(_ expected: Float, deck: Int = 0, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(3)
+        while abs(self.snapshot()[deck].playerVolume - expected) > 0.005, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertEqual(self.snapshot()[deck].playerVolume, expected, accuracy: 0.005, line: line)
+    }
+
+    func testBothDecksGetTheirOwnLevel() {
+        self.setLevels(a: RekordboxLevel(gain: 1, peak: 1), b: RekordboxLevel(gain: 1.5, peak: 0.5))
+        self.player.setAutomixLevels(true)
+        self.startA()
+        self.waitForVolume(self.lowered)
+        self.arm()
+        self.waitForVolume(1.5 * self.lowered, deck: 1)
+        self.tick(12)
+        self.tick(18)
+        XCTAssertEqual(self.player.liveDeckIndex, 1)
+        self.waitForVolume(1.5 * self.lowered, deck: 1)
+    }
+
+    func testTogglingAutomixWhilePlayingRides() {
+        self.startA()
+        self.player.setAutomixLevels(true)
+        XCTAssertEqual(self.volumes()[0], 1, accuracy: 0.02, "no jump")
+        self.player.testing_advanceLevelRides(by: 15)
+        XCTAssertEqual(self.volumes()[0], 0.794, accuracy: 0.02)
+
+        self.player.setAutomixLevels(false)
+        XCTAssertEqual(self.volumes()[0], 0.794, accuracy: 0.02, "back from where it was")
+        self.player.testing_advanceLevelRides(by: 30)
+        XCTAssertEqual(self.volumes()[0], 1, accuracy: 1e-4)
+
+        self.player.setAutomixLevels(true)
+        self.player.testing_advanceLevelRides(by: 30)
+        XCTAssertEqual(self.volumes()[0], self.lowered, accuracy: 1e-4)
+    }
+
+    func testALevelThatComesLateRides() {
+        self.player.rekordboxLevel = { _ in
+            try? await Task.sleep(for: .milliseconds(1800))
+            return RekordboxLevel(gain: 0.2, peak: 1)
+        }
+        self.player.setAutomixLevels(true)
+        self.startA()
+        self.wait(2.5)
+        XCTAssertEqual(self.volumes()[0], self.lowered, accuracy: 0.06, "no jump")
+        self.player.testing_advanceLevelRides(by: 30)
+        XCTAssertEqual(self.volumes()[0], 0.2 * self.lowered, accuracy: 1e-3)
+    }
+
+    func testRideWaitsWhilePaused() {
+        self.startA()
+        self.player.pause()
+        self.settle()
+        self.player.setAutomixLevels(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(self.volumes()[0], 1, accuracy: 1e-4)
+    }
+
+    func testTogglingAutomixWhileStoppedAppliesAtOnce() {
+        self.player.setAutomixLevels(true)
+        XCTAssertEqual(self.volumes()[0], self.lowered, accuracy: 1e-4)
+        self.player.setAutomixLevels(false)
+        XCTAssertEqual(self.volumes()[0], 1, accuracy: 1e-4)
+    }
+
+    func testTogglingDuringABlendRidesBothDecks() {
+        self.startA()
+        self.player.setAutomixLevels(true)
+        self.player.testing_advanceLevelRides(by: 30)
+        self.arm()
+        self.tick(12)
+        XCTAssertEqual(self.volumes(), [self.lowered, self.lowered])
+        self.player.setAutomixLevels(false)
+        for volume in self.volumes() {
+            XCTAssertEqual(volume, self.lowered, accuracy: 0.02)
+        }
+        self.player.testing_advanceLevelRides(by: 30)
+        XCTAssertEqual(self.volumes(), [1, 1])
+    }
+
+    func testAutomixOffKeepsTodaysGain() {
+        self.setLevels(a: RekordboxLevel(gain: 2, peak: 0.1))
+        // The file's own tags are read in the background, and would replace the gain set here.
+        let tagsRead = expectation(description: "tags read")
+        let subscription = self.player.$currentReplayGain.dropFirst().first().sink { _ in tagsRead.fulfill() }
+        defer { subscription.cancel() }
+        self.startA()
+        wait(for: [tagsRead], timeout: 5)
+        self.player.testing_setReplayGain(ReplayGain(trackGainDB: -6), deck: 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(self.volumes()[0], 1)
+        self.player.setVolumeNormalizationEnabled(true)
+        XCTAssertEqual(self.volumes()[0], pow(10, -6.0 / 20), accuracy: 1e-4)
+    }
+
+    /// The library opens after the first track was loaded.
+    func testLevelReloadsForALoadedTrack() {
+        self.player.setAutomixLevels(true)
+        self.startA()
+        self.waitForVolume(self.lowered)
+        self.setLevels(a: RekordboxLevel(gain: 0.5, peak: 1))
+        self.player.reloadRekordboxLevel()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(self.volumes()[0], self.lowered, accuracy: 0.03, "no jump")
+        self.player.testing_advanceLevelRides(by: 30)
+        XCTAssertEqual(self.volumes()[0], 0.5 * self.lowered, accuracy: 1e-3)
+    }
+
+    func testLateLevelOfAnotherTrackIsDropped() {
+        let urlA = self.trackA.url
+        self.player.rekordboxLevel = { url in
+            guard url == urlA else { return RekordboxLevel(gain: 1.5, peak: 0.5) }
+            try? await Task.sleep(for: .milliseconds(300))
+            return RekordboxLevel(gain: 0.2, peak: 1)
+        }
+        self.player.setAutomixLevels(true)
+        let loaded = expectation(description: "load")
+        self.player.loadTrack(self.trackA)
+        self.player.loadTrack(self.trackB) { _ in loaded.fulfill() }
+        wait(for: [loaded], timeout: 5)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(self.volumes()[0], 1.5 * self.lowered, accuracy: 1e-3)
     }
 }

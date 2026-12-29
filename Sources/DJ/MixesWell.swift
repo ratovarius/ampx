@@ -34,6 +34,10 @@ struct MixesWellMatch: Equatable, Sendable {
     let octave: TempoOctave
     /// The candidate's BPM (×2 for half, ÷2 for double) against the reference tempo, in percent.
     let bpmDeltaPercent: Double
+    /// Automix can't mix the two without both singing at once.
+    var vocalsClash = false
+
+    static let vocalsTag = "VOCALS"
 
     var tags: [String] {
         var tags = [self.key.tag, Self.tempoTag(self.bpmDeltaPercent)]
@@ -44,6 +48,9 @@ struct MixesWellMatch: Equatable, Sendable {
         }
         if self.row.trackClass == .changing {
             tags.append("VAR")
+        }
+        if self.vocalsClash {
+            tags.append(Self.vocalsTag)
         }
         return tags
     }
@@ -81,18 +88,39 @@ enum MixesWell {
         return number == other ? .relative : nil
     }
 
-    static func matches(reference: LibraryRow, tempo: Double, rows: [LibraryRow]) -> MixesWellResult {
+    /// The closest sound first, then tracks without sound (better mixes spec § Order by sound).
+    static func matches(
+        reference: LibraryRow,
+        tempo: Double,
+        rows: [LibraryRow],
+        features: MixFeatureSet = .empty,
+        settings: AutomixSettings = AutomixSettings()
+    ) -> MixesWellResult {
         guard tempo > 0, let referenceKey = reference.camelotKey else { return MixesWellResult(matches: [], chapter: []) }
         var matches: [MixesWellMatch] = []
         var chapter: [MixesWellMatch] = []
-        for row in rows where row.id != reference.id && row.isAvailable && !row.isSet {
-            guard let bpm = row.bpm, bpm > 0, let key = row.camelotKey.flatMap({ self.keyRelation(referenceKey, $0) }) else {
-                continue
+        // A library has thousands of rows but at most 24 keys.
+        var relations: [String: KeyRelation?] = [:]
+        func relation(to camelot: String) -> KeyRelation? {
+            if let known = relations[camelot] {
+                return known
             }
+            let relation = self.keyRelation(referenceKey, camelot)
+            relations[camelot] = .some(relation)
+            return relation
+        }
+        for row in rows {
+            guard let key = row.camelotKey.flatMap(relation), let bpm = row.bpm, bpm > 0,
+                  row.id != reference.id, row.isAvailable, !row.isSet
+            else { continue }
             for (octave, factor) in [(TempoOctave.normal, 1.0), (.half, 2.0), (.double, 0.5)] {
                 let delta = (bpm * factor - tempo) / tempo
                 guard abs(delta) <= self.tempoWindow else { continue }
-                let match = MixesWellMatch(row: row, key: key, octave: octave, bpmDeltaPercent: delta * 100)
+                var match = MixesWellMatch(row: row, key: key, octave: octave, bpmDeltaPercent: delta * 100)
+                // From the start of the track, so the list doesn't change while it plays.
+                match.vocalsClash = features.clashes(
+                    reference, row, outgoingRate: reference.bpm.map { $0 > 0 ? tempo / $0 : 1 } ?? 1, position: 0, settings: settings
+                )
                 if octave == .normal {
                     matches.append(match)
                 } else {
@@ -101,22 +129,39 @@ enum MixesWell {
                 break
             }
         }
-        return MixesWellResult(matches: self.ranked(matches), chapter: self.ranked(chapter))
+        func ranked(_ matches: [MixesWellMatch]) -> [MixesWellMatch] {
+            self.ranked(matches) { features.closeness(reference.id, $0) }
+        }
+        return MixesWellResult(matches: ranked(matches), chapter: ranked(chapter))
     }
 
-    /// The next AUTO track: same genre and compatible key, else compatible key, else any; closest tempo first in each
-    /// (Automix window spec § AUTO-ADD picks).
-    static func nextPick(reference: LibraryRow, tempo: Double, pool: [LibraryRow], excluded: Set<UUID>) -> LibraryRow? {
-        let eligible = pool.filter {
+    /// The next AUTO track: same genre and compatible key, else compatible key, else any within the tempo window; in each
+    /// the closest sound, then the closest tempo (better mixes spec § AUTO-ADD). The first whose vocals don't clash
+    /// wins, or the very first when all do. With nothing in the window, the closest tempo.
+    static func nextPick(
+        reference: LibraryRow,
+        tempo: Double,
+        pool: [LibraryRow],
+        excluded: Set<UUID>,
+        features: MixFeatureSet = .empty,
+        clashes: (LibraryRow) -> Bool = { _ in false }
+    ) -> LibraryRow? {
+        let eligible = self.closest(pool.filter {
             $0.id != reference.id && !excluded.contains($0.id) && $0.isAvailable
                 && [.steady, .drifting].contains($0.trackClass)
+        }, to: tempo)
+        let compatible = Set(self.matches(reference: reference, tempo: tempo, rows: eligible).matches.map(\.row.id))
+        func group(_ row: LibraryRow) -> Int {
+            guard compatible.contains(row.id) else { return 2 }
+            guard let genre = reference.genre, !genre.isEmpty else { return 1 }
+            return row.genre?.caseInsensitiveCompare(genre) == .orderedSame ? 0 : 1
         }
-        let compatible = self.closest(self.matches(reference: reference, tempo: tempo, rows: eligible).matches.map(\.row), to: tempo)
-        let sameGenre = compatible.first { row in
-            guard let genre = reference.genre, !genre.isEmpty else { return false }
-            return row.genre?.caseInsensitiveCompare(genre) == .orderedSame
-        }
-        return sameGenre ?? compatible.first ?? self.closest(eligible, to: tempo).first
+        let within = eligible.filter { row in row.bpm.map { abs($0 - tempo) <= tempo * self.tempoWindow } ?? false }
+        // Stable: the closest tempo first among the same or no sound.
+        let alike = within.map { ($0, features.closeness(reference.id, $0.id) ?? -.infinity) }.sorted { $0.1 > $1.1 }.map(\.0)
+        let groups = Dictionary(grouping: alike, by: group)
+        let candidates = (0 ... 2).flatMap { groups[$0] ?? [] }
+        return candidates.first { !clashes($0) } ?? candidates.first ?? eligible.first
     }
 
     /// Rows with a tempo, closest to `tempo` first.
@@ -126,16 +171,22 @@ enum MixesWell {
             .map(\.row)
     }
 
-    private static func ranked(_ matches: [MixesWellMatch]) -> [MixesWellMatch] {
-        matches.sorted { lhs, rhs in
-            if lhs.key.rank != rhs.key.rank {
-                return lhs.key.rank < rhs.key.rank
-            }
-            if abs(lhs.bpmDeltaPercent) != abs(rhs.bpmDeltaPercent) {
-                return abs(lhs.bpmDeltaPercent) < abs(rhs.bpmDeltaPercent)
-            }
-            return lhs.row.title < rhs.row.title
+    /// The closest sound first and those without one last; then by key, tempo and title.
+    private static func ranked(_ matches: [MixesWellMatch], closeness: (UUID) -> Float?) -> [MixesWellMatch] {
+        // Sorts small keys: moving whole rows around takes most of the time.
+        let keys = matches.enumerated().map { index, match in
+            (index: index, closeness: closeness(match.row.id) ?? -.infinity, key: match.key.rank,
+             tempo: abs(match.bpmDeltaPercent), title: match.row.title)
         }
+        return keys.sorted { lhs, rhs in
+            if lhs.closeness != rhs.closeness {
+                return lhs.closeness > rhs.closeness
+            }
+            if lhs.key != rhs.key {
+                return lhs.key < rhs.key
+            }
+            return (lhs.tempo, lhs.title) < (rhs.tempo, rhs.title)
+        }.map { matches[$0.index] }
     }
 
     /// `8A` → (8, "A"); numbers 1…12, letters A or B.

@@ -300,11 +300,19 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
                 let title = LibraryTrackTableView.fittedText(Self.title(match.row), width: viewport.width - 16, skin: skin)
                 AmpXLabel(text: title, color: skin.green, fontSize: 12)
                     .draw(x: Self.textInset, baseline: y + 14, context: context, skin: skin)
-                AmpXLabel(text: match.tags.joined(separator: "  "), color: skin.textDim, fontSize: 10)
-                    .draw(x: Self.textInset, baseline: y + 28, context: context, skin: skin)
+                self.drawTags(match, baseline: y + 28, context: context)
             }
         }
         context.restoreGState()
+    }
+
+    private func drawTags(_ match: MixesWellMatch, baseline: CGFloat, context: CGContext) {
+        let tags = match.tags.filter { $0 != MixesWellMatch.vocalsTag }.map { $0 + "  " }.joined()
+        let label = AmpXLabel(text: tags, color: skin.textDim, fontSize: 10)
+        label.draw(x: Self.textInset, baseline: baseline, context: context, skin: skin)
+        guard match.vocalsClash else { return }
+        AmpXLabel(text: MixesWellMatch.vocalsTag, color: skin.orange, fontSize: 10)
+            .draw(x: Self.textInset + label.measuredSize(skin: skin).width, baseline: baseline, context: context, skin: skin)
     }
 
     // MARK: - Accessibility

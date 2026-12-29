@@ -189,7 +189,10 @@ final class LibraryModuleContentTests: XCTestCase {
     }
 
     /// Three tracks that mix with each other; SELECTED is on.
-    private func mixingContent() async -> LibraryModuleContent {
+    private func mixingContent(
+        matches: (@Sendable (LibraryRow, Double, [LibraryRow], AutomixSettings) async -> MixesWellResult)? = nil,
+        updates: AsyncStream<Void>? = nil
+    ) async -> LibraryModuleContent {
         let rows = ["a", "b", "c"].map { title in
             LibraryRow(
                 id: UUID(), rootID: UUID(), url: URL(fileURLWithPath: "/Music/\(title).mp3"), title: title, artist: "Artist",
@@ -198,13 +201,19 @@ final class LibraryModuleContentTests: XCTestCase {
                 searchKey: title, tempoSpread: 0
             )
         }
-        let services = LibraryBrowserServices(
+        var services = LibraryBrowserServices(
             query: { query, generation in query.evaluate(rows: rows, snapshotVersion: 0, generation: generation) },
             rows: { ids in rows.filter { ids.contains($0.id) } },
             versions: { AsyncStream { _ in } },
             progress: { AsyncStream { _ in } },
             roots: { [] }
         )
+        if let matches {
+            services.matches = matches
+        }
+        if let updates {
+            services.matchesUpdates = { updates }
+        }
         let content = self.makeContent(controller: nil)
         content.attach(model: LibraryBrowserModel(services: services, playlist: self.playlist, bookmarkStore: .shared, beep: {}))
         content.sidebar.selectedButton.action?()
@@ -212,14 +221,66 @@ final class LibraryModuleContentTests: XCTestCase {
         return content
     }
 
+    private func pressDown(_ content: LibraryModuleContent) throws {
+        let down = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 125
+        ))
+        XCTAssertTrue(content.handleKey(down))
+    }
+
+    /// Better mixes spec § Order by sound: the answer for the track before never replaces the current list.
+    func testLateMatchesOfAnotherTrackAreDropped() async throws {
+        let content = await self.mixingContent { reference, tempo, rows, _ in
+            if reference.title == "a" {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            return MixesWell.matches(reference: reference, tempo: tempo, rows: rows)
+        }
+        try self.pressDown(content)
+        try await Task.sleep(for: .milliseconds(50))
+        try self.pressDown(content)
+        XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – b")
+        await self.eventually { content.sidebar.lines.count >= 2 }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(content.sidebar.lines.contains("Artist – a"), "\(content.sidebar.lines)")
+        XCTAssertFalse(content.sidebar.lines.contains("Artist – b"))
+    }
+
+    /// The first sync brings vocals and sound after the list is on screen.
+    func testMatchesFollowNewMixData() async {
+        let clashes = SendableBox(false)
+        let (updates, continuation) = AsyncStream.makeStream(of: Void.self)
+        let content = await self.mixingContent(matches: { reference, tempo, rows, _ in
+            let clash = await MainActor.run { clashes.value }
+            return MixesWell.matches(reference: reference, tempo: tempo, rows: clash ? rows.filter { $0.title != "b" } : rows)
+        }, updates: updates)
+        content.selectAllRows()
+        await self.eventually { content.sidebar.lines.contains("Artist – b") }
+        clashes.value = true
+        continuation.yield()
+        await self.eventually { !content.sidebar.lines.contains("Artist – b") }
+    }
+
+    func testMatchesFollowTheBlendLength() async {
+        let asked = SendableBox<[Int]>([])
+        let content = await self.mixingContent { reference, tempo, rows, settings in
+            await MainActor.run { asked.value.append(settings.blendBars) }
+            return MixesWell.matches(reference: reference, tempo: tempo, rows: rows)
+        }
+        let (link, store) = self.automixLink()
+        store.settings.blendBars = 16
+        content.automix = link
+        content.selectAllRows()
+        await self.eventually { asked.value.last == 16 }
+        store.settings.blendBars = 32
+        await self.eventually { asked.value.last == 32 }
+    }
+
     func testArrowKeysMoveTheMixesWellReference() async throws {
         let content = await self.mixingContent()
         for title in ["a", "b"] {
-            let down = try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 125
-            ))
-            XCTAssertTrue(content.handleKey(down))
+            try self.pressDown(content)
             XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – \(title)")
         }
     }
@@ -535,7 +596,7 @@ final class LibraryModuleContentTests: XCTestCase {
 
     func testEngineErrorShowsErrorState() async throws {
         try FileManager.default.createDirectory(at: self.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        _ = try LibraryTestSchemaV6.makeContainer(url: self.storeURL)
+        _ = try LibraryTestSchemaV7.makeContainer(url: self.storeURL)
         self.flag.setHasRoots(true)
         let controller = self.makeController()
         let content = self.makeContent(controller: controller)

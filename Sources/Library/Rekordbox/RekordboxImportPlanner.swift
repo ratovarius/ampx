@@ -25,6 +25,7 @@ struct RekordboxRowSnapshot: Sendable, Equatable {
     var cues: Data?
     var rekordboxRating: Int?
     var rekordboxEntry: RekordboxEntry?
+    var level: RekordboxLevel?
 }
 
 struct RekordboxLibrarySnapshot: Sendable {
@@ -46,6 +47,7 @@ struct RekordboxRowValues: Sendable, Equatable {
     /// The stars in this export; nil when it doesn't hold the row.
     var rekordboxRating: Int?
     var rekordboxEntry: RekordboxEntry?
+    var level: RekordboxLevel?
 }
 
 struct RekordboxRowWrite: Sendable, Equatable {
@@ -173,6 +175,7 @@ enum RekordboxImportPlanner {
             // Learning what rekordbox has changes nothing the user can see.
             current.rekordboxRating = values.rekordboxRating
             current.rekordboxEntry = values.rekordboxEntry
+            current.level = values.level
             if values != current {
                 report.updated += 1
             }
@@ -215,7 +218,8 @@ enum RekordboxImportPlanner {
             bpm: row.bpm, musicalKey: row.musicalKey, analysisSource: row.analysisSource,
             rating: row.rating, ratingSource: row.ratingSource, rekordboxPlayCount: row.rekordboxPlayCount,
             label: row.label, remixer: row.remixer, composer: row.composer, grouping: row.grouping, mix: row.mix,
-            beatGrid: row.beatGrid, cues: row.cues, rekordboxRating: row.rekordboxRating, rekordboxEntry: row.rekordboxEntry
+            beatGrid: row.beatGrid, cues: row.cues, rekordboxRating: row.rekordboxRating, rekordboxEntry: row.rekordboxEntry,
+            level: row.level
         )
     }
 
@@ -259,6 +263,7 @@ enum RekordboxImportPlanner {
         values.mix = track.mix
         values.beatGrid = track.keepsBeatGrid ? row.beatGrid : self.encode(track.beatGrid)
         values.cues = track.cues.isEmpty ? nil : RekordboxCues.pack(track.cues)
+        values.level = track.level ?? row.level
         return values
     }
 

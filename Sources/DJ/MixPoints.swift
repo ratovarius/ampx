@@ -14,6 +14,8 @@ struct AutomixTrack: Equatable, Sendable {
     let grid: MixGrid?
     let phrases: RekordboxPhraseAnalysis?
     var source = Source.library
+    /// Where it sings; nil without data.
+    var vocals: [VocalStretch]?
 
     /// A track outside the library, or without data: always a plain crossfade.
     static func unknown(duration: Double, source: Source = .outside) -> AutomixTrack {
@@ -54,6 +56,8 @@ struct MixPlan: Equatable, Sendable {
     let switchTime: Double
     /// Set exactly for a plain crossfade.
     var reason: CrossfadeReason?
+    /// nil when the vocals changed nothing.
+    var vocals: MixVocals?
 }
 
 /// Chooses a transition's mix points (Automix sound spec § Blend, and the DJ mode spec's edge-case table). Pure.
@@ -64,6 +68,8 @@ enum MixPoints {
     static let minimumLength = 1.0
     /// Seconds of playback before a mix that starts now, to load the next track in.
     static let nowLead = 2.0
+    /// A mix moved off a vocal clash never starts before this part of the track.
+    static let earliestMoved = 0.5
 
     /// A's content end: rekordbox's phrase end beat, else the end of the grid's last full bar, else the file's end.
     static func contentEnd(_ a: AutomixTrack) -> Double {
@@ -81,18 +87,24 @@ enum MixPoints {
         outgoingPosition: Double,
         settings: AutomixSettings
     ) -> MixPlan? {
-        let planned: MixPlan?
-        let reason: CrossfadeReason
         do {
             let plan = try self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings)
-            planned = plan
-            reason = .tooLate(bars: plan.blendBars)
+            let isClash = VocalClash.isClash(plan, outgoing: a, incoming: b, outgoingRate: outgoingRate)
+            // A shorter blend starts later, so it can still be ahead when the usual place has passed.
+            if isClash, let other = self.withoutClash(
+                plan, a, b, outgoingRate: outgoingRate, outgoingPosition: outgoingPosition, settings: settings
+            ) {
+                return other
+            }
+            guard outgoingPosition <= plan.outgoingStart else {
+                return self.crossfade(a, from: outgoingPosition, reason: .tooLate(bars: plan.blendBars))
+            }
+            var chosen = plan
+            chosen.vocals = isClash ? .overlap : nil
+            return chosen
         } catch {
-            planned = self.crossfade(a, from: nil, reason: error)
-            reason = error
+            return self.crossfade(a, from: outgoingPosition, reason: error)
         }
-        guard let planned, outgoingPosition > planned.outgoingStart else { return planned }
-        return self.crossfade(a, from: outgoingPosition, reason: reason)
     }
 
     /// A mix that starts as soon as it can: at A's first bar line at least `nowLead` away, else as a plain crossfade
@@ -106,10 +118,51 @@ enum MixPoints {
     ) -> MixPlan? {
         let earliest = outgoingPosition + self.nowLead * outgoingRate
         do {
-            return try self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings, earliest: earliest)
+            var plan = try self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings, earliest: earliest)
+            if VocalClash.isClash(plan, outgoing: a, incoming: b, outgoingRate: outgoingRate) {
+                plan.vocals = .overlap
+            }
+            return plan
         } catch {
             return self.crossfade(a, start: earliest, reason: error)
         }
+    }
+
+    // MARK: - Vocal clashes
+
+    /// Instead of `plan`, during which both tracks sing, the first of these without a clash that is still ahead: a phrase
+    /// earlier, a shorter blend, further back (better mixes spec § Vocal clashes).
+    private static func withoutClash(
+        _ plan: MixPlan,
+        _ a: AutomixTrack,
+        _ b: AutomixTrack,
+        outgoingRate: Double,
+        outgoingPosition: Double,
+        settings: AutomixSettings
+    ) -> MixPlan? {
+        func moved(_ bars: Int) -> MixPlan? {
+            guard var moved = try? self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings, earlier: bars),
+                  moved.blendBars == plan.blendBars, moved.outgoingStart >= a.duration * self.earliestMoved
+            else { return nil }
+            moved.vocals = .moved(bars: bars)
+            return moved
+        }
+        func shortened(_ bars: Int) -> MixPlan? {
+            var settings = settings
+            settings.blendBars = bars
+            guard var shortened = try? self.beatmatched(a, b, outgoingRate: outgoingRate, settings: settings) else { return nil }
+            shortened.vocals = .shortened(bars: shortened.blendBars)
+            return shortened
+        }
+        let shorter = AutomixSettings.blendChoices.filter { $0 < plan.blendBars }.sorted(by: >)
+        let choices = [{ moved(16) }] + shorter.map { bars in { shortened(bars) } } + [32, 48, 64].map { bars in { moved(bars) } }
+        for choice in choices {
+            if let other = choice(), other.outgoingStart >= outgoingPosition,
+               !VocalClash.isClash(other, outgoing: a, incoming: b, outgoingRate: outgoingRate) {
+                return other
+            }
+        }
+        return nil
     }
 
     // MARK: - Beatmatched
@@ -131,8 +184,14 @@ enum MixPoints {
         return grid
     }
 
+    /// At A's first bar line after `earliest`, or without one, `earlier` bars before the usual place.
     private static func beatmatched(
-        _ a: AutomixTrack, _ b: AutomixTrack, outgoingRate: Double, settings: AutomixSettings, earliest: Double? = nil
+        _ a: AutomixTrack,
+        _ b: AutomixTrack,
+        outgoingRate: Double,
+        settings: AutomixSettings,
+        earliest: Double? = nil,
+        earlier: Int = 0
     ) throws(CrossfadeReason) -> MixPlan {
         let gridA = try self.grid(a, .playing)
         let gridB = try self.grid(b, .next)
@@ -147,8 +206,8 @@ enum MixPoints {
             }
             blend = fitting
         } else {
-            guard let bar = self.mixOutBar(endBar: endBar, blend: blend) else { throw .tooShort(.playing) }
-            outBar = bar
+            guard let bar = self.mixOutBar(endBar: endBar, blend: blend), bar >= earlier else { throw .tooShort(.playing) }
+            outBar = bar - earlier
         }
 
         // B shorter than the blend: a third of B's playing time, in A's bars.
@@ -158,7 +217,7 @@ enum MixPoints {
             blend = self.roundedDown(Int(incomingRemaining / aBarSeconds) / 3)
             guard blend >= 4 else { throw .tooShort(.next) }
             if earliest == nil {
-                outBar = self.mixOutBar(endBar: endBar, blend: blend) ?? outBar
+                outBar = self.mixOutBar(endBar: endBar, blend: blend).map { $0 - earlier } ?? outBar
             }
         }
 
@@ -211,8 +270,8 @@ enum MixPoints {
     // MARK: - Crossfade
 
     /// A plain crossfade ending at A's content end: 6 s, or from `position` when that is later. Nil under 1 s.
-    private static func crossfade(_ a: AutomixTrack, from position: Double?, reason: CrossfadeReason) -> MixPlan? {
-        let start = max(self.contentEnd(a) - self.crossfadeLength, position ?? 0, 0)
+    private static func crossfade(_ a: AutomixTrack, from position: Double, reason: CrossfadeReason) -> MixPlan? {
+        let start = max(self.contentEnd(a) - self.crossfadeLength, position, 0)
         return self.crossfade(a, start: start, reason: reason)
     }
 

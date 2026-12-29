@@ -529,6 +529,21 @@ final class RekordboxImportPlannerTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(self.directPlan([known], rows: [row]).writes.first).values.beatGrid)
     }
 
+    /// Better mixes spec § Data: a level nobody sees isn't an update, and an export doesn't know it.
+    func testLevelIsStoredAndKept() throws {
+        var track = self.track("/Music/DJ/a.mp3")
+        track.level = RekordboxLevel(gain: 1.5, peak: 0.5)
+        var row = self.row(1, "a.mp3", bpm: 124, key: "Am", source: .rekordbox, ratingSource: .rekordbox, lastSeen: 0)
+        let plan = self.directPlan([track], rows: [row])
+        XCTAssertEqual(plan.writes.first?.values.level, track.level)
+        XCTAssertEqual(plan.report.updated, 0)
+
+        row.level = track.level
+        XCTAssertTrue(self.directPlan([track], rows: [row]).writes.isEmpty)
+        let export = try XCTUnwrap(self.plan([self.track("/Music/DJ/a.mp3", bpm: 125)], rows: [row]).writes.first)
+        XCTAssertEqual(export.values.level, track.level)
+    }
+
     func testNoSourceRootReportsEveryFolder() {
         let rows = [
             self.row(1, "a.mp3", source: .rekordbox, lastSeen: 3),

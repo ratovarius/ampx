@@ -58,8 +58,12 @@ class AudioPlayer: NSObject, ObservableObject {
     /// ReplayGain tags read from the current track (empty when none / not yet read).
     @Published private(set) var currentReplayGain = ReplayGain()
     private var manualPreampValue: Float = 0
-    /// ReplayGain per deck; the live deck's is also `currentReplayGain`.
-    private var deckReplayGains = [ReplayGain(), ReplayGain()]
+    /// Each deck's level; the live deck's ReplayGain is also `currentReplayGain`.
+    private var deckLevels = [DeckLevel(), DeckLevel()]
+    /// Automix's levels replace ReplayGain (better mixes spec § Loudness).
+    private var automixLevels = false
+    /// rekordbox's level for a file, from the library.
+    var rekordboxLevel: @MainActor @Sendable (URL) async -> RekordboxLevel? = { _ in nil }
     /// MainActor mirror of the graph's live deck, switched once per Automix transition.
     private(set) var liveDeckIndex = 0
     /// The track loaded on each deck, so a late ReplayGain read never lands on a deck that moved on.
@@ -402,8 +406,8 @@ class AudioPlayer: NSObject, ObservableObject {
                         self.runOnMainActor(weak: self) { player in
                             guard generation == player.loadGeneration else { return }
                             player.currentReplayGain = replayGain
-                            player.deckReplayGains[player.liveDeckIndex] = replayGain
-                            if player.volumeNormalizationEnabled {
+                            player.deckLevels[player.liveDeckIndex].replayGain = replayGain
+                            if player.levelMode != .off {
                                 player.applyPlayerVolume()
                             }
                         }
@@ -454,7 +458,10 @@ class AudioPlayer: NSObject, ObservableObject {
         self.deckTrackIDs = [nil, nil]
         self.deckTrackIDs[self.liveDeckIndex] = track.id
         self.deckPreparations = [nil, nil]
-        self.deckReplayGains[1 - self.liveDeckIndex] = ReplayGain()
+        self.deckLevels[1 - self.liveDeckIndex] = DeckLevel()
+        self.deckLevels[self.liveDeckIndex].rekordbox = nil
+        self.deckLevels[self.liveDeckIndex].endRide()
+        self.readRekordboxLevel(of: track)
     }
 
     private func clearFailedLoadState() {
@@ -750,11 +757,11 @@ class AudioPlayer: NSObject, ObservableObject {
         self.setVolume(self.volume + (up ? 0.05 : -0.05))
     }
 
-    /// Applies each deck's ReplayGain on its own player node (two gain stages: the Automix
+    /// Applies each deck's level on its own player node (two gain stages: the Automix
     /// fade envelope lives on the deck's mixer) and the tapered fader on the main mixer,
     /// so the analysis tap (post-EQ) does not see the listening volume.
     private func applyPlayerVolume() {
-        let playerGains = self.deckReplayGains.indices.map { self.playerGain(deck: $0) }
+        let playerGains = self.deckLevels.indices.map { self.playerGain(deck: $0) }
         let mixerGain = VolumeModel.taper(self.volume)
         self.audioQueue.async { [weak self] in
             guard let self else { return }
@@ -765,12 +772,71 @@ class AudioPlayer: NSObject, ObservableObject {
         }
     }
 
-    /// Linear normalization gain for a deck's player node (1.0 when normalization is off).
+    /// Linear gain for a deck's player node.
     private func playerGain(deck: Int) -> Float {
-        VolumeModel.playerNormalizationGain(
-            normalizationEnabled: self.volumeNormalizationEnabled,
-            normalizationGain: self.deckReplayGains[deck].normalizationGain(preferAlbum: self.volumeNormalizationPreferAlbum)
-        )
+        VolumeModel.playerNormalizationGain(normalizationEnabled: true, normalizationGain: self.deckLevels[deck].gain(self.levelMode))
+    }
+
+    private var levelMode: LevelMode {
+        if self.automixLevels {
+            return .automix
+        }
+        return self.volumeNormalizationEnabled ? .replayGain(preferAlbum: self.volumeNormalizationPreferAlbum) : .off
+    }
+
+    /// Follows Automix. What plays moves to its new level slowly.
+    func setAutomixLevels(_ enabled: Bool) {
+        guard enabled != self.automixLevels else { return }
+        self.rideLevels { $0.automixLevels = enabled }
+    }
+
+    /// The library may know the playing track now.
+    func reloadRekordboxLevel() {
+        self.currentTrack.map { self.readRekordboxLevel(of: $0, rides: true) }
+    }
+
+    private func readRekordboxLevel(of track: Track, rides: Bool = false) {
+        guard let url = track.url else { return }
+        Task { [weak self, rekordboxLevel] in
+            let level = await rekordboxLevel(url)
+            guard let self else { return }
+            let decks = self.deckTrackIDs.indices.filter { self.deckTrackIDs[$0] == track.id && self.deckLevels[$0].rekordbox != level }
+            guard !decks.isEmpty else { return }
+            let update: (AudioPlayer) -> Void = { player in
+                for deck in decks {
+                    player.deckLevels[deck].rekordbox = level
+                }
+            }
+            // Later than its start, a new level would be heard as a jump.
+            let isHeard = self.isPlaying && self.currentTime > 1 && decks.contains(self.liveDeckIndex)
+            if rides || isHeard {
+                self.rideLevels(update)
+            } else {
+                update(self)
+                self.applyPlayerVolume()
+            }
+        }
+    }
+
+    /// Makes a change that gives the decks new levels, which playing ones reach slowly and others at once.
+    private func rideLevels(_ change: (AudioPlayer) -> Void) {
+        let before = self.deckLevels.indices.map { self.deckLevels[$0].gain(self.levelMode) }
+        change(self)
+        for deck in self.deckLevels.indices {
+            self.deckLevels[deck].endRide()
+            if self.isPlaying || self.isPaused, self.deckTrackIDs[deck] != nil, self.deckLevels[deck].gain(self.levelMode) != before[deck] {
+                self.deckLevels[deck].startRide(from: before[deck])
+            }
+        }
+        self.applyPlayerVolume()
+    }
+
+    private func advanceLevelRides(by seconds: Double) {
+        guard self.deckLevels.contains(where: \.isRiding) else { return }
+        for deck in self.deckLevels.indices {
+            self.deckLevels[deck].advanceRide(by: seconds)
+        }
+        self.applyPlayerVolume()
     }
 
     func setBalance(_ newBalance: Float) {
@@ -967,9 +1033,11 @@ class AudioPlayer: NSObject, ObservableObject {
         return imported
     }
 
+    private static let uiTickSeconds = 0.1
+
     private func startTimer() {
         self.timer?.invalidate()
-        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.uiTickSeconds, repeats: true) { [weak self] _ in
             // A real `Task`, not `MainActor.assumeIsolated`: the timer fires with no Swift task and
             // on macOS 26 the executor check inside `assumeIsolated` crashes (see commit 5562af8).
             Task { @MainActor in
@@ -989,6 +1057,7 @@ class AudioPlayer: NSObject, ObservableObject {
     private func tickPlaybackUI() {
         if self.isPlaying {
             self.refreshCurrentTimeFromEngine()
+            self.advanceLevelRides(by: Self.uiTickSeconds)
         } else {
             self.decaySpectrumDisplay()
         }
@@ -1136,8 +1205,9 @@ extension AudioPlayer {
         let incoming = 1 - self.liveDeckIndex
         self.deckTrackIDs[incoming] = prepared.track.id
         self.deckPreparations[incoming] = prepared.token
-        self.deckReplayGains[incoming] = ReplayGain()
+        self.deckLevels[incoming] = DeckLevel()
         self.applyPlayerVolume()
+        self.readRekordboxLevel(of: prepared.track)
         self.audioQueue.async { [weak self] in
             guard let self, let graph = self.audioGraph else { return }
             self.cancelTransitionOnQueue(notify: false)
@@ -1174,7 +1244,7 @@ extension AudioPlayer {
                 let replayGain = await ReplayGainReader.read(from: url)
                 await MainActor.run { [weak self] in
                     guard let self, self.deckPreparations[incoming] == token else { return }
-                    self.deckReplayGains[incoming] = replayGain
+                    self.deckLevels[incoming].replayGain = replayGain
                     if incoming == self.liveDeckIndex {
                         self.currentReplayGain = replayGain
                     }
@@ -1423,7 +1493,7 @@ extension AudioPlayer {
                     player.liveDeckIndex = incoming
                     player.deckTrackIDs.swapAt(0, 1)
                     player.deckPreparations.swapAt(0, 1)
-                    player.deckReplayGains.swapAt(0, 1)
+                    player.deckLevels.swapAt(0, 1)
                     player.applyPlayerVolume()
                 }
                 return
@@ -1431,7 +1501,7 @@ extension AudioPlayer {
             player.liveDeckIndex = incoming
             player.liveRate = rate
             player.currentTrack = track
-            player.currentReplayGain = player.deckReplayGains[incoming]
+            player.currentReplayGain = player.deckLevels[incoming].replayGain
             player.duration = format.0
             player.currentSampleRate = format.1
             player.currentChannels = format.2
@@ -1680,8 +1750,12 @@ extension AudioPlayer {
         self.deckTrackIDs[deck]
     }
 
+    func testing_advanceLevelRides(by seconds: Double) {
+        self.advanceLevelRides(by: seconds)
+    }
+
     func testing_setReplayGain(_ replayGain: ReplayGain, deck: Int) {
-        self.deckReplayGains[deck] = replayGain
+        self.deckLevels[deck].replayGain = replayGain
         if deck == self.liveDeckIndex {
             self.currentReplayGain = replayGain
         }

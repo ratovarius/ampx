@@ -19,7 +19,7 @@ struct ReplayGain: Equatable {
     /// Linear gain to apply for the requested mode, clamped so the resulting peak never exceeds
     /// full scale (prevents the boost from clipping). Falls back to track gain when album gain is
     /// absent (and vice-versa). Returns 1.0 when no usable gain tag exists.
-    func normalizationGain(preferAlbum: Bool, maxBoostDB: Float = 12) -> Float {
+    func normalizationGain(preferAlbum: Bool, maxBoostDB: Float = 12, offsetDB: Float = 0) -> Float {
         let gainDB: Float?
         let peak: Float?
         if preferAlbum {
@@ -31,7 +31,7 @@ struct ReplayGain: Equatable {
         }
         guard let gainDB else { return 1.0 }
 
-        let clampedDB = min(gainDB, maxBoostDB)
+        let clampedDB = min(gainDB + offsetDB, maxBoostDB)
         var linear = pow(10, clampedDB / 20)
         if let peak, peak > 0 {
             // Don't let normalization push the loudest sample past 0 dBFS.

@@ -294,4 +294,131 @@ final class MixPointsTests: XCTestCase {
         XCTAssertEqual(plan.switchTime, 15, accuracy: 1e-9)
         XCTAssertEqual(plan.reason, .notInLibrary(.next))
     }
+
+    // MARK: - Vocals (better mixes spec § Vocal clashes)
+
+    private func singing(_ stretches: [ClosedRange<Double>]?, bpm: Double = 128) -> AutomixTrack {
+        var track = self.track(bpm)
+        track.vocals = stretches?.map { VocalStretch(start: $0.lowerBound, end: $0.upperBound) }
+        return track
+    }
+
+    /// `a` is the playing track's vocals; the next one sings from 0 to 60 s.
+    private func assertPlan(
+        _ a: ClosedRange<Double>,
+        blend: Int = 16,
+        position: Double = 0,
+        _ start: Double,
+        _ bars: Int,
+        _ vocals: MixVocals?,
+        line: UInt = #line
+    ) throws {
+        let plan = try XCTUnwrap(
+            self.plan(self.singing([a]), self.singing([0 ... 60]), position: position, settings: self.settings(blend: blend))
+        )
+        XCTAssertEqual(plan.kind, .beatmatched(rate: 1, transition: .crossfade), line: line)
+        XCTAssertEqual(plan.outgoingStart, start, accuracy: 1e-9, line: line)
+        XCTAssertEqual(plan.blendBars, bars, line: line)
+        XCTAssertEqual(plan.length, Double(bars) * self.bar, accuracy: 1e-9, line: line)
+        XCTAssertEqual(plan.vocals, vocals, line: line)
+    }
+
+    func testNoClashKeepsThePlan() throws {
+        try self.assertPlan(200 ... 329, 330, 16, nil)
+    }
+
+    func testMovesSixteenBarsEarlier() throws {
+        try self.assertPlan(335 ... 350, 300, 16, .moved(bars: 16))
+    }
+
+    func testShortensBeforeMovingFar() throws {
+        try self.assertPlan(302 ... 350, 360, 8, .shortened(bars: 8))
+    }
+
+    func testMovesThirtyTwoBars() throws {
+        try self.assertPlan(302 ... 375, 270, 16, .moved(bars: 32))
+    }
+
+    func testLongBlendShortensToSixteen() throws {
+        try self.assertPlan(242 ... 325, blend: 32, 330, 16, .shortened(bars: 16))
+    }
+
+    func testLongBlendMovesFortyEight() throws {
+        try self.assertPlan(272 ... 375, blend: 32, 210, 32, .moved(bars: 48))
+    }
+
+    func testNeverMovesIntoTheFirstHalf() throws {
+        try self.assertPlan(262 ... 375, blend: 32, 300, 32, .overlap)
+    }
+
+    func testSeekPastAMovedMix() throws {
+        try self.assertPlan(335 ... 350, position: 305, 360, 8, .shortened(bars: 8))
+    }
+
+    /// The usual place has passed, the shortened mix's hasn't.
+    func testShortenedMixLastsUntilItStarts() throws {
+        for position in [0, 320, 331, 345, 359.9] {
+            try self.assertPlan(302 ... 350, position: position, 360, 8, .shortened(bars: 8))
+        }
+        for position in [0, 299.9, 301, 329.9] {
+            try self.assertPlan(242 ... 325, blend: 32, position: position, 330, 16, .shortened(bars: 16))
+        }
+    }
+
+    func testPastEveryChoiceIsTooLate() throws {
+        func assertTooLate(_ a: ClosedRange<Double>, blend: Int = 16, position: Double, line: UInt = #line) throws {
+            let plan = try XCTUnwrap(
+                self.plan(self.singing([a]), self.singing([0 ... 60]), position: position, settings: self.settings(blend: blend))
+            )
+            XCTAssertEqual(plan.reason, .tooLate(bars: blend), line: line)
+            XCTAssertEqual(plan.outgoingStart, 369, accuracy: 1e-9, line: line)
+            XCTAssertNil(plan.vocals, line: line)
+        }
+        try assertTooLate(335 ... 350, position: 361)
+        try assertTooLate(200 ... 329, position: 331)
+        try assertTooLate(262 ... 375, blend: 32, position: 301)
+    }
+
+    func testFourSecondsIsNotAClash() throws {
+        try self.assertPlan(335 ... 339, 330, 16, nil)
+        try self.assertPlan(335 ... 339.1, 300, 16, .moved(bars: 16))
+    }
+
+    func testClashCountsHeardSeconds() throws {
+        func vocals(_ a: AutomixTrack, _ b: AutomixTrack, rate: Double = 1) throws -> MixVocals? {
+            try XCTUnwrap(MixPoints.plan(
+                outgoing: a, incoming: b, outgoingRate: rate, outgoingPosition: 0, settings: self.settings()
+            )).vocals
+        }
+        let singing = self.singing([330 ... 375])
+        XCTAssertNotNil(try vocals(singing, self.singing([10 ... 13.95], bpm: 132)), "slowed down, it lasts longer")
+        XCTAssertNil(try vocals(singing, self.singing([10 ... 13.95])))
+        XCTAssertNil(try vocals(self.singing([335 ... 339.1]), self.singing([0 ... 60]), rate: 1.05))
+    }
+
+    func testNoVocalDataIsNoClash() throws {
+        for (a, b) in [([330.0 ... 375], nil), (nil, [0.0 ... 60])] as [([ClosedRange<Double>]?, [ClosedRange<Double>]?)] {
+            let plan = try XCTUnwrap(self.plan(self.singing(a), self.singing(b)))
+            XCTAssertEqual(plan.outgoingStart, 330, accuracy: 1e-9)
+            XCTAssertNil(plan.vocals)
+        }
+    }
+
+    func testMixNowOnlyWarns() throws {
+        func now(_ a: ClosedRange<Double>) throws -> MixPlan {
+            try XCTUnwrap(MixPoints.planNow(
+                outgoing: self.singing([a]), incoming: self.singing([0 ... 60]), outgoingRate: 1, outgoingPosition: 100,
+                settings: self.settings()
+            ))
+        }
+        XCTAssertEqual(try now(100 ... 200).vocals, .overlap)
+        XCTAssertEqual(try now(100 ... 200).outgoingStart, 103.125, accuracy: 1e-9)
+        XCTAssertNil(try now(200 ... 300).vocals)
+    }
+
+    func testCrossfadeIsNotChecked() throws {
+        let plan = try XCTUnwrap(self.plan(self.singing([330 ... 375]), self.singing([0 ... 60], bpm: 150)))
+        XCTAssertEqual(plan.kind, .crossfade)
+        XCTAssertNil(plan.vocals)
+    }
 }

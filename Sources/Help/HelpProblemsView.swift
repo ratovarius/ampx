@@ -32,6 +32,10 @@ struct HelpAnswer {
             answer: "The export has to list files that are in your Library folders. Add the folder those files are in, "
                 + "or export again from rekordbox. If FOLDERS has Sync with rekordbox…, turn it on: it needs no export."
         ),
+        HelpAnswer(
+            question: "Automix says VOCALS OVERLAP",
+            answer: "Both tracks sing during the mix, and there was no better place for it. Try fewer bars or another track."
+        ),
     ]
 
     /// Automix's orange messages, by the words they have in common.

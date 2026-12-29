@@ -83,7 +83,7 @@ enum LibrarySchemaV5: VersionedSchema {
         var tempoSpread: Double?
         /// Packed `RekordboxPhraseAnalysis` from rekordbox's ANLZ files.
         var phrases: Data?
-        /// JSON `RekordboxPhraseStamp` of the `.EXT` file `phrases` came from.
+        /// JSON `RekordboxAnalysisStamp` of the `.EXT` file `phrases` came from.
         var phrasesStamp: Data?
         /// AmpX's per-bar energy scan (DJ mode delivery 2).
         var mixScan: Data?
@@ -164,7 +164,3 @@ enum LibrarySchemaV5: VersionedSchema {
         }
     )
 }
-
-typealias LibraryRoot = LibrarySchemaV5.LibraryRoot
-typealias LibraryTrack = LibrarySchemaV5.LibraryTrack
-typealias RekordboxSource = LibrarySchemaV5.RekordboxSource

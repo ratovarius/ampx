@@ -25,6 +25,11 @@ struct RekordboxEntry: Codable, Equatable, Sendable {
     let trackNumber, discNumber, playCount: Int
 }
 
+/// How loud rekordbox plays a track, as factors: its gain, and the file's peak before it.
+struct RekordboxLevel: Equatable, Sendable {
+    let gain, peak: Double
+}
+
 /// One `COLLECTION/TRACK` of a rekordbox export, with every field optional except the path.
 struct RekordboxTrack: Equatable, Sendable {
     /// Decoded, standardised, symlink-resolved, NFC absolute path.
@@ -42,6 +47,8 @@ struct RekordboxTrack: Equatable, Sendable {
     var keepsBeatGrid = false
     var cues: [RekordboxCue] = []
     var entry: RekordboxEntry?
+    /// Unknown when nil, as in every export: the library keeps the one it has.
+    var level: RekordboxLevel?
 }
 
 struct RekordboxCollection: Equatable, Sendable {

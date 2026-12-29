@@ -6,19 +6,14 @@ import XCTest
 final class RekordboxPhraseSyncTests: XCTestCase {
     private typealias T = LibraryTestSupport
 
-    /// rekordbox's USBANLZ tree in memory: one folder per track with a DAT and an EXT.
+    /// rekordbox's USBANLZ tree in memory: one folder per track with a DAT and an EXT, and a 2EX and 3EX when set.
     private final class FakeAnalysis: RekordboxAnalysisSource, @unchecked Sendable {
         private let lock = NSLock()
         private var files: [String: (data: Data, stamp: RekordboxFileStamp)] = [:]
         private var folderOrder: [URL] = []
-        private var extReads = 0
+        private var reads: [String: Int] = [:]
+        private var unreadable: Set<String> = []
         private var closes = 0
-        private var extIsUnreadable = false
-
-        var failsReading: Bool {
-            get { self.lock.withLock { self.extIsUnreadable } }
-            set { self.lock.withLock { self.extIsUnreadable = newValue } }
-        }
 
         func add(
             folder name: String,
@@ -39,8 +34,26 @@ final class RekordboxPhraseSyncTests: XCTestCase {
             }
         }
 
+        /// Sets one more file of a track's folder; nil removes it.
+        func set(folder name: String, extension kind: String, _ data: Data?, modified: TimeInterval = 100) {
+            self.lock.withLock {
+                self.files["/USBANLZ/\(name)/ANLZ0000.\(kind)"] = data.map {
+                    ($0, RekordboxFileStamp(size: Int64($0.count), modifiedAt: Date(timeIntervalSince1970: modified)))
+                }
+            }
+        }
+
+        /// Files that exist but can't be read.
+        func setUnreadable(_ kinds: Set<String>) {
+            self.lock.withLock { self.unreadable = kinds }
+        }
+
         var extReadCount: Int {
-            self.lock.withLock { self.extReads }
+            self.readCount("EXT")
+        }
+
+        func readCount(_ kind: String) -> Int {
+            self.lock.withLock { self.reads[kind, default: 0] }
         }
 
         var closeCount: Int {
@@ -53,11 +66,8 @@ final class RekordboxPhraseSyncTests: XCTestCase {
 
         func read(_ url: URL) async throws -> Data {
             try self.lock.withLock {
-                if url.pathExtension == "EXT" {
-                    self.extReads += 1
-                    guard !self.extIsUnreadable else { throw CocoaError(.fileReadNoPermission) }
-                }
-                guard let file = self.files[url.path] else { throw CocoaError(.fileNoSuchFile) }
+                self.reads[url.pathExtension, default: 0] += 1
+                guard !self.unreadable.contains(url.pathExtension), let file = self.files[url.path] else { throw CocoaError(.fileNoSuchFile) }
                 return file.data
             }
         }
@@ -233,7 +243,7 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         XCTAssertEqual(try self.track(id).phrases, self.versionOne)
 
         self.access.source = self.analysis
-        self.analysis.failsReading = true
+        self.analysis.setUnreadable(["EXT"])
         await self.run()
         XCTAssertEqual(self.analysis.extReadCount, 1)
         XCTAssertEqual(try self.track(id).phrases, self.versionOne)
@@ -328,5 +338,138 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         await self.sync.waitUntilIdle()
         XCTAssertEqual(self.analysis.closeCount, 1)
         await rekordbox.stop()
+    }
+
+    // MARK: - Vocals and sound (better mixes spec § Data)
+
+    private let vocalBytes = [UInt8](repeating: 3, count: 200)
+    private let sound = (0 ..< 64).map(Double.init)
+
+    /// A row and its folder with all three files.
+    private func seedWithSound() throws -> UUID {
+        let id = try self.seed("a.mp3")
+        self.analysis.add(folder: "P01/0001", trackPath: "?/a.mp3", ext: self.ext(836))
+        self.analysis.set(folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: self.vocalBytes))
+        self.analysis.set(folder: "P01/0001", extension: "3EX", ANLZTestData.ex3(d6: self.sound))
+        return id
+    }
+
+    private func vocals(_ id: UUID) throws -> [VocalStretch]? {
+        try self.track(id).vocals.flatMap(RekordboxSoundAnalysis.unpackVocals)
+    }
+
+    private func readCounts() -> [Int] {
+        ["EXT", "2EX", "3EX"].map(self.analysis.readCount)
+    }
+
+    func testImportsVocalsAndSound() async throws {
+        let a = try self.seedWithSound()
+        await self.run()
+        let vocals = try XCTUnwrap(try self.vocals(a))
+        XCTAssertEqual(vocals.count, 1)
+        XCTAssertEqual(vocals[0].end, 200 * 1024 / 22050, accuracy: 1e-4)
+        XCTAssertEqual(try self.track(a).sound.flatMap(RekordboxSoundAnalysis.unpackSound), self.sound.map(Float.init))
+        XCTAssertNotNil(try self.track(a).phrases)
+    }
+
+    func testRowsWithPhrasesGetTheNewParts() async throws {
+        let a = try self.seedWithSound()
+        let ex2 = ANLZTestData.ex2(vocals: self.vocalBytes)
+        self.analysis.set(folder: "P01/0001", extension: "2EX", nil)
+        self.analysis.set(folder: "P01/0001", extension: "3EX", nil)
+        await self.run()
+        XCTAssertNil(try self.track(a).vocalsStamp)
+
+        self.analysis.set(folder: "P01/0001", extension: "2EX", ex2)
+        self.analysis.set(folder: "P01/0001", extension: "3EX", ANLZTestData.ex3(d6: self.sound))
+        await self.run()
+        XCTAssertNotNil(try self.track(a).vocals)
+        XCTAssertNotNil(try self.track(a).sound)
+        XCTAssertEqual(self.readCounts(), [1, 1, 1])
+    }
+
+    func testOnlyChangedFilesAreRead() async throws {
+        let a = try self.seedWithSound()
+        await self.run()
+        await self.run()
+        XCTAssertEqual(self.readCounts(), [1, 1, 1])
+
+        self.analysis.set(
+            folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: [UInt8](repeating: 0, count: 200)), modified: 200
+        )
+        await self.run()
+        XCTAssertEqual(self.readCounts(), [1, 2, 1])
+        XCTAssertEqual(try self.vocals(a), [])
+    }
+
+    func testMissingOrUnreadableFileKeepsData() async throws {
+        let a = try self.seedWithSound()
+        await self.run()
+        let stored = try self.track(a), vocals = stored.vocals, stamp = stored.vocalsStamp, sound = stored.sound
+
+        self.analysis.set(folder: "P01/0001", extension: "3EX", nil)
+        self.analysis.set(
+            folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: [UInt8](repeating: 0, count: 200)), modified: 200
+        )
+        self.analysis.setUnreadable(["2EX"])
+        await self.run()
+        XCTAssertEqual(try self.track(a).vocals, vocals)
+        XCTAssertEqual(try self.track(a).vocalsStamp, stamp)
+        XCTAssertEqual(try self.track(a).sound, sound)
+
+        self.analysis.setUnreadable([])
+        await self.run()
+        XCTAssertEqual(try self.vocals(a), [], "read once it is back")
+    }
+
+    /// rekordbox may still be writing it.
+    func testCutShortFileKeepsData() async throws {
+        let a = try self.seedWithSound()
+        await self.run()
+        let before = try self.track(a), vocals = before.vocals, sound = before.sound, stamps = [before.vocalsStamp, before.soundStamp]
+        self.analysis.set(folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: self.vocalBytes, count: 300), modified: 200)
+        self.analysis.set(folder: "P01/0001", extension: "3EX", ANLZTestData.ex3(d6: self.sound).dropLast(20), modified: 200)
+        await self.run()
+        XCTAssertNotNil(vocals)
+        XCTAssertNotNil(sound)
+        XCTAssertEqual(try self.track(a).vocals, vocals)
+        XCTAssertEqual(try self.track(a).sound, sound)
+        XCTAssertEqual(try [self.track(a).vocalsStamp, self.track(a).soundStamp], stamps, "tried again")
+
+        self.analysis.set(
+            folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: [UInt8](repeating: 0, count: 200)), modified: 300
+        )
+        await self.run()
+        XCTAssertEqual(try self.vocals(a), [])
+    }
+
+    func testDamagedFileLeavesOnlyItsPartEmpty() async throws {
+        let a = try self.seedWithSound()
+        self.analysis.set(folder: "P01/0001", extension: "2EX", ANLZTestData.ex2(vocals: self.vocalBytes, count: 300))
+        await self.run()
+        XCTAssertNil(try self.track(a).vocals)
+        XCTAssertNotNil(try self.track(a).vocalsStamp)
+        XCTAssertNotNil(try self.track(a).sound)
+        XCTAssertNotNil(try self.track(a).phrases)
+    }
+
+    func testMixDataChangedIsPublishedOnce() async throws {
+        _ = try self.seedWithSound()
+        let changes = await self.h.store.changes()
+        await self.run()
+        await self.run()
+        // Marks the end of the stream's changes.
+        let token = try await self.h.store.beginRekordboxSync(rootID: self.h.rootID)
+        try await self.h.store.recordUnreadExport(
+            fileName: "a.xml", stamp: RekordboxFileStamp(size: 1, modifiedAt: .distantPast), report: RekordboxSyncReport(), token: token
+        )
+        var seen: [LibraryChange] = []
+        for await change in changes {
+            seen.append(change)
+            if change == .rekordboxSourcesChanged {
+                break
+            }
+        }
+        XCTAssertEqual(seen, [.rowsChanged(rootID: self.h.rootID), .mixDataChanged, .rekordboxSourcesChanged])
     }
 }

@@ -143,6 +143,8 @@ final class AutomixCoordinator: ObservableObject {
     private var continuationTriedFor: UUID?
     private var easing: Easing?
     private var isTicking = false
+    /// `live` and `next` are from before the library's last change.
+    private var isOutdated = false
 
     init(
         settings: AutomixSettingsStore,
@@ -184,6 +186,11 @@ final class AutomixCoordinator: ObservableObject {
         }
     }
 
+    /// The library has new mix data: the tracks are looked up again.
+    func libraryDataChanged() {
+        self.isOutdated = true
+    }
+
     // MARK: - Tick
 
     func tick() async {
@@ -200,6 +207,7 @@ final class AutomixCoordinator: ObservableObject {
         guard self.deck.isPlaying || self.deck.isPaused, let liveTrack = self.deck.currentTrack,
               let state = self.deck.liveEffectiveState()
         else { return }
+        await self.refreshTracksIfNeeded()
         guard self.settings.settings.enabled, self.deck.isPlaying else {
             if self.settings.settings.enabled || self.isShown || self.feedsLights {
                 await self.loadForDisplay(liveTrack)
@@ -280,6 +288,18 @@ final class AutomixCoordinator: ObservableObject {
         }
     }
 
+    /// A prepared or running mix keeps the tracks it was planned with.
+    private func refreshTracksIfNeeded() async {
+        guard self.isOutdated, !self.deck.isBlending, case .idle = self.phase else { return }
+        self.isOutdated = false
+        self.next = nil
+        guard let source = self.live?.source else { return }
+        let live = await self.context(for: source)
+        if self.live?.trackID == source.id {
+            self.live = live
+        }
+    }
+
     private func context(for track: Track) async -> Context {
         // The deck's decoded length only stands in for the live track; an incoming 0 lets the library row decide.
         let isLive = track.id == self.deck.currentTrack?.id
@@ -307,8 +327,8 @@ final class AutomixCoordinator: ObservableObject {
         else { return }
         self.continuationTriedFor = liveTrackID
         // The pick has to fit the track's own tempo: it eases back there before its mix-out.
-        let pool = await library.pool()
-        // The pool load suspends: Automix, the continuation, Repeat or the live track may have changed meanwhile.
+        let pool = await library.pool(), features = await library.features()
+        // The loads suspend: Automix, the continuation, Repeat or the live track may have changed meanwhile.
         let now = self.settings.settings
         guard now.enabled, now.continueWithMixesWell, !self.playlist.repeatEnabled,
               self.deck.currentTrack?.id == liveTrackID
@@ -318,11 +338,16 @@ final class AutomixCoordinator: ObservableObject {
             }
             return
         }
+        let position = self.deck.liveEffectiveState()?.fileTime ?? 0
         let queued = Set(self.playlist.tracks.compactMap(\.url))
         let removed = self.playlist.removedAutoURLs
         let excluded = self.playedRowIDs.union(pool.filter { removed.contains($0.url) || queued.contains($0.url) }.map(\.id))
         guard self.playlist.nextTrackIndex() == nil,
-              let pick = MixesWell.nextPick(reference: reference, tempo: tempo, pool: pool, excluded: excluded)
+              let pick = MixesWell.nextPick(
+                  reference: reference, tempo: tempo, pool: pool, excluded: excluded, features: features,
+                  // At rate 1: the track eases back to its own tempo before its mix-out.
+                  clashes: { features.clashes(reference, $0, outgoingRate: 1, position: position, settings: now) }
+              )
         else { return }
         // Playlist continuity: a restored AUTO track stays playable through its library root's bookmark.
         await library.registerRoot(of: pick)

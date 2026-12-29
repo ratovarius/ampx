@@ -120,6 +120,8 @@ enum LibraryChange: Sendable, Equatable {
     case rowsChanged(rootID: UUID)
     /// A root's `RekordboxSource` was created, updated or removed.
     case rekordboxSourcesChanged
+    /// Beat grids, phrases, vocals or sound may have changed.
+    case mixDataChanged
 }
 
 struct ScanProgress: Sendable, Equatable {

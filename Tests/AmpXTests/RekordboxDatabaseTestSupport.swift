@@ -40,6 +40,7 @@ enum RekordboxDatabaseTestSupport {
         ("djmdLabel", "Name VARCHAR(255)"),
         ("djmdArtist", "Name VARCHAR(255), SearchStr VARCHAR(255)"),
         ("djmdColor", "ColorCode INTEGER, SortKey INTEGER, Commnt VARCHAR(255)"),
+        ("djmdMixerParam", "ContentID VARCHAR(255), GainHigh INTEGER, GainLow INTEGER, PeakHigh INTEGER, PeakLow INTEGER"),
     ]
     private static let commonColumns = """
     UUID VARCHAR(255), rb_data_status INTEGER, rb_local_data_status INTEGER, rb_local_deleted TINYINT(1), rb_local_synced
