@@ -121,7 +121,7 @@ case mixDataChanged // new LibraryChange
 ```
 
 - Each part has its own stamp and is checked on its own, with one shared function. The phrase stamp keeps its present format, so phrases aren't read again. The stamps of vocals and sound are JSON of the file's stamp plus `format: 1`.
-- A file that is missing or can't be read writes nothing, so it is tried again. A file that reads but doesn't decode writes nil with its stamp.
+- A file that is missing or can't be read writes nothing, so it is tried again. A file that reads but doesn't decode writes nil with its stamp, unless the row already has that part: rekordbox may still be writing it, so the row keeps it and the next run tries again.
 - `mixDataChanged` is published by `applyRekordboxAnalysis` and `writeRekordbox` when they wrote something. The index and the engine ignore it.
 
 - [ ] **Step 1: Failing tests**
@@ -129,7 +129,8 @@ case mixDataChanged // new LibraryChange
   - `testRowsWithPhrasesGetTheNewParts`: a row with a current phrase stamp gets vocals and sound without reading its `.EXT` again.
   - `testOnlyChangedFilesAreRead`: a second run reads none of the three; a new `.2EX` stamp reads only that file.
   - `testMissingOrUnreadableFileKeepsData`: the stored value and stamp stay; the file is read once it is back. (Review Focus 2)
-  - `testDamagedFileClearsOnlyItsPart`: a changed, damaged `.2EX` gives nil vocals and leaves sound and phrases.
+  - `testDamagedFileLeavesOnlyItsPartEmpty`: a new, damaged `.2EX` gives nil vocals and leaves sound and phrases.
+  - `testCutShortFileKeepsData`: a changed file that is cut short keeps the stored part and its stamp.
   - `testMixDataChangedIsPublishedOnce` for a run with writes, and not for one without.
 - [ ] **Step 2:** Implement. `T(RekordboxPhraseSyncTests)`, `T(LibraryChangePublicationTests)`, `T(LibraryEngineTests)`.
 - [ ] **Step 3:** Commit `feat(library): store vocals and sound with the phrases`.
@@ -267,7 +268,8 @@ enum VocalClash {
 | `testLongBlendMovesFortyEight` | 32 | 272–375 | 0 | 210, 32, moved 48 |
 | `testNeverMovesIntoTheFirstHalf` | 32 | 262–375 | 0 | 300, 32, overlap |
 | `testSeekPastAMovedMix` | 16 | 335–350 | 305 | 360, 8, shortened 8 |
-| `testSeekPastThePlanIsTooLate` | 16 | 335–350 | 331 | today's crossfade, nil |
+| `testShortenedMixLastsUntilItStarts` | 16 | 302–350 | up to 359.9 | 360, 8 bars, shortened |
+| `testPastEveryChoiceIsTooLate` | 16 | 335–350 | 361 | today's crossfade, nil |
 
   Also `testFourSecondsIsNotAClash` (335–339: nil; 335–339.1: moved); `testClashCountsHeardSeconds` (next track at 132 BPM with vocals 10–13.95: clash; at 128 BPM: none; 4.1 s of both at `outgoingRate` 1.05: none); `testNoVocalDataIsNoClash`, either side; `testMixNowOnlyWarns`; `testCrossfadeIsNotChecked`.
   - `AutomixReadoutTests.testVocalTexts`: planned: `MOVED 32 BARS EARLIER: VOCALS` and `SHORTENED TO 8 BARS: VOCALS` with `isWarning` false, `VOCALS OVERLAP` with true; the lamp stays `BEATMATCHED`. During the mix only `VOCALS OVERLAP` stays; the others give way to the tempo line.

@@ -64,7 +64,7 @@ Changing playback when Automix is off. Changing the user's Playlist order.
   3. The same blend 32, 48 or 64 bars earlier.
   4. The planned mix, with a warning.
 - The order keeps as much of the track as it can. No mix moves into the first half of a track.
-- Only mixes still ahead of the playhead count, so a seek past a moved mix falls to the next choice.
+- Only mixes still ahead of the playhead count, so a seek past a moved mix falls to the next choice. A shortened mix can start after the usual place, and stays planned until then.
 - In 900 random pairs with matching tempo, 39 clashed: moving or shortening cleared 29, and 10 keep the warning (16-bar blends).
 - MIX NOW starts where the user asked and is never moved. It shows the warning when it clashes.
 - Only beat-matched mixes are checked. A plain crossfade lasts 6 s at most.
@@ -105,7 +105,7 @@ Measured with the app's own code on copies of the real library and database (`Be
 | Tracks with phrases whose file is there | 2,189: all have vocals and a level, 2,164 have sound |
 | Ratings after the migration and both imports | Unchanged |
 | Held more than 2 dB short by their peak | 2.1% |
-| Random pairs with matching tempo (8,742) | 4.2% clash; moving or shortening clears 76% of those |
+| Random pairs with matching tempo (8,742) | 4.2% clash; moving or shortening clears 76% of those, and each stays planned until it starts |
 | Five closest by sound that share the genre | 53% |
 | MIXES WELL for one track | Under 13 ms (debug build) |
 | First read of the analysis files; later ones | 11–12 s; under 3 s |
