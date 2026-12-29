@@ -43,6 +43,12 @@ struct LibraryEngineAutomixLibrary: AutomixLibrary {
         return (row, AutomixTrack(duration: total, trackClass: row.trackClass, grid: grid, phrases: phrases))
     }
 
+    /// How loud rekordbox plays the file; nil when it isn't in the library or has no level.
+    func level(url: URL) async -> RekordboxLevel? {
+        guard let row = try? await self.index.row(url: url) else { return nil }
+        return try? await self.store.mixData(rowID: row.id)?.level
+    }
+
     func pool() async -> [LibraryRow] {
         await ((try? self.index.everyRow()) ?? []).filter(\.isAvailable)
     }

@@ -15,6 +15,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// Plays only the Playlist's transitions while on (Automix ▸ Rehearse Transitions).
     var rehearsal: RehearsalCoordinator?
     private var rehearsalCaptionCancellable: AnyCancellable?
+    private var levelObservations: Set<AnyCancellable> = []
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
 
@@ -390,6 +391,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             playlistManager?.previous()
         }
         let libraryController = self.libraryController
+        self.followLevels()
         self.automix = AutomixCoordinator(
             settings: self.automixSettings,
             playlist: self.playlistManager,
@@ -420,6 +422,21 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
                 tempoChanges: automix.$effectiveTempo.eraseToAnyPublisher()
             )
         }
+    }
+
+    /// Automix's levels: on with Automix, and read from the library, also for a track loaded before it opened.
+    private func followLevels() {
+        let libraryController = self.libraryController, audioPlayer = self.audioPlayer
+        audioPlayer.rekordboxLevel = { url in
+            guard let engine = libraryController?.engine else { return nil }
+            return await LibraryEngineAutomixLibrary(engine: engine).level(url: url)
+        }
+        self.automixSettings.$settings.map(\.enabled).removeDuplicates()
+            .sink { [weak audioPlayer] in audioPlayer?.setAutomixLevels($0) }
+            .store(in: &self.levelObservations)
+        libraryController?.$state.filter { $0 == .ready }
+            .sink { [weak audioPlayer] _ in audioPlayer?.reloadRekordboxLevel() }
+            .store(in: &self.levelObservations)
     }
 
     private func loadStartupSoundIfNeeded() {
