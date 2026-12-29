@@ -62,8 +62,9 @@ This is the interface with the Lightkey project. Change it only together with th
 | Note 65, held | **Break** | Break look |
 | Note 66, held | A mix is running, from its start to its end | Optional |
 | Note 67, short | The bass swap | Optional |
+| Notes 68 to 71, held | Drop B, Build end, Fill, Psytrance | See [the richer looks](./2026-12-28-lights-looks-design.md#new-notes-in-the-midi-contract), approved on 2026-12-28 and 2026-12-29 |
 
-"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, send Stop at once and release every held note 0.5 s later, so a track change without a mix doesn't go dark. When Lights is turned off, release them at once. A short note is Note On, then Note Off 50 ms later.
+"Held" is Note On at the start and Note Off at the end. While playing, exactly one of 61 to 65 or 68 is held: send the new Note On before the old Note Off, so the lights never go dark between looks. When paused, send Stop and keep the held notes, so the look freezes. When stopped, send Stop at once and release every held note 0.5 s later, so a track change without a mix doesn't go dark. When Lights is turned off, release them at once. A short note is Note On, then Note Off 50 ms later.
 
 ## Behaviour
 

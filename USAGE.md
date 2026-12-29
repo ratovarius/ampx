@@ -154,13 +154,19 @@ AmpX can drive [Lightkey](https://lightkeyapp.com) on the same Mac: the lights f
 | 61 | The track has no beat grid | |
 | 62 | Groove | Intro, Verse, Outro, or none known |
 | 63 | Build | Up |
-| 64 | Drop | Chorus |
+| 64 | Drop | Chorus: the first, third and so on |
 | 65 | Break | Down, Bridge |
 | 66 | A mix is running | |
+| 68 | Drop B, in place of 64 | Every second Chorus |
+| 69 | The last 8 beats of a build before a drop | Up |
+| 70 | A fill, until its section ends; not together with 69 | Fill |
+| 71 | The track's genre is Psy-Trance, Psychedelic or Trance | |
 
 Note 67 is a short note on the bass change. Note 60 is one on the downbeat when the beat starts or the look changes; Lightkey doesn't need it while it follows AmpX's tempo.
 
-The beat comes from rekordbox, set up as for [Automix](#automix), which can stay off. The sections also need **FOLDERS → Allow Access to rekordbox Analysis…** in the library; without it every track is Groove. Pausing freezes the look; stopping turns the lights off after half a second.
+The beat comes from rekordbox, set up as for [Automix](#automix), which can stay off. The sections also need **FOLDERS → Allow Access to rekordbox Analysis…** in the library; without it every track is Groove. Pausing freezes the look and turns 69 and 70 off; stopping turns the lights off after half a second.
+
+Give 68 a look too, or every second drop is dark. Notes 69 and 70 are meant for a short strobe on top of the look, so give them a higher priority. Strobe can trigger seizures in people with photosensitive epilepsy: keep it to a few beats.
 
 ## Keyboard shortcuts
 

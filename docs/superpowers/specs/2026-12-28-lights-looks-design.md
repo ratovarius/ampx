@@ -82,7 +82,8 @@ Approved by the user on 2026-12-28. Channel 1, velocity 127, all held. Notes 60 
 | 72 | **Vocals** during a Break | Break continues |
 
 - 69 and 70 are never held together. Build end wins.
-- Pause keeps them. Stop, a seek and turning Lights off treat them like the look notes.
+- 68 and 71 behave like the look notes: a pause keeps them, Stop releases them after 0.5 s.
+- **69 and 70 are held only while the clock runs** (approved by the user on 2026-12-29). Pause, Stop and a seek release them at once, because both cues strobe and Lightkey's steps stand still without a clock. They come back at the next bar line if they still apply.
 - A bass swap or a new track updates all of them for the new track.
 - Trance counting as psytrance is *(my call)*. Every other genre gets the techno colors.
 
@@ -170,8 +171,8 @@ In this copy MH1's profile has 0 as the open shutter and corrected shake values 
 **AmpX.**
 
 - `LightsLook` gains Drop B, and `LightsTimeline` schedules the accents on their own beats, as it does for sections.
-- Fills come from `PSSI` bytes 21 to 23, which `RekordboxAnalysisFile.phrases(ext:)` skips today. Ignore a fill that doesn't start inside its section.
-- Stored phrases need pack version 3. Versions 1 and 2 must stay readable until the tracks are read again.
+- Fills come from `PSSI` bytes 21 to 23, which `RekordboxAnalysisFile.phrases(ext:)` reads. It ignores a fill that doesn't start inside its section.
+- Stored phrases are in pack version 3. Versions 1 and 2 stay readable until the tracks are read again.
 - Genre comes from the library row.
 - Vocals come from `PVDI` in the `.2EX` file, with rekordbox's own rule for joining and dropping short stretches.
 
