@@ -72,7 +72,15 @@ final class HelpProblemsTests: XCTestCase {
 
     func testEveryReasonForNoRekordboxTrackIsExplained() throws {
         let answer = try XCTUnwrap(HelpAnswer.problems.first { $0.question == "The Rekordbox window finds no track" }).answer
-        for reason in ["Follow rekordbox", "analyzed", "Streamed", "30 minutes", "Privacy & Security", "Allow Access to rekordbox Analysis…"] {
+        let reasons = [
+            "Follow rekordbox",
+            "analyzed",
+            "Streamed",
+            "30 minutes",
+            "Privacy & Security",
+            "Allow Access to rekordbox Analysis…",
+        ]
+        for reason in reasons {
             XCTAssertTrue(answer.contains(reason), reason)
         }
     }

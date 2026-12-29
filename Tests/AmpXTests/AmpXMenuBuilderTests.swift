@@ -188,7 +188,8 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let menu = AmpXMenuBuilder.makePlayerMenu(application: application)
         let titles = menu.items.map(\.title)
         let start = try XCTUnwrap(titles.firstIndex(of: "Equalizer"))
-        let windows = ["Equalizer", "Playlist", "Library", "Automix", "Rekordbox"] + (application.hosts.isEntheaEnabled ? ["Visualizer"] : [])
+        let visualizer = application.hosts.isEntheaEnabled ? ["Visualizer"] : []
+        let windows = ["Equalizer", "Playlist", "Library", "Automix", "Rekordbox"] + visualizer
         XCTAssertEqual(Array(titles[start...]), windows + ["", "AmpX Help", "Keyboard Shortcuts", "", "Quit AmpX"])
         let library = try XCTUnwrap(menu.item(withTitle: "Library"))
         XCTAssertTrue(application.validateMenuItem(library))
