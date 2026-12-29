@@ -12,12 +12,15 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     let automixSettings: AutomixSettingsStore
     /// Plays the Playlist as a continuous set while Automix is on; created with the playback bindings.
     private(set) var automix: AutomixCoordinator?
+    /// Playback ▸ Lights; created with the playback bindings.
+    var lights: LightsController?
     /// Plays only the Playlist's transitions while on (Automix ▸ Rehearse Transitions).
     var rehearsal: RehearsalCoordinator?
     private var rehearsalCaptionCancellable: AnyCancellable?
     /// Launch-time `startIfConfigured()`; opens the engine only when the library has roots.
     private(set) var libraryStartTask: Task<Void, Never>?
 
+    private let lightsDefaults: UserDefaults
     private let playsStartupSound: Bool
     private var playbackCoordinationBound = false
     /// The open Help window; released when it closes.
@@ -29,6 +32,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         hosts: AmpXHostCoordinator,
         libraryController: LibraryController? = nil,
         automixSettings: AutomixSettingsStore? = nil,
+        lightsDefaults: UserDefaults? = nil,
         playsStartupSound: Bool? = nil
     ) {
         self.audioPlayer = audioPlayer
@@ -38,6 +42,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         // Tests get a throwaway suite, so they never read or write the app's Automix settings.
         self.automixSettings = automixSettings
             ?? AutomixSettingsStore(defaults: UserDefaults(suiteName: "AmpX.automix.\(UUID().uuidString)") ?? .standard)
+        self.lightsDefaults = lightsDefaults ?? UserDefaults(suiteName: "AmpX.lights.\(UUID().uuidString)") ?? .standard
         self.playsStartupSound = playsStartupSound ?? !Self.isRunningUnderTest
         super.init()
     }
@@ -95,7 +100,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.toggleAutomixContinuation(_:)):
+             #selector(self.toggleAutomixContinuation(_:)), #selector(self.toggleLights(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
         case #selector(self.toggleRehearseTransitions(_:)):
@@ -264,6 +269,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         Task { await self.automix?.mixNow() }
     }
 
+    @objc func toggleLights(_: Any?) {
+        self.lights?.toggle()
+    }
+
     @objc func chooseAutomixTransition(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: String.self).flatMap(TransitionStyle.init(rawValue:)) else { return }
         self.automixSettings.settings.transition = value
@@ -282,12 +291,13 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         (sender as? NSMenuItem)?.representedObject as? T
     }
 
-    /// Whether an Automix menu item is checked for the current settings.
+    /// Whether an Automix menu item, or Lights, is checked for the current settings.
     private func automixMenuState(_ item: NSMenuItem) -> Bool {
         let settings = self.automixSettings.settings
         let value = item.representedObject
         switch item.action {
         case #selector(self.toggleAutomix(_:)): return settings.enabled
+        case #selector(self.toggleLights(_:)): return self.lights?.isOn == true
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
@@ -414,6 +424,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             }
         }
         if let automix = self.automix {
+            self.lights = LightsController(defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix)
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,
                 effectiveTempo: { [weak automix] in automix?.effectiveTempo },

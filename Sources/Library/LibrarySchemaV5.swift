@@ -83,7 +83,7 @@ enum LibrarySchemaV5: VersionedSchema {
         var tempoSpread: Double?
         /// Packed `RekordboxPhraseAnalysis` from rekordbox's ANLZ files.
         var phrases: Data?
-        /// JSON `RekordboxFileStamp` of the `.EXT` file `phrases` came from.
+        /// JSON `RekordboxPhraseStamp` of the `.EXT` file `phrases` came from.
         var phrasesStamp: Data?
         /// AmpX's per-bar energy scan (DJ mode delivery 2).
         var mixScan: Data?

@@ -12,6 +12,10 @@
 - The database key comes from `Config/Local.xcconfig`, which git ignores. A build without it only offers the XML.
 - With the key, BPM, key, cues and other track data are read from the database, and beat grids from rekordbox's `ANLZ0000.DAT` files. AmpX writes only ratings.
 
+## Lights
+
+- CoreMIDI: a virtual source named AmpX, which Lightkey listens to. No entitlement is needed.
+
 ## Test fixtures
 
 - Generated with Python via uv: `lameenc` (MP3), `mutagen` (tags), the system `afconvert` (FLAC, AIFF, M4A) and FFmpeg (Opus, Vorbis).

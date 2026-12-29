@@ -30,6 +30,7 @@ final class AmpXMenuCatalogTests: XCTestCase {
                 "Volume Down",
                 "Shuffle",
                 "Repeat",
+                "Lights",
                 "Normalize Volume (ReplayGain)",
             ]
         )

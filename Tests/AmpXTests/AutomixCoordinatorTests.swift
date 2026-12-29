@@ -612,6 +612,30 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertTrue(self.coordinator.playedRowIDs.isEmpty)
     }
 
+    func testLightsLoadTheTrackWithAutomixOffAndNoWindow() async {
+        self.settings.settings.enabled = false
+        self.coordinator.feedsLights = true
+        await self.start([self.a, self.b], at: 100)
+        XCTAssertFalse(self.coordinator.isShown)
+        XCTAssertEqual(self.status.phase, .off)
+        XCTAssertEqual(self.status.now?.trackID, self.a.id)
+        XCTAssertNotNil(self.status.now?.grid)
+        XCTAssertTrue(self.deck.prepared.isEmpty)
+    }
+
+    func testStatusCarriesThePhrases() async throws {
+        let url = try XCTUnwrap(self.a.url)
+        let (row, track) = try XCTUnwrap(self.library.tracks[url])
+        let phrases = RekordboxPhraseAnalysis(mood: 1, endBeat: 800, phrases: [RekordboxPhrase(beat: 1, kind: .intro)])
+        self.library.tracks[url] = (
+            row, AutomixTrack(duration: 375, trackClass: .steady, grid: track.grid, phrases: phrases)
+        )
+        await self.start([self.a, self.b], at: 100)
+        XCTAssertEqual(self.status.now?.phrases, phrases)
+        XCTAssertEqual(self.status.now?.genre, "Techno")
+        XCTAssertNil(self.status.next?.phrases)
+    }
+
     func testStatusStopped() async {
         await self.coordinator.tick()
         XCTAssertEqual(self.status, AutomixStatus())
