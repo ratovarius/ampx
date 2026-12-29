@@ -54,6 +54,8 @@ struct LightsTimeline: Sendable {
         var lastDue: Double
         /// Lightkey takes the bar only from Start. Nil before the first one.
         var clocksSinceStart: Int?
+        /// The planned switch, while the player is already on the next track: the last scene stays until then.
+        var switchTick: Int?
 
         /// The run on `new`'s live track: the same one, or the one that took over its beat in a mix. Else nil.
         func following(_ new: AutomixStatus) -> Run? {
@@ -74,6 +76,11 @@ struct LightsTimeline: Sendable {
             else { return nil }
             run.mix = nil
             run.nextTick = Int(floor(beat * Double(LightsTimeline.ticksPerBeat) + 1e-6)) + 1
+            // The player switches when it renders the bar line, a moment before it is due. Further off, it was Next.
+            if let plan = mix.plan, let grid = mix.now?.grid, let beat = mix.nextBeat(at: grid.beat(at: plan.switchTime)) {
+                let tick = Int(ceil(beat * Double(LightsTimeline.ticksPerBeat) - 1e-6))
+                run.switchTick = (1 ... LightsTimeline.ticksPerBeat).contains(tick - run.nextTick) ? tick : nil
+            }
             return run
         }
     }
@@ -147,7 +154,7 @@ struct LightsTimeline: Sendable {
             return
         }
         if let run = self.run?.following(clock.status) {
-            if self.run?.mix != nil, run.mix == nil {
+            if self.run?.mix != nil, run.mix == nil, run.switchTick == nil {
                 self.swapBass(at: host, &messages)
             }
             self.run = run
@@ -181,7 +188,11 @@ struct LightsTimeline: Sendable {
                 run.clocksSinceStart = 0
             }
             self.send(.clock, at: due, &messages)
-            let changed = self.showSection(at: run.nextTick, clock.status, live, grid, due, &messages)
+            if let tick = run.switchTick, run.nextTick >= tick {
+                run.switchTick = nil
+                self.swapBass(at: due, &messages)
+            }
+            let changed = run.switchTick == nil && self.showSection(at: run.nextTick, clock.status, live, grid, due, &messages)
             if starts || changed && isBarLine {
                 self.sendShort(LightsNote.downbeat, at: due, &messages)
             }
@@ -212,10 +223,13 @@ struct LightsTimeline: Sendable {
             self.holdsMix = isMixing
             self.send(isMixing ? .noteOn(LightsNote.mix) : .noteOff(LightsNote.mix), at: host, &messages)
         }
+        // Until the run is on the next track and past the planned switch, it is the run that swaps.
+        let isAhead = self.run.map { $0.mix != nil || $0.switchTick != nil } ?? false
         if status.hasSwitched {
-            // Next can bring it forward.
-            self.swapBass(at: host, &messages)
-        } else if !isMixing, self.run?.mix == nil {
+            if !isAhead {
+                self.swapBass(at: host, &messages)
+            }
+        } else if !isMixing, !isAhead {
             self.bassSwap = .none
         } else if isMixing, self.bassSwap == .none, case .beatmatched(_, .bassSwap) = status.plan?.kind {
             self.bassSwap = .ahead

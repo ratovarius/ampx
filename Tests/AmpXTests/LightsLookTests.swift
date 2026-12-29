@@ -259,6 +259,26 @@ final class LightsLookTests: LightsTimelineTestCase {
         XCTAssertEqual(self.hosts(.noteOff(70), messages).map { ($0 * 1000).rounded() }, [16000])
     }
 
+    /// The player calls the next track live a moment before its first bar line: nothing of the bar before it shows.
+    func testAnEarlySwitchWaitsForTheBarLine() {
+        let mix = Mix(
+            a: self.phrased([(1, .chorus), (65, .down)], fills: [0: 29], genre: "Trance"),
+            b: self.phrased([(1, .intro), (17, .down)], genre: "Techno"), rate: 1,
+            kind: .beatmatched(rate: 1, transition: .bassSwap)
+        )
+        for isOver in [false, true] {
+            self.timeline = LightsTimeline()
+            let messages = self.run(0.1 ..< 23) {
+                isOver && $0 >= 15.93 ? self.playing(mix.b, at: mix.timeB($0), host: $0) : mix.moment($0, switched: $0 >= 15.93)
+            }
+            for kind in [LightsMessage.Kind.noteOn(65), .noteOff(64), .noteOff(70), .noteOff(71), .noteOn(67)] {
+                XCTAssertEqual(self.hosts(kind, messages).map { ($0 * 1000).rounded() }, [16000], "\(kind), over: \(isOver)")
+            }
+            XCTAssertTrue(self.hosts(.noteOn(62), messages).isEmpty, "over: \(isOver)")
+            XCTAssertEqual(self.hosts(.start, messages).count, 1)
+        }
+    }
+
     func testBassSwapOnlyInABassSwap() {
         for kind in [MixPlan.Kind.beatmatched(rate: 1, transition: .crossfade), .crossfade] {
             self.timeline = LightsTimeline()
