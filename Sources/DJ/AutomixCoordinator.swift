@@ -303,8 +303,8 @@ final class AutomixCoordinator: ObservableObject {
         else { return }
         self.continuationTriedFor = liveTrackID
         // The pick has to fit the track's own tempo: it eases back there before its mix-out.
-        let pool = await library.pool()
-        // The pool load suspends: Automix, the continuation, Repeat or the live track may have changed meanwhile.
+        let pool = await library.pool(), features = await library.features()
+        // The loads suspend: Automix, the continuation, Repeat or the live track may have changed meanwhile.
         let now = self.settings.settings
         guard now.enabled, now.continueWithMixesWell, !self.playlist.repeatEnabled,
               self.deck.currentTrack?.id == liveTrackID
@@ -318,7 +318,7 @@ final class AutomixCoordinator: ObservableObject {
         let removed = self.playlist.removedAutoURLs
         let excluded = self.playedRowIDs.union(pool.filter { removed.contains($0.url) || queued.contains($0.url) }.map(\.id))
         guard self.playlist.nextTrackIndex() == nil,
-              let pick = MixesWell.nextPick(reference: reference, tempo: tempo, pool: pool, excluded: excluded)
+              let pick = MixesWell.nextPick(reference: reference, tempo: tempo, pool: pool, excluded: excluded, features: features)
         else { return }
         // Playlist continuity: a restored AUTO track stays playable through its library root's bookmark.
         await library.registerRoot(of: pick)

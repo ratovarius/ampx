@@ -161,4 +161,110 @@ final class MixesWellTests: XCTestCase {
         let pool = [self.row("x", bpm: 150, camelot: "8A")]
         XCTAssertEqual(MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: [])?.title, "x")
     }
+
+    // MARK: - Order by sound (better mixes spec)
+
+    /// Closeness to `reference` as given; tracks without a number have no sound.
+    private func features(_ reference: LibraryRow, _ closeness: [(LibraryRow, Float)]) -> MixFeatureSet {
+        // Each one gets its opposite too, so the mean of both numbers is 0 and their spread the same.
+        func pair(_ angle: Float) -> [[Float]] {
+            [[cos(angle), sin(angle)], [-cos(angle), -sin(angle)], [-sin(angle), cos(angle)], [sin(angle), -cos(angle)]]
+        }
+        var tracks: [UUID: MixFeatures] = [:]
+        for (row, closeness) in [(reference, 1)] + closeness {
+            for (index, sound) in pair(acos(closeness)).enumerated() {
+                tracks[index == 0 ? row.id : UUID()] = MixFeatures(sound: sound, grid: nil, phrases: nil, vocals: nil)
+            }
+        }
+        return MixFeatureSet(tracks: tracks)
+    }
+
+    func testMatchesAreOrderedBySound() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let far = self.row("far", bpm: 128, camelot: "8A")
+        let close = self.row("close", bpm: 131, camelot: "9A")
+        let silentSame = self.row("silentSame", bpm: 130, camelot: "8A")
+        let silentPlus = self.row("silentPlus", bpm: 128, camelot: "9A")
+        let halfFar = self.row("halfFar", bpm: 64, camelot: "8A")
+        let halfClose = self.row("halfClose", bpm: 65, camelot: "9A")
+        let result = MixesWell.matches(
+            reference: reference, tempo: 128, rows: [silentPlus, far, halfFar, silentSame, close, halfClose],
+            features: self.features(reference, [(far, 0.1), (close, 0.9), (halfFar, -0.5), (halfClose, 0.5)])
+        )
+        XCTAssertEqual(result.matches.map(\.row.title), ["close", "far", "silentSame", "silentPlus"])
+        XCTAssertEqual(result.chapter.map(\.row.title), ["halfClose", "halfFar"])
+    }
+
+    func testReferenceWithoutSoundKeepsTodaysOrder() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let same = self.row("same", bpm: 130, camelot: "8A")
+        let plusOne = self.row("plusOne", bpm: 128, camelot: "9A")
+        let other = self.row("other", bpm: 128, camelot: "1A")
+        let result = MixesWell.matches(
+            reference: reference, tempo: 128, rows: [plusOne, same],
+            features: self.features(other, [(plusOne, 0.9), (same, 0.1)])
+        )
+        XCTAssertEqual(result.matches.map(\.row.title), ["same", "plusOne"])
+    }
+
+    func testPickTakesTheClosestSoundInItsGroup() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let near = self.row("near", bpm: 128, camelot: "8A")
+        let alike = self.row("alike", bpm: 132, camelot: "9A")
+        let otherGenre = self.row("otherGenre", bpm: 128, camelot: "8A", genre: "House")
+        let otherKey = self.row("otherKey", bpm: 128, camelot: "2A")
+        let features = self.features(reference, [(near, 0.2), (alike, 0.6), (otherGenre, 0.8), (otherKey, 0.9)])
+        func pick(_ pool: [LibraryRow]) -> String? {
+            MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: [], features: features)?.title
+        }
+        XCTAssertEqual(pick([near, otherKey, otherGenre, alike]), "alike")
+        XCTAssertEqual(pick([otherKey, otherGenre]), "otherGenre")
+        XCTAssertEqual(pick([otherKey]), "otherKey")
+    }
+
+    func testPickSkipsClashes() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let first = self.row("first", bpm: 128, camelot: "8A")
+        let second = self.row("second", bpm: 129, camelot: "8A")
+        let otherGenre = self.row("otherGenre", bpm: 128, camelot: "8A", genre: "House")
+        let pool = [otherGenre, second, first]
+        func pick(clashing: Set<UUID>) -> (String?, asked: [String]) {
+            var asked: [String] = []
+            let pick = MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: []) { row in
+                asked.append(row.title)
+                return clashing.contains(row.id)
+            }
+            return (pick?.title, asked)
+        }
+        XCTAssertEqual(pick(clashing: []).0, "first")
+        XCTAssertEqual(pick(clashing: []).asked, ["first"])
+        XCTAssertEqual(pick(clashing: [first.id]).0, "second")
+        XCTAssertEqual(pick(clashing: [first.id, second.id]).0, "otherGenre")
+        XCTAssertEqual(pick(clashing: [first.id, second.id]).asked, ["first", "second", "otherGenre"])
+    }
+
+    func testPickWithOnlyClashes() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let near = self.row("near", bpm: 128, camelot: "8A", genre: "House")
+        let alike = self.row("alike", bpm: 131, camelot: "8A", genre: "House")
+        let otherKey = self.row("otherKey", bpm: 128, camelot: "2A")
+        let pick = MixesWell.nextPick(
+            reference: reference, tempo: 128, pool: [otherKey, near, alike], excluded: [],
+            features: self.features(reference, [(near, 0.2), (alike, 0.6), (otherKey, 0.9)])
+        ) { _ in true }
+        XCTAssertEqual(pick?.title, "alike")
+    }
+
+    func testPickNeverLeavesTheTempoLimitForSound() {
+        let reference = self.row("ref", bpm: 128, camelot: "8A")
+        let within = self.row("within", bpm: 135, camelot: "2A")
+        let beyond = self.row("beyond", bpm: 140, camelot: "2A")
+        let farther = self.row("farther", bpm: 150, camelot: "8A")
+        let features = self.features(reference, [(within, -0.9), (beyond, 0.1), (farther, 0.9)])
+        func pick(_ pool: [LibraryRow]) -> String? {
+            MixesWell.nextPick(reference: reference, tempo: 128, pool: pool, excluded: [], features: features)?.title
+        }
+        XCTAssertEqual(pick([farther, beyond, within]), "within")
+        XCTAssertEqual(pick([farther, beyond]), "beyond")
+    }
 }

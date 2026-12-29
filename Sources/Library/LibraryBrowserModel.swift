@@ -10,6 +10,10 @@ struct LibraryBrowserServices: Sendable {
     var versions: @Sendable () async -> AsyncStream<UInt64>
     var progress: @Sendable () async -> AsyncStream<ScanProgress>
     var roots: @Sendable () async throws -> [LibraryRootSnapshot]
+    /// MIXES WELL for a reference and tempo.
+    var matches: @Sendable (LibraryRow, Double, [LibraryRow], AutomixSettings) async -> MixesWellResult = { reference, tempo, rows, _ in
+        MixesWell.matches(reference: reference, tempo: tempo, rows: rows)
+    }
 
     static func live(_ engine: LibraryEngine) -> LibraryBrowserServices {
         LibraryBrowserServices(
@@ -17,7 +21,8 @@ struct LibraryBrowserServices: Sendable {
             rows: { try await engine.index.rows(ids: $0) },
             versions: { await engine.index.versions() },
             progress: { await engine.progress() },
-            roots: { try await engine.roots() }
+            roots: { try await engine.roots() },
+            matches: { await engine.mixFeatures.matches(reference: $0, tempo: $1, rows: $2, settings: $3) }
         )
     }
 }
@@ -124,6 +129,10 @@ final class LibraryBrowserModel: ObservableObject {
     func append(_ rows: [LibraryRow]) async {
         guard let tracks = await self.playableTracks(rows) else { return }
         self.playlist.addTracks(tracks)
+    }
+
+    func matches(reference: LibraryRow, tempo: Double, rows: [LibraryRow], settings: AutomixSettings) async -> MixesWellResult {
+        await self.services.matches(reference, tempo, rows, settings)
     }
 
     /// Every row in the snapshot, whatever the current query filters (MIXES WELL matches across the library).

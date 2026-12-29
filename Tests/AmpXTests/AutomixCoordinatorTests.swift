@@ -123,6 +123,18 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.library.poolRequests, 1)
     }
 
+    func testContinuationPicksBySound() async throws {
+        self.settings.settings.continueWithMixesWell = true
+        let near = self.row("Near"), alike = self.row("Alike", bpm: 131)
+        self.library.poolRows = [near, alike]
+        let live = try XCTUnwrap(try self.library.tracks[XCTUnwrap(self.a.url)]?.row)
+        self.library.mixFeatures = MixFeatureSet(tracks: [live.id: [1, 0], near.id: [-1, 0], alike.id: [1, 0]].mapValues {
+            MixFeatures(sound: $0, grid: nil, phrases: nil, vocals: nil)
+        })
+        await self.start([self.a], at: 1)
+        XCTAssertEqual(self.playlist.tracks.last?.url, alike.url)
+    }
+
     func testContinuationOffOrRepeatOnNeverPicks() async {
         self.library.poolRows = [self.row("Pick")]
         await self.start([self.a], at: 1)

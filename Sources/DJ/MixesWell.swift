@@ -81,7 +81,13 @@ enum MixesWell {
         return number == other ? .relative : nil
     }
 
-    static func matches(reference: LibraryRow, tempo: Double, rows: [LibraryRow]) -> MixesWellResult {
+    /// The closest sound first, then tracks without sound (better mixes spec § Order by sound).
+    static func matches(
+        reference: LibraryRow,
+        tempo: Double,
+        rows: [LibraryRow],
+        features: MixFeatureSet = .empty
+    ) -> MixesWellResult {
         guard tempo > 0, let referenceKey = reference.camelotKey else { return MixesWellResult(matches: [], chapter: []) }
         var matches: [MixesWellMatch] = []
         var chapter: [MixesWellMatch] = []
@@ -101,22 +107,49 @@ enum MixesWell {
                 break
             }
         }
-        return MixesWellResult(matches: self.ranked(matches), chapter: self.ranked(chapter))
+        func ranked(_ matches: [MixesWellMatch]) -> [MixesWellMatch] {
+            self.closestSoundFirst(self.ranked(matches), to: reference, features, row: \.row)
+        }
+        return MixesWellResult(matches: ranked(matches), chapter: ranked(chapter))
     }
 
-    /// The next AUTO track: same genre and compatible key, else compatible key, else any; closest tempo first in each
-    /// (Automix window spec § AUTO-ADD picks).
-    static func nextPick(reference: LibraryRow, tempo: Double, pool: [LibraryRow], excluded: Set<UUID>) -> LibraryRow? {
-        let eligible = pool.filter {
+    /// The next AUTO track: same genre and compatible key, else compatible key, else any within the tempo window; in each
+    /// the closest sound, then the closest tempo (better mixes spec § AUTO-ADD). The first whose vocals don't clash
+    /// wins, or the very first when all do. With nothing in the window, the closest tempo.
+    static func nextPick(
+        reference: LibraryRow,
+        tempo: Double,
+        pool: [LibraryRow],
+        excluded: Set<UUID>,
+        features: MixFeatureSet = .empty,
+        clashes: (LibraryRow) -> Bool = { _ in false }
+    ) -> LibraryRow? {
+        let eligible = self.closest(pool.filter {
             $0.id != reference.id && !excluded.contains($0.id) && $0.isAvailable
                 && [.steady, .drifting].contains($0.trackClass)
+        }, to: tempo)
+        let compatible = Set(self.matches(reference: reference, tempo: tempo, rows: eligible).matches.map(\.row.id))
+        func group(_ row: LibraryRow) -> Int {
+            guard compatible.contains(row.id) else { return 2 }
+            guard let genre = reference.genre, !genre.isEmpty else { return 1 }
+            return row.genre?.caseInsensitiveCompare(genre) == .orderedSame ? 0 : 1
         }
-        let compatible = self.closest(self.matches(reference: reference, tempo: tempo, rows: eligible).matches.map(\.row), to: tempo)
-        let sameGenre = compatible.first { row in
-            guard let genre = reference.genre, !genre.isEmpty else { return false }
-            return row.genre?.caseInsensitiveCompare(genre) == .orderedSame
-        }
-        return sameGenre ?? compatible.first ?? self.closest(eligible, to: tempo).first
+        let within = eligible.filter { row in row.bpm.map { abs($0 - tempo) <= tempo * self.tempoWindow } ?? false }
+        let groups = Dictionary(grouping: self.closestSoundFirst(within, to: reference, features, row: \.self), by: group)
+        let candidates = (0 ... 2).flatMap { groups[$0] ?? [] }
+        return candidates.first { !clashes($0) } ?? candidates.first ?? eligible.first
+    }
+
+    /// `items` by how close their sound is to the reference's; those without one last. Ties keep their order.
+    private static func closestSoundFirst<Item>(
+        _ items: [Item],
+        to reference: LibraryRow,
+        _ features: MixFeatureSet,
+        row: (Item) -> LibraryRow
+    ) -> [Item] {
+        items.map { ($0, features.closeness(reference.id, row($0).id) ?? -.infinity) }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
     }
 
     /// Rows with a tempo, closest to `tempo` first.
