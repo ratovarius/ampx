@@ -44,6 +44,8 @@ enum AmpXCompactMetrics {
 
     static let automixOnKey = CGRect(x: 92, y: 5.5, width: 46, height: 18)
     static let automixStatus = CGRect(x: 145, y: 4.75, width: 286, height: 20)
+    static let rekordboxFollowKey = CGRect(x: 92, y: 5.5, width: 70, height: 18)
+    static let rekordboxStatus = CGRect(x: 169, y: 4.75, width: 262, height: 20)
 
     static func playlistLayout(width: CGFloat) -> PlaylistLayout {
         let extra = max(0, width - 490)
