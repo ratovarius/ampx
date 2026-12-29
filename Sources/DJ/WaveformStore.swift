@@ -1,12 +1,17 @@
 import Foundation
 
-/// The waveforms of the tracks on screen, computed one at a time in the background. A file that can't be read keeps
-/// an empty lane.
+/// The waveforms of the tracks on screen, computed one at a time in the background and shared by the windows that show
+/// them. A file that can't be read keeps an empty lane.
 @MainActor
 final class WaveformStore {
+    enum Viewer: CaseIterable {
+        case player, automix
+    }
+
     var onChange: (() -> Void)?
 
     private let compute: @Sendable (URL) async throws -> WaveformPeaks
+    private var shown: [Viewer: [URL]] = [:]
     private var wanted: [URL] = []
     private var ready: [URL: WaveformPeaks] = [:]
     private var failed: Set<URL> = []
@@ -20,8 +25,11 @@ final class WaveformStore {
         self.ready[url]
     }
 
-    /// Computes what is missing of `urls`, in order, and forgets every other track.
-    func keep(_ urls: [URL]) {
+    /// Computes what is missing of the viewers' tracks, the Player's first, and forgets every other one. A hidden
+    /// viewer starts nothing new but keeps what is ready.
+    func keep(_ urls: [URL], for viewer: Viewer, isVisible: Bool) {
+        self.shown[viewer] = isVisible ? urls : urls.filter { self.ready[$0] != nil }
+        let urls = Viewer.allCases.flatMap { self.shown[$0] ?? [] }
         guard urls != self.wanted else { return }
         self.wanted = urls
         self.ready = self.ready.filter { urls.contains($0.key) }

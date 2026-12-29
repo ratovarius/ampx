@@ -68,6 +68,13 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.moduleView(for: .enthea))
     }
 
+    func testPlayerAndAutomixShareTheirWaveforms() throws {
+        let coordinator = self.makeCoordinator()
+        let player = try XCTUnwrap(coordinator.moduleView(for: .player)?.content as? PlayerModuleContent)
+        let automix = try XCTUnwrap(coordinator.moduleView(for: .automix)?.content as? AutomixModuleContent)
+        XCTAssertIdentical(player.positionBar.waveforms, automix.waveformView.waveforms)
+    }
+
     // MARK: - Automix
 
     func testAutomixWindowOpensDocksAndCloses() throws {

@@ -19,6 +19,11 @@ struct AutomixStatus: Equatable, Sendable {
         let duration: Double
         var phrases: RekordboxPhraseAnalysis?
         var genre: String?
+        var vocals: [VocalStretch]?
+
+        var marks: TrackMarks {
+            TrackMarks(grid: self.grid, phrases: self.phrases, vocals: self.vocals, duration: self.duration)
+        }
     }
 
     var phase = Phase.stopped

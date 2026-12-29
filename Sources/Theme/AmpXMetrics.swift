@@ -89,10 +89,8 @@ enum AmpXMetrics {
     static let playerSliderThumbSize = CGSize(width: 20, height: 20)
     /// Handles sit centered on their tracks.
     static let playerSliderThumbOffset: CGFloat = 0
-    static let playerPosition = CGRect(x: 17, y: 112.5, width: 456, height: 24)
-    static let playerPositionTrackSize = CGSize(width: playerPosition.width, height: 12)
-    static let playerPositionThumbSize = CGSize(width: 44, height: 20)
-    static let playerPositionThumbOffset: CGFloat = 0
+    /// The waveform's well, and the white line that reaches 1.5 pt past it.
+    static let playerPosition = CGRect(x: 17, y: 111, width: 456, height: 26)
 
     static let playerEQToggle = CGRect(x: 327, y: 77, width: 43, height: 28)
     static let playerPLToggle = CGRect(x: 374, y: 77, width: 43, height: 28)

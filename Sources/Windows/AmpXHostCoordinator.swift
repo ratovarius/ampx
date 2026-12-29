@@ -42,6 +42,16 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         }
     }
 
+    /// The playing track's drops, vocals and sections; set by the application.
+    var playingMarks: PlayingTrackMarks? {
+        didSet {
+            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.positionBar.marks = self.playingMarks
+        }
+    }
+
+    /// The Player and the Automix window measure each file once.
+    private let waveforms = WaveformStore()
+
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.
@@ -600,7 +610,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 onToggleModule: { [weak self] id in
                     self?.toggleModuleVisibility(id)
                 },
-                presentationState: self.playerPresentationState
+                presentationState: self.playerPresentationState,
+                waveforms: self.waveforms
             )
         case .equalizer:
             EqualizerModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
@@ -610,6 +621,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             EntheaModuleContent(
                 skin: self.skin,
                 audioPlayer: self.audioPlayer,
+                marks: { [weak self] url in
+                    guard let marks = self?.playingMarks else { return .empty }
+                    return marks.marks(for: url)
+                },
                 isTheater: { [weak self] in self?.theaterController.isActive ?? false },
                 onToggleTheater: { [weak self] in self?.toggleTheater() }
             )
@@ -634,7 +649,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     }
 
     private func makeAutomixContent() -> AutomixModuleContent {
-        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer, waveforms: self.waveforms)
         if let libraryController = self.libraryController {
             content.follow(rekordboxData: libraryController.$hasRekordboxData.eraseToAnyPublisher())
         }

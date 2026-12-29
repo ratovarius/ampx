@@ -24,9 +24,10 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
 ## Player
 
-- Transport buttons, seek bar, volume and balance, **Shuffle** and **Repeat**
+- Transport buttons, waveform, volume and balance, **Shuffle** and **Repeat**
+- **Waveform:** the whole track; the white line is now. Click or drag to move. Bass is the bright core, mids and highs lie around it. With rekordbox's analysis, a yellow triangle marks each drop: click it to jump there. A white line below marks vocals. Right-click to choose **Shades of Green** or **Colors** (bass amber, mids green, highs blue).
 - **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags. Automix uses its own levels instead.
-- **Mini visualizer:** click to cycle through modes, double-click for the large visualizer. Right-click to choose a mode or color palette.
+- **Mini visualizer:** click to cycle through modes. Right-click to choose a mode or color palette.
 
 ## Equalizer
 
@@ -108,7 +109,7 @@ Automix plays the playlist as one continuous set: it matches tempos, lines up th
 
 `automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
 
-**The window.** Without rekordbox data it shows these steps while Automix is off or nothing plays. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
+**The window.** Without rekordbox data it shows these steps while Automix is off or nothing plays. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, with mids and highs around it. Yellow triangles are drops and white lines below a track are vocals. The lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
 
 **The keys** are also in the **Automix** menu.
 

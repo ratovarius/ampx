@@ -57,6 +57,25 @@ final class HelpSamplesTests: XCTestCase {
         XCTAssertEqual(self.stage(.player, scale: 1.5).frame.size, CGSize(width: 735, height: 336))
     }
 
+    func testThePlayersPictureHasAWaveformOfItsOwn() throws {
+        let waveform = try XCTUnwrap(HelpSamples.playing.waveform)
+        XCTAssertEqual(waveform.marks.drops.count, 2)
+        XCTAssertEqual(waveform.marks.vocals.count, 1)
+        XCTAssertEqual(waveform.palette, .greens)
+        XCTAssertEqual(try XCTUnwrap(waveform.peaks).duration, waveform.duration)
+        XCTAssertNil(HelpSamples.idle.waveform)
+        let player = try XCTUnwrap(self.samples.module(.player).content as? PlayerModuleContent)
+        XCTAssertEqual(player.positionBar.waveform, waveform)
+    }
+
+    /// The text of "The two tracks" explains both.
+    func testTheAutomixPictureHasADropAndVocals() {
+        for deck in [HelpSamples.nightDrive, HelpSamples.skyline] {
+            XCTAssertEqual(deck.marks.drops.count, 1, deck.title)
+            XCTAssertEqual(deck.marks.vocals.count, 1, deck.title)
+        }
+    }
+
     func testSamplesNeverTouchTheRealThings() async throws {
         let tracks = self.playlist.tracks.map(\.id)
         let before = (

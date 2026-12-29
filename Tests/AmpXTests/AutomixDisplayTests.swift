@@ -64,7 +64,7 @@ final class AutomixDisplayTests: XCTestCase {
     private nonisolated static func peaks(isFirst: Bool) -> WaveformPeaks {
         let perSecond = Double(WaveformPeaks.perSecond)
         let beat = 60 / (isFirst ? 127.0 : 128.0)
-        var (values, bass): ([Float], [Float]) = ([], [])
+        var (values, bass, highs): ([Float], [Float], [Float]) = ([], [], [])
         for index in 0 ..< Int(400 * perSecond) {
             let time = Double(index) / perSecond
             let phase = (time / beat).truncatingRemainder(dividingBy: 1)
@@ -72,9 +72,10 @@ final class AutomixDisplayTests: XCTestCase {
             let kick = breakdown ? 0.12 : exp(-phase * 5)
             let hat = 0.45 * exp(-abs(phase - 0.5) * 12)
             bass.append(Float(kick * 0.75))
+            highs.append(Float(hat))
             values.append(Float(max(kick, hat)))
         }
-        return WaveformPeaks(values: values, bass: bass, duration: 400, level: 1)
+        return WaveformPeaks(values: values, bass: bass, mids: highs.map { $0 / 2 }, highs: highs, duration: 400, level: 1)
     }
 
     private func deck(_ title: String, url: URL, bpm: Double?, camelot: String? = "2A") -> AutomixStatus.Deck {
@@ -269,6 +270,72 @@ final class AutomixDisplayTests: XCTestCase {
         }
         XCTAssertNotNil(store.peaks(for: self.a))
         XCTAssertNotNil(store.peaks(for: self.b))
+    }
+
+    private func pixels(_ view: NSView) throws -> (CGFloat, CGFloat) -> NSColor {
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        rep.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let image = try XCTUnwrap(rep.converting(to: .sRGB, renderingIntent: .default))
+        return { image.colorAt(x: Int($0 * 2), y: Int($1 * 2)) ?? .clear }
+    }
+
+    private func assertColor(_ color: NSColor, _ red: Int, _ green: Int, _ blue: Int, _ message: String, line: UInt = #line) {
+        for (value, expected) in [(color.redComponent, red), (color.greenComponent, green), (color.blueComponent, blue)] {
+            XCTAssertEqual(Double(value) * 255, Double(expected), accuracy: 12, message, line: line)
+        }
+    }
+
+    /// Waveforms spec § The Automix window: drops and vocals on both lanes, and no bass core where the bass is cut.
+    func testMarksAndBandsAreDrawn() async throws {
+        let view = self.content.waveformView
+        view.reducesMotion = { false }
+        view.setEffectivelyVisible(true)
+        var status = self.status()
+        status.now?.phrases = RekordboxPhraseAnalysis(
+            mood: 1, endBeat: 800, phrases: [.init(beat: 1, kind: .up), .init(beat: 633, kind: .chorus)]
+        )
+        status.now?.vocals = [.init(start: 293, end: 297)]
+        status.next?.vocals = [.init(start: 0, end: 60)]
+        let clock = self.clock(status, secondsToMix: 10)
+        view.show(clock, at: 0)
+        try await self.waitForWaveforms()
+        view.show(clock, at: 0)
+        let picture = AutomixPicture(clock: clock, width: 451, playheadX: 95, ahead: view.ahead)
+        let pixel = try self.pixels(view)
+
+        let drop = try XCTUnwrap(picture.marks(.playing).drops.first)
+        self.assertColor(pixel(drop, 19), 255, 210, 26, "a triangle at the lane's top")
+        let sung = try XCTUnwrap(picture.marks(.playing).vocals.first)
+        self.assertColor(pixel((sung.lowerBound + sung.upperBound) / 2, 58), 238, 243, 252, "a line under the upper lane")
+        XCTAssertLessThan(pixel(sung.upperBound + 4, 58).redComponent, 0.3)
+        let next = try XCTUnwrap(picture.marks(.next).vocals.first)
+        self.assertColor(pixel(next.lowerBound + 12, 104), 238, 243, 252, "a line under the lower lane")
+
+        // On a kick: the bass is bright, unless it is cut.
+        let kick = { (beat: Double) in picture.x(mixTime: beat * 60 / 127 + 0.02) }
+        XCTAssertGreaterThan(pixel(kick(-3), 38.5).redComponent, 0.4, "the core is nearly white")
+        XCTAssertLessThan(pixel(kick(2), 84.5).redComponent, 0.35, "the next track's bass is still cut")
+    }
+
+    /// Mixes are often placed so that the next track's drop falls on the bass swap.
+    func testADropOnTheBassSwapShowsBelowItsLabel() throws {
+        let view = self.content.waveformView
+        view.setEffectivelyVisible(true)
+        var status = self.status(.mixing)
+        status.next?.phrases = RekordboxPhraseAnalysis(
+            mood: 1, endBeat: 800, phrases: [.init(beat: 1, kind: .up), .init(beat: 33, kind: .chorus)]
+        )
+        let clock = self.clock(status, secondsToMix: -8 * 240 / 127.0 + 4)
+        view.show(clock, at: 0)
+        let picture = AutomixPicture(clock: clock, width: 451, playheadX: 95, ahead: view.ahead)
+        let drop = try XCTUnwrap(picture.marks(.next).drops.first)
+        XCTAssertEqual(drop, picture.x(mixTime: clock.switchTime), accuracy: 2)
+        let pixel = try self.pixels(view)
+        self.assertColor(pixel(drop + 1.75, 67.5), 255, 210, 26, "a whole triangle under the label")
     }
 
     /// Writes each state to `$TMPDIR/automix-render/`, to compare with the design's pictures.
