@@ -51,6 +51,12 @@ final class LightsLookTests: LightsTimelineTestCase {
         XCTAssertEqual([52, 55.9, 56, 63.9].map { self.scene(deck, $0).accent }, [.fill, .fill, .buildEnd, .buildEnd])
     }
 
+    /// The music can go on after rekordbox's last section.
+    func testFillEndsWithTheLastSection() {
+        let deck = self.phrased([(1, .chorus)], fills: [0: 29], endBeat: 33)
+        XCTAssertEqual([28, 31.9, 32].map { self.scene(deck, $0).accent }, [.fill, .fill, nil])
+    }
+
     func testPsytranceGenres() {
         for genre in ["Psy-Trance", "Psychedelic", "trance"] {
             XCTAssertTrue(self.scene(self.phrased([(1, .intro)], genre: genre), 0).isPsytrance, genre)
@@ -266,15 +272,18 @@ final class LightsLookTests: LightsTimelineTestCase {
             b: self.phrased([(1, .intro), (17, .down)], genre: "Techno"), rate: 1,
             kind: .beatmatched(rate: 1, transition: .bassSwap)
         )
-        for isOver in [false, true] {
+        // At 15.965 the switch itself is the next clock.
+        for (isOver, switched) in [(false, 15.93), (true, 15.93), (false, 15.965)] {
+            let name = "from \(switched), over: \(isOver)"
             self.timeline = LightsTimeline()
             let messages = self.run(0.1 ..< 23) {
-                isOver && $0 >= 15.93 ? self.playing(mix.b, at: mix.timeB($0), host: $0) : mix.moment($0, switched: $0 >= 15.93)
+                isOver && $0 >= switched
+                    ? self.playing(mix.b, at: mix.timeB($0), host: $0) : mix.moment($0, switched: $0 >= switched)
             }
             for kind in [LightsMessage.Kind.noteOn(65), .noteOff(64), .noteOff(70), .noteOff(71), .noteOn(67)] {
-                XCTAssertEqual(self.hosts(kind, messages).map { ($0 * 1000).rounded() }, [16000], "\(kind), over: \(isOver)")
+                XCTAssertEqual(self.hosts(kind, messages).map { ($0 * 1000).rounded() }, [16000], "\(kind) \(name)")
             }
-            XCTAssertTrue(self.hosts(.noteOn(62), messages).isEmpty, "over: \(isOver)")
+            XCTAssertTrue(self.hosts(.noteOn(62), messages).isEmpty, name)
             XCTAssertEqual(self.hosts(.start, messages).count, 1)
         }
     }

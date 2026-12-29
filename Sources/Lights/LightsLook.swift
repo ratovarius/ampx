@@ -55,7 +55,9 @@ struct LightsScene: Equatable, Sendable {
         {
             self.accent = .buildEnd
         } else {
-            self.accent = phrase.fillBeat.map(hasReached) == true ? .fill : nil
+            // The last section has no next one to end its fill.
+            let hasEnded = deck.phrases.map { hasReached($0.endBeat) } ?? false
+            self.accent = phrase.fillBeat.map(hasReached) == true && !hasEnded ? .fill : nil
         }
     }
 }

@@ -79,7 +79,7 @@ struct LightsTimeline: Sendable {
             // The player switches when it renders the bar line, a moment before it is due. Further off, it was Next.
             if let plan = mix.plan, let grid = mix.now?.grid, let beat = mix.nextBeat(at: grid.beat(at: plan.switchTime)) {
                 let tick = Int(ceil(beat * Double(LightsTimeline.ticksPerBeat) - 1e-6))
-                run.switchTick = (1 ... LightsTimeline.ticksPerBeat).contains(tick - run.nextTick) ? tick : nil
+                run.switchTick = (0 ... LightsTimeline.ticksPerBeat).contains(tick - run.nextTick) ? tick : nil
             }
             return run
         }
