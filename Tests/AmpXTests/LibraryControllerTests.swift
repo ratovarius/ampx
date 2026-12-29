@@ -35,6 +35,8 @@ final class LibraryControllerTests: XCTestCase {
             bookmarkStore: SecurityScopedBookmarkStore(userDefaults: T.isolatedDefaults(self))
         )
         configuration.storeURL = self.storeURL
+        configuration.exportDelay = .milliseconds(10)
+        configuration.indexTiming.throttle = .zero
         configuration.loadMetadata = FakeMetadataLoader().load
         configuration.ratingSync = ratingSync
         configuration.storeDependencies = { flag in

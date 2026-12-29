@@ -11,7 +11,7 @@ final class HelpKeyboardTests: XCTestCase {
     private var playlist: HelpSpyPlaylist!
 
     override func setUp() async throws {
-        let player = AudioPlayer(installRemoteCommands: false)
+        let player = AudioPlayer(installRemoteCommands: false, startEngine: false)
         self.playlist = HelpSpyPlaylist(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()

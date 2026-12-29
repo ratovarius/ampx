@@ -85,7 +85,7 @@ final class PlaylistNowPlayingTests: XCTestCase {
         let content = PlaylistModuleContent(
             skin: self.skin,
             manager: manager,
-            audioPlayer: AudioPlayer(installRemoteCommands: false)
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false)
         )
         content.setRowViewportHeight(AmpXMetrics.minimumPlaylistViewportHeight)
         self.waitForDelivery(of: manager.$tracks, where: { $0.count == trackCount }) {

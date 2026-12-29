@@ -409,7 +409,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
     func makePlayerContent() -> PlayerModuleContent {
         let content = PlayerModuleContent(
             skin: skin,
-            audioPlayer: AudioPlayer(installRemoteCommands: false),
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             playlistManager: PlaylistManager(
                 audioPlayer: MockAudioPlayer(),
                 restoreBookmarks: false,
@@ -428,7 +428,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
     }
 
     func makePlaylistContent() -> PlaylistModuleContent {
-        let audioPlayer = AudioPlayer(installRemoteCommands: false)
+        let audioPlayer = AudioPlayer(installRemoteCommands: false, startEngine: false)
         self.retainedPlayers.append(audioPlayer)
         return PlaylistModuleContent(
             skin: self.skin,
@@ -447,6 +447,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         let audioPlayer = AudioPlayer(
             installRemoteCommands: false,
+            startEngine: false,
             eqSettingsStore: EQSettingsStore(userDefaults: defaults, settingsKey: "settings", presetsKey: "presets")
         )
         let content = EqualizerModuleContent(skin: skin, audioPlayer: audioPlayer)

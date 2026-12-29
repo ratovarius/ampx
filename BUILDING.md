@@ -29,10 +29,14 @@ A build without it leaves out **Sync with rekordbox…**: tracks' data and ratin
 ## Test
 
 ```bash
-./scripts/run-tests.sh
+./scripts/run-tests.sh --suite PlaylistManagerTests  # one class, repeat --suite for more
+./scripts/run-tests.sh --quick                       # development checks
+./scripts/run-tests.sh --integration                 # longer integration and exhaustive checks
+./scripts/run-tests.sh --performance                 # benchmarks
+./scripts/run-tests.sh                               # full suite before a PR
 ```
 
-This generates fixtures in `Tests/Fixtures/` and then runs `xcodebuild test`. Running `xcodebuild test` on its own fails the fixture-based suites.
+Each command generates fixtures in `Tests/Fixtures/` and runs `xcodebuild test`. Quick runs include a short track recognition check and representative library retries. The full run includes all groups. Tests that need a personal music collection still require their opt-in environment variables.
 
 ## Format and lint
 

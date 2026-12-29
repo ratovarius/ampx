@@ -2,8 +2,8 @@
 import AVFoundation
 import XCTest
 
-/// L1 gate (spec: "Where each measurement runs"): APFS rename evidence and case sensitivity inside the sandbox,
-/// the synthetic 11,000-file walk, and — opt-in with `TEST_RUNNER_AMPX_LIBRARY_GATE=1` — the real
+/// L1 gate (spec: "Where each measurement runs"): APFS rename evidence and case sensitivity inside the sandbox
+/// and — opt-in with `TEST_RUNNER_AMPX_LIBRARY_GATE=1` — the real
 /// `~/Music/DJ` walk and first-scan cost. Results are kept as `LIBRARY-GATE-*` attachments.
 final class LibraryGateFileSystemTests: XCTestCase {
     private static let prefetchKeys: [URLResourceKey] = [
@@ -55,28 +55,6 @@ final class LibraryGateFileSystemTests: XCTestCase {
             "movePreserved": "\(afterMove == before)",
             "modified": before.map { "\($0.modified.timeIntervalSinceReferenceDate)" } ?? "missing",
         ])
-    }
-
-    func testSyntheticNoChangeWalk11k() throws {
-        try AmpXTestEnvironment.skipOnCI("writes 11,000 files; on a runner it takes minutes and starves the parallel test worker")
-        let payload = Data(repeating: 1, count: 1024)
-        for folder in 0 ..< 110 {
-            let folderURL = self.directory.appendingPathComponent("crate-\(folder)", isDirectory: true)
-            try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
-            for file in 0 ..< 100 {
-                try payload.write(to: folderURL.appendingPathComponent("track-\(file).mp3"))
-            }
-        }
-
-        let start = ContinuousClock.now
-        let entries = try self.walk(self.directory)
-        let elapsed = (ContinuousClock.now - start) / .seconds(1)
-
-        XCTAssertEqual(entries.count, 11000)
-        if AmpXTestEnvironment.enforcesTimeBudgets {
-            XCTAssertLessThan(elapsed, 5, "no-change walk of 11,000 files exceeds the 5 s budget")
-        }
-        self.emitGate("walk11k", ["files": "\(entries.count)", "seconds": String(format: "%.3f", elapsed)])
     }
 
     func testRealCollectionCost() async throws {

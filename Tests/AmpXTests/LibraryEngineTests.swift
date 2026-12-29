@@ -445,6 +445,8 @@ final class LibraryEngineTests: XCTestCase {
         )
         configuration.storeURL = self.storeURL
         configuration.fileSystem = fileSystem ?? self.fileSystem
+        configuration.exportDelay = .milliseconds(10)
+        configuration.indexTiming.throttle = .zero
         configuration.loadMetadata = FakeMetadataLoader().load
         configuration.watcherLatency = 0.1
         configuration.storeDependencies = { flag in

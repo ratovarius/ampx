@@ -219,16 +219,16 @@ class AudioPlayer: NSObject, ObservableObject {
         self.installRemoteCommands = true
         self.eqSettingsStore = EQSettingsStore()
         super.init()
-        self.setupAudioEngine()
+        self.setupAudioEngine(startEngine: true)
         self.restoreEQSettings()
         self.setupRemoteCommands()
     }
 
-    init(installRemoteCommands: Bool, eqSettingsStore: EQSettingsStore = EQSettingsStore()) {
+    init(installRemoteCommands: Bool, startEngine: Bool = true, eqSettingsStore: EQSettingsStore = EQSettingsStore()) {
         self.installRemoteCommands = installRemoteCommands
         self.eqSettingsStore = eqSettingsStore
         super.init()
-        self.setupAudioEngine()
+        self.setupAudioEngine(startEngine: startEngine)
         self.restoreEQSettings()
         if installRemoteCommands {
             self.setupRemoteCommands()
@@ -237,7 +237,7 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private let installRemoteCommands: Bool
 
-    private func setupAudioEngine() {
+    private func setupAudioEngine(startEngine: Bool) {
         var engineStarted = false
         self.audioQueue.sync {
             // The processing pipeline is declared as an ordered effect chain rather than
@@ -252,7 +252,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.eqEffect = eqEffect
             self.audioEngine = graph.engine
 
-            engineStarted = self.startEngineIfNeeded(graph.engine)
+            engineStarted = startEngine && self.startEngineIfNeeded(graph.engine)
 
             self.installSpectrumTapIfNeeded()
         }

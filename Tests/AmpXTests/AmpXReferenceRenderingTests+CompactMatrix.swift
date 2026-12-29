@@ -14,7 +14,7 @@ extension AmpXReferenceRenderingTests {
                 state.reopen(.enthea)
             }
             let width: CGFloat = name == "wide" ? 800 : 490
-            let audio = AudioPlayer(installRemoteCommands: false)
+            let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
             let coordinator = AmpXHostCoordinator(
                 state: state, skin: ClassicModernSkin(), layoutStore: makeIsolatedLayoutStore(), audioPlayer: audio,
                 playlistManager: PlaylistManager(

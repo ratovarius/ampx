@@ -42,6 +42,12 @@ final class TrackFollowerTests: XCTestCase {
     }
 
     func testFollowsWithinFourSeconds() {
+        let readings = self.run(Self.songA.play(from: 30, seconds: 4, rate: 1.02))
+        XCTAssertLessThanOrEqual(self.firstFollowed(readings), 4)
+        XCTAssertEqual(readings.last.flatMap(self.following)?.trackID, Self.trackA.id)
+    }
+
+    func testFollowsAccuratelyForAMinute() {
         let readings = self.run(Self.songA.play(from: 30, seconds: 60, rate: 1.02))
         let start = self.firstFollowed(readings)
         XCTAssertLessThanOrEqual(start, 4)
@@ -61,7 +67,9 @@ final class TrackFollowerTests: XCTestCase {
             times.append(times[second] + rate)
         }
         let readings = self.run(sound)
-        for reading in readings where reading.host >= self.firstFollowed(readings) {
+        let start = self.firstFollowed(readings)
+        XCTAssertTrue(start.isFinite)
+        for reading in readings where reading.host >= start {
             let second = min(Int(reading.host), 39)
             let expected = times[second] + (reading.host - Double(second)) * (times[second + 1] - times[second])
             guard let place = self.following(reading) else { return XCTFail("lost at \(reading.host)") }
@@ -166,7 +174,9 @@ final class TrackFollowerTests: XCTestCase {
             Self.songA.play(from: 20, seconds: 15) + vDSP.add(Self.songA.play(from: 35, seconds: 10), unknown)
                 + Self.songA.play(from: 45, seconds: 5)
         )
-        for reading in readings where reading.host >= self.firstFollowed(readings) {
+        let start = self.firstFollowed(readings)
+        XCTAssertTrue(start.isFinite)
+        for reading in readings where reading.host >= start {
             switch reading.state {
             case let .following(place), let .holding(place):
                 XCTAssertEqual(place.trackID, Self.trackA.id)
@@ -178,7 +188,7 @@ final class TrackFollowerTests: XCTestCase {
 
     func testHoldEndsAfterTwentySeconds() {
         let readings = self.run(
-            Self.songA.play(from: 20, seconds: 12, rate: 1.01) + SoundTestSong(seed: 14, bpm: 137).play(seconds: 40)
+            Self.songA.play(from: 20, seconds: 12, rate: 1.01) + SoundTestSong(seed: 14, bpm: 137).play(seconds: 30)
         )
         let holds = readings.filter {
             if case .holding = $0.state { return true }

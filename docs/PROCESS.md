@@ -17,8 +17,8 @@ The pre-commit hook runs the format, lint, type and unit test checks on every co
 
 Swift build, tests and lint run locally. `.github/workflows/quality.yml` only runs ShellCheck, Ruff and actionlint on PRs into `main`.
 
-- While working, run only the suites for the code you changed, filtered to failures:
-  `xcodebuild test -project AmpX.xcodeproj -scheme AmpX -destination "platform=macOS,arch=$(uname -m)" -only-testing:AmpXTests/<Suite> 2>&1 | grep -E 'error: |failed \(|TEST (SUCCEEDED|FAILED)'`
+- While working, run `./scripts/run-tests.sh --suite <Suite>` for the code you changed. Repeat `--suite` for multiple classes.
+- Use `./scripts/run-tests.sh --quick` for broader development checks. Run `--integration` for longer playback, recognition, database and exhaustive tests, or `--performance` for benchmarks.
 - Before opening or updating a PR, run the full suite once: `./scripts/run-tests.sh` (quiet; prints only failures).
 - Into `main`, also run `./scripts/lint-swift.sh` (SwiftLint and SwiftFormat).
 - Python: `uv run ruff check .` and `uv run ruff format --check .` in `scripts/`.

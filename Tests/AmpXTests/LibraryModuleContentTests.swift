@@ -101,6 +101,8 @@ final class LibraryModuleContentTests: XCTestCase {
         )
         configuration.storeURL = self.storeURL
         configuration.fileSystem = StaticFileSystem(entries: entries)
+        configuration.exportDelay = .milliseconds(10)
+        configuration.indexTiming.throttle = .zero
         configuration.loadMetadata = FakeMetadataLoader().load
         configuration.watcherLatency = 0.1
         configuration.storeDependencies = { flag in
@@ -660,7 +662,11 @@ final class LibraryModuleContentTests: XCTestCase {
         XCTAssertNotNil(controller.engine)
     }
 
-    // MARK: - rekordbox
+}
+
+// MARK: - rekordbox
+
+extension LibraryModuleContentTests {
 
     private func rekordboxContent() async -> (LibraryModuleContent, AsyncStream<RekordboxSyncState>.Continuation, LibraryRootSnapshot) {
         let root = LibraryRootSnapshot(

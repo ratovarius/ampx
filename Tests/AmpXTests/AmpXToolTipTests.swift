@@ -10,7 +10,7 @@ final class AmpXToolTipTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        self.audio = AudioPlayer(installRemoteCommands: false)
+        self.audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         self.playlist = PlaylistManager(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()

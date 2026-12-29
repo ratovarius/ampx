@@ -9,7 +9,7 @@ final class HelpProblemsTests: XCTestCase {
     private var hosts: AmpXHostCoordinator!
 
     override func setUp() async throws {
-        let player = AudioPlayer(installRemoteCommands: false)
+        let player = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let playlist = PlaylistManager(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()
