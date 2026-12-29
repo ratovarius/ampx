@@ -83,6 +83,37 @@ final class TrackFollowerTests: XCTestCase {
         XCTAssertEqual(self.following(readings[readings.count - 1])?.time ?? 0, 48, accuracy: 0.02)
     }
 
+    /// Wherever the updates fall, the silence before the sound isn't compared. A song over a hiss, as real music has no
+    /// gaps, with equal parts, so only the pause says which one.
+    func testAResumeIsFoundInTwoSeconds() {
+        let song = vDSP.add(
+            SoundTestSong(seed: 13, seconds: 109, repeats: 8).play(seconds: 109),
+            vDSP.multiply(0.5, SoundTestSong.noise(seconds: 109, seed: 14))
+        )
+        let track = SoundTrack(id: UUID(), samples: song)
+        let part = { (start: Double, end: Double) in
+            Array(song[Int(start * SoundTestSong.sampleRate) ..< Int(end * SoundTestSong.sampleRate)])
+        }
+        for late in stride(from: 0.0, to: 0.25, by: 0.05) {
+            let start = 13 + late
+            let readings = self.run(part(30, 40) + self.silence(3 + late) + part(40, 45), tracks: [track])
+            let found = readings.first { $0.host > start && self.following($0) != nil }
+            XCTAssertLessThanOrEqual((found?.host ?? .infinity) - start, 2, "sound from \(start)")
+            XCTAssertEqual(found.flatMap(self.following)?.time ?? 0, 40 + (found?.host ?? 0) - start, accuracy: 0.05)
+        }
+    }
+
+    func testAResumeTooShortToFindMovesThePause() {
+        let readings = self.run(
+            Self.songA.play(from: 30, seconds: 10) + self.silence(2) + Self.songA.play(from: 40, seconds: 1.25)
+                + self.silence(2) + Self.songA.play(from: 41.25, seconds: 5)
+        )
+        guard case let .paused(place?) = readings[59].state else { return XCTFail("\(readings[59])") }
+        XCTAssertEqual(place.time, 41.25, accuracy: 0.3)
+        XCTAssertLessThanOrEqual(self.firstFollowed(readings, after: 15.25), 17.25)
+        XCTAssertEqual(self.following(readings[readings.count - 1])?.time ?? 0, 46.25, accuracy: 0.02)
+    }
+
     /// The same 13.7 s eight times: only the pause says which one.
     func testAShortGapKeepsThePlace() {
         let song = SoundTestSong(seed: 13, seconds: 109, repeats: 8)

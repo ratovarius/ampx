@@ -97,9 +97,22 @@ A throwaway Python version, with rekordbox 6.8.8 and the XDJ-RX over USB.
 | Speed | About 20 to 60 ms of work per update, 330 ms at worst, in Python |
 | Sandboxed app | The tap can be created. The list of open files is refused in the app and works from the service. The app can't open a listed file directly, but can through a bookmark that the service makes |
 
-**Not tested:** a whole track played from rekordbox, sound captured by the sandboxed app, and the delay between the sound and the lights.
+**Not tested then:** a whole track played from rekordbox, sound captured by the sandboxed app, and the delay between the sound and the lights.
 
 The scripts and recordings are in `~/ampx-spikes/lights-follow-rekordbox`. The recordings are copyrighted music: don't commit them.
+
+## What was measured in AmpX (2026-12-29)
+
+One psytrance track played from rekordbox, with the real lights. The times come from logs of AmpX's MIDI and Lightkey's DMX, and from one filmed run with claps.
+
+| Measured | Result |
+|---|---|
+| AmpX's beat against the audible kick | About 40 ms early (two claps, about ±15 ms). No offset added |
+| Lightkey's steps after AmpX's beat, following AmpX | 14 to 54 ms, 9 steps |
+| Lightkey after AmpX's Stop | No more DMX changes after 0.1 s |
+| Finding the place after a resume | 1.7 to 4.5 s. Two faults: up to 0.2 s of silence was compared with the sound, and a resume too short to find left the remembered place behind. After the fix 1.5 to 1.7 s, simulated with the same track |
+
+**Lightkey's beat source must be AmpX** (beat indicator > External > AmpX). In the filmed run it wasn't: Lightkey ran at its own 135 BPM under a 143 BPM track, also in the pause, and the lights looked late and slow. Check this first when the lights seem out of time.
 
 ## Checks
 

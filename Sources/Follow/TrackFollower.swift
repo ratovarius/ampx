@@ -77,10 +77,11 @@ struct TrackFollower: Sendable {
     mutating func update(sound: [Float], host: Double) -> State {
         let elapsed = host - self.lastHost
         self.lastHost = host
-        guard vDSP.maximumMagnitude(sound.suffix(Int(0.25 * SoundFeatures.sampleRate))) >= Self.silence else {
-            return self.pause(host)
+        let recent = sound.suffix(Int(0.25 * SoundFeatures.sampleRate))
+        guard let first = recent.firstIndex(where: { abs($0) >= Self.silence }) else {
+            return self.pause(host, after: elapsed)
         }
-        let soundStart = self.soundStart ?? host - 0.2
+        let soundStart = self.soundStart ?? host - Double(recent.endIndex - first) / SoundFeatures.sampleRate
         self.soundStart = soundStart
         for index in self.follows.indices {
             self.follows[index].place = self.follows[index].place?.after(elapsed)
@@ -95,9 +96,12 @@ struct TrackFollower: Sendable {
         return self.state(host, since: soundStart)
     }
 
-    private mutating func pause(_ host: Double) -> State {
+    private mutating func pause(_ host: Double, after elapsed: Double) -> State {
         if let live = self.live {
             self.paused = (live, host)
+        } else if let paused = self.paused, let soundStart = self.soundStart {
+            // It played on from the last pause, too shortly to be found.
+            self.paused = (paused.place.after(max(0, host - elapsed - soundStart)), host)
         }
         self.live = nil
         self.heldSince = nil
