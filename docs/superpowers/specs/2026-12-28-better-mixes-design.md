@@ -1,6 +1,6 @@
 # Better mixes
 
-**Date:** 2026-12-28 · **Status:** Draft, waiting for approval · **Branch:** `feature/better-mixes`
+**Date:** 2026-12-28 · **Status:** Approved 2026-12-29 · **Branch:** `feature/better-mixes`
 **Uses:** [What rekordbox's analysis holds](./2026-12-28-rekordbox-analysis-data.md)
 **Changes:** [DJ mode](./2026-09-11-dj-mode-design.md) § MIXES WELL and [Automix sound](./2026-12-22-automix-sound-design.md) § Blend. Where they differ, this one applies.
 
@@ -94,4 +94,4 @@ Names, storage format, and where the fingerprint comparison runs, as long as MIX
 - **Clashes:** each step in order, the half-track limit, a seek past a moved mix, 8 and 32 bars, different tempos, no vocal data, MIX NOW.
 - **Files:** damaged, missing and changed `.2EX` and `.3EX`.
 - **Real collection (opt-in):** repeat the measurements above with the app's own code.
-- **By ear (user):** whether rekordbox's vocal positions are right, before the clash part is built; then one set for loudness and moved mixes.
+- **By ear (user):** rekordbox's vocal positions were right in the ranges checked (2026-12-29). After the build: one set for loudness and moved mixes.
