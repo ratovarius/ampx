@@ -232,9 +232,12 @@ extension HelpSamples {
         let phases = (0 ..< 400 * WaveformPeaks.perSecond).map {
             (Double($0) / Double(WaveformPeaks.perSecond) / beat).truncatingRemainder(dividingBy: 1)
         }
+        let hats = phases.map { Float(0.45 * exp(-abs($0 - 0.5) * 12)) }
         return WaveformPeaks(
-            values: phases.map { Float(max(exp(-$0 * 5), 0.45 * exp(-abs($0 - 0.5) * 12))) },
-            bass: phases.map { Float(exp(-$0 * 5) * 0.75) },
+            values: zip(phases, hats).map { max(Float(exp(-$0 * 5)), $1) },
+            bass: phases.map { Float(exp(-$0 * 5)) },
+            mids: phases.map { Float(0.7 * exp(-$0 * 3)) },
+            highs: hats,
             duration: 400, level: 1
         )
     }

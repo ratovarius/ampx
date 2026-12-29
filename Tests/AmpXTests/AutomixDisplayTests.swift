@@ -64,7 +64,7 @@ final class AutomixDisplayTests: XCTestCase {
     private nonisolated static func peaks(isFirst: Bool) -> WaveformPeaks {
         let perSecond = Double(WaveformPeaks.perSecond)
         let beat = 60 / (isFirst ? 127.0 : 128.0)
-        var (values, bass): ([Float], [Float]) = ([], [])
+        var (values, bass, highs): ([Float], [Float], [Float]) = ([], [], [])
         for index in 0 ..< Int(400 * perSecond) {
             let time = Double(index) / perSecond
             let phase = (time / beat).truncatingRemainder(dividingBy: 1)
@@ -72,9 +72,10 @@ final class AutomixDisplayTests: XCTestCase {
             let kick = breakdown ? 0.12 : exp(-phase * 5)
             let hat = 0.45 * exp(-abs(phase - 0.5) * 12)
             bass.append(Float(kick * 0.75))
+            highs.append(Float(hat))
             values.append(Float(max(kick, hat)))
         }
-        return WaveformPeaks(values: values, bass: bass, duration: 400, level: 1)
+        return WaveformPeaks(values: values, bass: bass, mids: highs.map { $0 / 2 }, highs: highs, duration: 400, level: 1)
     }
 
     private func deck(_ title: String, url: URL, bpm: Double?, camelot: String? = "2A") -> AutomixStatus.Deck {

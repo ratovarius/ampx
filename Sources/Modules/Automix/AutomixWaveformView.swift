@@ -212,8 +212,7 @@ final class AutomixWaveformView: AutomixDisplayView {
         let first = (from / span).rounded(.down)
         let count = Int((to / span).rounded(.up) - first)
         let firstColumn = Int((Double((left - Self.lanes.minX) * bitmap.scale) + first - from / span).rounded())
-        let full = peaks.slice(from: first * span, to: (first + Double(count)) * span, columns: count)
-        let bass = peaks.bassSlice(from: first * span, to: (first + Double(count)) * span, columns: count)
+        let columns = peaks.columns(from: first * span, to: (first + Double(count)) * span, count: count)
         let middle = Self.laneHeight / 2 + (side == .playing ? self.laneShift : 1 + self.laneShift) * Self.laneStep
         let alpha = side == .next ? max(0, 1 - 5 * self.laneShift) : 1
         // What has been played is dimmer than what comes.
@@ -224,21 +223,16 @@ final class AutomixWaveformView: AutomixDisplayView {
             let mixTime = picture.mixTime(x: x)
             let gain = picture.gain(side, mixTime: mixTime) * (side == .playing ? self.fadeIn(of: deck, at: time) : 1)
             guard gain > 0 else { continue }
-            var height = min(full[index] / peaks.level, 1)
-            let low = min(bass[index] / peaks.level, height)
-            let isCut = picture.bassIsCut(side, mixTime: mixTime)
-            if isCut {
-                height = max(height - low * 0.75, height * 0.12)
-            }
+            let heights = columns[index].heights(bassIsCut: picture.bassIsCut(side, mixTime: mixTime))
             func rows(_ value: Float) -> Range<Int> {
                 let half = CGFloat(Double(value) * gain) * Self.laneHeight / 2
                 let top = Int(((middle - half) * bitmap.scale).rounded())
                 return top ..< max(Int(((middle + half) * bitmap.scale).rounded()), top + 1)
             }
             let paint = x < Self.playheadX ? past : coming
-            bitmap.fill(column: firstColumn + index, rows: rows(height), with: paint.edge)
-            if !isCut {
-                bitmap.fill(column: firstColumn + index, rows: rows(low), with: paint.core)
+            bitmap.fill(column: firstColumn + index, rows: rows(heights.edge), with: paint.edge)
+            if heights.core > 0 {
+                bitmap.fill(column: firstColumn + index, rows: rows(heights.core), with: paint.core)
             }
         }
     }

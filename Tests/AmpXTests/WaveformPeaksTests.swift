@@ -28,17 +28,36 @@ final class WaveformPeaksTests: XCTestCase {
         let peaks = try await WaveformPeaks.compute(url: self.url)
         XCTAssertEqual(peaks.values.count, 300)
         XCTAssertEqual(peaks.duration, 2, accuracy: 1e-6)
-        XCTAssertLessThan(peaks.peak(at: 0.5), 0.001)
-        XCTAssertGreaterThan(peaks.peak(at: 1.5), 0.99)
-        let slice = peaks.slice(from: 0, to: 2, columns: 2)
-        XCTAssertEqual(slice.count, 2)
-        XCTAssertEqual(slice[0], 0, accuracy: 0.001)
-        XCTAssertEqual(slice[1], 1, accuracy: 0.01)
+        let columns = peaks.columns(from: 0, to: 2, count: 2)
+        XCTAssertEqual(columns.count, 2)
+        XCTAssertEqual(columns[0].whole, 0, accuracy: 0.001)
+        XCTAssertEqual(columns[1].whole, 1, accuracy: 0.01)
     }
 
-    func testSliceOutsideTheTrackIsSilent() async throws {
+    func testColumnsOutsideTheTrackAreSilent() async throws {
         let peaks = try await WaveformPeaks.compute(url: self.url)
-        XCTAssertEqual(peaks.slice(from: -2, to: -1, columns: 4), [0, 0, 0, 0])
+        let silent = WaveformColumn(whole: 0, bass: 0, mids: 0, highs: 0)
+        XCTAssertEqual(peaks.columns(from: -2, to: -1, count: 4), [silent, silent, silent, silent])
+        XCTAssertEqual(peaks.columns(from: 5, to: 6, count: 1), [silent])
+    }
+
+    func testHeights() {
+        let column = WaveformColumn(whole: 1, bass: 0.8, mids: 0.5, highs: 0.3)
+        let full = column.heights(bassIsCut: false)
+        XCTAssertEqual(full.edge, 1)
+        XCTAssertEqual(full.shade, 0.6, accuracy: 1e-6)
+        XCTAssertEqual(full.core, 0.496, accuracy: 1e-6)
+        let cut = column.heights(bassIsCut: true)
+        XCTAssertEqual(cut.edge, 0.36, accuracy: 1e-6)
+        XCTAssertEqual(cut.shade, 0.36, accuracy: 1e-6)
+        XCTAssertEqual(cut.core, 0)
+    }
+
+    func testABandIsNeverHigherThanTheWhole() {
+        let heights = WaveformColumn(whole: 0.3, bass: 1, mids: 0.2, highs: 0).heights(bassIsCut: false)
+        XCTAssertEqual(heights.edge, 0.3)
+        XCTAssertEqual(heights.shade, 0.3)
+        XCTAssertEqual(heights.core, 0.3)
     }
 
     private func write(seconds: Double, _ sample: (Int) -> Float) throws -> URL {
@@ -65,16 +84,28 @@ final class WaveformPeaksTests: XCTestCase {
         Float(0.8 * sin(2 * .pi * frequency * Double(frame) / 44100))
     }
 
-    /// Automix window spec § Display: the core is the bass, the edge the rest.
-    func testBassIsSeparated() async throws {
-        let url = try self.write(seconds: 2) { Self.tone($0 < 44100 ? 60 : 5000, $0) }
-        let peaks = try await WaveformPeaks.compute(url: url)
-        XCTAssertEqual(peaks.bass.count, peaks.values.count)
-        let (bass, values) = (peaks.bassSlice(from: 0.2, to: 2, columns: 9), peaks.slice(from: 0.2, to: 2, columns: 9))
-        XCTAssertTrue(values.allSatisfy { $0 > 0.75 }, "\(values)")
-        XCTAssertTrue(bass[..<4].allSatisfy { $0 > 0.7 }, "\(bass)")
-        XCTAssertTrue(bass[5...].allSatisfy { $0 < 0.05 }, "\(bass)")
-        XCTAssertEqual(peaks.level, 0.8, accuracy: 0.02)
+    /// Waveforms spec § The Player's waveform: bass, mids and highs.
+    func testEachToneLandsInItsBand() async throws {
+        for (index, frequency) in [60.0, 800, 8000].enumerated() {
+            let url = try self.write(seconds: 2) { Self.tone(frequency, $0) }
+            let peaks = try await WaveformPeaks.compute(url: url)
+            XCTAssertEqual(peaks.level, 0.8, accuracy: 0.02)
+            for bins in [peaks.bass, peaks.mids, peaks.highs] {
+                XCTAssertEqual(bins.count, peaks.values.count)
+            }
+            // The filters need a moment to settle.
+            for column in peaks.columns(from: 0.2, to: 1.8, count: 8) {
+                XCTAssertGreaterThan(column.whole, 0.95)
+                for (band, value) in [column.bass, column.mids, column.highs].enumerated() {
+                    // Levels are 0…1 of the tone's own height.
+                    if band == index {
+                        XCTAssertGreaterThan(value, 0.875, "\(frequency) Hz")
+                    } else {
+                        XCTAssertLessThan(value, 0.0625, "\(frequency) Hz in band \(band)")
+                    }
+                }
+            }
+        }
     }
 
     func testLongTrackIsQuick() async throws {

@@ -32,7 +32,7 @@ final class WaveformStoreTests: XCTestCase {
         return WaveformStore { url in
             await gate.enter(url)
             if url == unreadable { throw Unreadable() }
-            return WaveformPeaks(values: [1], bass: [0.5], duration: 1, level: 1)
+            return WaveformPeaks(values: [1], bass: [0.5], mids: [0.3], highs: [0.2], duration: 1, level: 1)
         }
     }
 
