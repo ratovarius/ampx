@@ -20,6 +20,8 @@ final class LightsController {
     private var switching: Task<Void, Never>?
     private var following: AnyCancellable?
     private var followingRekordbox: Task<Void, Never>?
+    /// The lights show the one that played last, also when the other is only paused.
+    private var showsRekordbox = false
 
     init(
         defaults: UserDefaults,
@@ -105,10 +107,13 @@ final class LightsController {
 
     private func report() {
         let now = CACurrentMediaTime()
-        var moment = self.playerMoment(at: now)
-        if moment.transport != .playing, let rekordbox = self.rekordbox?.status.moment(at: now) {
-            moment = rekordbox
+        let player = self.playerMoment(at: now), rekordbox = self.rekordbox?.status.moment(at: now)
+        if player.transport == .playing {
+            self.showsRekordbox = false
+        } else if rekordbox?.transport == .playing {
+            self.showsRekordbox = true
         }
+        let moment = self.showsRekordbox ? rekordbox ?? LightsMoment(transport: .stopped, clock: nil, host: now) : player
         Task { [moment] in await self.pump.update(moment) }
     }
 

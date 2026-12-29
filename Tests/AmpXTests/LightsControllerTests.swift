@@ -215,6 +215,51 @@ final class LightsControllerTests: XCTestCase {
         await lights.shutDown()
     }
 
+    private func play(_ track: Track) async throws -> AudioPlayer {
+        let player = try XCTUnwrap(self.player)
+        self.addTeardownBlock { @MainActor in player.stop() }
+        await withCheckedContinuation { done in player.loadTrack(track) { _ in done.resume() } }
+        player.play()
+        await self.wait("playing") { player.isPlaying }
+        await self.automix.tick()
+        return player
+    }
+
+    /// The last of a note's messages.
+    private func isOff(_ note: UInt8, _ output: FakeLightsOutput) -> Bool {
+        output.kinds.last { $0 == .noteOn(note) || $0 == .noteOff(note) } != .noteOn(note)
+    }
+
+    func testRekordboxsLookEndsWithItWhileThePlayerIsPaused() async throws {
+        let player = try await self.play(self.silence(seconds: 30))
+        player.pause()
+        await self.wait("paused") { player.isPaused }
+        let (follower, input) = try await self.followRekordbox()
+        let lights = self.makeLights(follower)
+        lights.toggle()
+        await self.wait("rekordbox's drop", seconds: 12) { self.made.first?.kinds.contains(.noteOn(64)) == true }
+        let output = try XCTUnwrap(self.made.first)
+        input.set { $0.version = nil }
+        await self.wait("closed") { follower.status.phase == .closed }
+        await self.wait("dark") { self.isOff(64, output) && self.isOff(60, output) && self.isOff(73, output) }
+        await lights.shutDown()
+    }
+
+    func testAmpXsLookEndsWithItWhileRekordboxIsPaused() async throws {
+        let (follower, input) = try await self.followRekordbox()
+        await self.wait("rekordbox's place", seconds: 12) { follower.status.phase == .following }
+        input.play([])
+        await self.wait("rekordbox paused") { follower.status.phase == .paused && follower.status.now != nil }
+        let lights = self.makeLights(follower)
+        lights.toggle()
+        let player = try await self.play(self.silence(seconds: 30, genre: "Psy-Trance"))
+        await self.wait("AmpX's own track") { self.made.first?.kinds.contains(.noteOn(71)) == true }
+        let output = try XCTUnwrap(self.made.first)
+        player.stop()
+        await self.wait("dark") { self.isOff(71, output) && self.isOff(64, output) && self.isOff(73, output) }
+        await lights.shutDown()
+    }
+
     func testAmpXsOwnTrackWins() async throws {
         let (follower, _) = try await self.followRekordbox()
         let lights = self.makeLights(follower)
