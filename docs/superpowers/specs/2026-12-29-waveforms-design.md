@@ -1,6 +1,6 @@
 # Waveforms and the visualizer's drops
 
-**Date:** 2026-12-29 · **Status:** Draft, waiting for approval · **Branch:** `feature/waveforms`
+**Date:** 2026-12-29 · **Status:** Approved 2026-12-29 · **Branch:** `feature/waveforms`
 **Uses:** [What rekordbox's analysis holds](./2026-12-28-rekordbox-analysis-data.md)
 **Changes:** [Automix window](./2026-12-22-automix-window-design.md) § Waveforms. Where they differ, this one applies.
 
