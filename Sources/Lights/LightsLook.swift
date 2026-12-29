@@ -3,6 +3,8 @@ enum LightsLook: UInt8, Sendable {
     /// Playing without a beat grid.
     case home = 61
     case groove, build, drop, breakdown
+    /// Every second drop section.
+    case dropB = 68
 
     init(_ kind: RekordboxPhraseKind) {
         self = switch kind {
@@ -12,14 +14,44 @@ enum LightsLook: UInt8, Sendable {
         case .intro, .verse, .outro, .other: .groove
         }
     }
+}
+
+/// What Lightkey plays over the look for a few beats.
+enum LightsAccent: UInt8, Sendable {
+    /// The end of a build that leads into a drop.
+    case buildEnd = 69
+    case fill = 70
+}
+
+/// What the lights show at one beat of a track.
+struct LightsScene: Equatable, Sendable {
+    let look: LightsLook
+    let accent: LightsAccent?
+    let isPsytrance: Bool
+
+    private static let psytranceGenres = ["psy-trance", "psychedelic", "trance"]
+    private static let buildEndBeats = 8
 
     /// `beat` counts from the grid's first beat, 0-based; rekordbox's phrases count from 1.
     init(deck: AutomixStatus.Deck, beat: Double) {
-        guard deck.grid != nil else {
-            self = .home
+        self.isPsytrance = deck.genre.map { Self.psytranceGenres.contains($0.lowercased()) } ?? false
+        let phrases = deck.phrases?.phrases ?? []
+        let hasReached = { (start: Int) in Double(start - 1) <= beat + 1e-6 }
+        guard deck.grid != nil, let index = phrases.lastIndex(where: { hasReached($0.beat) }) else {
+            self.look = deck.grid == nil ? .home : .groove
+            self.accent = nil
             return
         }
-        self = deck.phrases?.phrases.last { Double($0.beat - 1) <= beat + 1e-6 }.map { LightsLook($0.kind) } ?? .groove
+        let phrase = phrases[index]
+        let drops = phrases[...index].count { $0.kind == .chorus }
+        self.look = phrase.kind == .chorus && drops.isMultiple(of: 2) ? .dropB : LightsLook(phrase.kind)
+        if phrase.kind == .up, let next = phrases[index...].first(where: { $0.kind != .up }), next.kind == .chorus,
+           hasReached(next.beat - Self.buildEndBeats)
+        {
+            self.accent = .buildEnd
+        } else {
+            self.accent = phrase.fillBeat.map(hasReached) == true ? .fill : nil
+        }
     }
 }
 
@@ -27,4 +59,5 @@ enum LightsNote {
     static let downbeat: UInt8 = 60
     static let mix: UInt8 = 66
     static let bassSwap: UInt8 = 67
+    static let psytrance: UInt8 = 71
 }

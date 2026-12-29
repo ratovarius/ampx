@@ -161,7 +161,7 @@ struct LightsTimeline: Sendable {
 
         if self.run == nil {
             let fileTime = clock.fileTime + (host - moment.host) * clock.rate
-            self.show(LightsLook(deck: live, beat: grid.beat(at: fileTime)), at: host, &messages)
+            self.show(LightsScene(deck: live, beat: grid.beat(at: fileTime)).look, at: host, &messages)
             let earliest = max(host, self.lastSent) + Self.startLead
             let tick = grid.barLine(atOrAfter: clock.fileTime + (earliest - moment.host) * clock.rate)
             guard moment.host(at: grid.time(ofTick: tick), clock) <= limit else { return }
@@ -197,9 +197,9 @@ struct LightsTimeline: Sendable {
         let beat = Double(tick) / Double(Self.ticksPerBeat)
         guard !status.hasSwitched, status.phase == .mixing, let plan = status.plan, let next = status.next,
               grid.time(ofTick: tick) >= plan.switchTime - 1e-6, let nextBeat = status.nextBeat(at: beat)
-        else { return self.show(LightsLook(deck: live, beat: beat), at: host, &messages) }
+        else { return self.show(LightsScene(deck: live, beat: beat).look, at: host, &messages) }
         self.swapBass(at: host, &messages)
-        return self.show(LightsLook(deck: next, beat: nextBeat), at: host, &messages)
+        return self.show(LightsScene(deck: next, beat: nextBeat).look, at: host, &messages)
     }
 
     private mutating func followMix(_ status: AutomixStatus, at host: Double, _ messages: inout [LightsMessage]) {

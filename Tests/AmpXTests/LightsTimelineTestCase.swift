@@ -114,11 +114,17 @@ class LightsTimelineTestCase: XCTestCase {
         }
     }
 
-    /// 120 BPM with these phrases; rekordbox counts beats from 1.
-    func phrased(_ phrases: [(beat: Int, kind: RekordboxPhraseKind)]) -> Deck {
-        self.deck([(0, 120)], phrases: RekordboxPhraseAnalysis(
-            mood: 1, endBeat: 800, phrases: phrases.map { RekordboxPhrase(beat: $0.beat, kind: $0.kind) }
+    /// 120 BPM with these phrases; rekordbox counts beats from 1. `fills` gives the beat a phrase's fill starts at, by
+    /// the phrase's index.
+    func phrased(
+        _ phrases: [(beat: Int, kind: RekordboxPhraseKind)], fills: [Int: Int] = [:], genre: String? = nil
+    ) -> Deck {
+        var deck = self.deck([(0, 120)], phrases: RekordboxPhraseAnalysis(
+            mood: 1, endBeat: 800,
+            phrases: phrases.enumerated().map { RekordboxPhrase(beat: $1.beat, kind: $1.kind, fillBeat: fills[$0]) }
         ))
+        deck.genre = genre
+        return deck
     }
 
     func bare() -> Deck {

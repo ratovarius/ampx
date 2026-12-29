@@ -632,6 +632,7 @@ final class AutomixCoordinatorTests: XCTestCase {
         )
         await self.start([self.a, self.b], at: 100)
         XCTAssertEqual(self.status.now?.phrases, phrases)
+        XCTAssertEqual(self.status.now?.genre, "Techno")
         XCTAssertNil(self.status.next?.phrases)
     }
 

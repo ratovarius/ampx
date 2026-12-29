@@ -95,7 +95,8 @@ final class AutomixCoordinator: ObservableObject {
                 camelot: self.row?.camelotKey,
                 grid: self.track.grid,
                 duration: self.track.duration,
-                phrases: self.track.phrases
+                phrases: self.track.phrases,
+                genre: self.row?.genre
             )
         }
     }

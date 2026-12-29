@@ -11,17 +11,53 @@ final class LightsLookTests: LightsTimelineTestCase {
         for kind in RekordboxPhraseKind.allCases {
             XCTAssertEqual(LightsLook(kind), expected[kind], "\(kind)")
         }
-        XCTAssertEqual([LightsLook.home, .groove, .build, .drop, .breakdown].map(\.rawValue), [61, 62, 63, 64, 65])
+        XCTAssertEqual([LightsLook.home, .groove, .build, .drop, .breakdown, .dropB].map(\.rawValue), [61, 62, 63, 64, 65, 68])
     }
 
     func testNoPhrasesIsGrooveAndNoGridIsHome() {
-        XCTAssertEqual(LightsLook(deck: self.deck([(0, 120)]), beat: 40), .groove)
-        XCTAssertEqual(LightsLook(deck: self.phrased([(33, .chorus)]), beat: 31.9), .groove, "before the first phrase")
-        XCTAssertEqual(LightsLook(deck: self.phrased([(33, .chorus)]), beat: 32), .drop)
-        XCTAssertEqual(LightsLook(deck: self.bare(), beat: 0), .home)
+        XCTAssertEqual(self.scene(self.deck([(0, 120)]), 40).look, .groove)
+        XCTAssertNil(self.scene(self.deck([(0, 120)]), 40).accent)
+        XCTAssertEqual(self.scene(self.phrased([(33, .chorus)]), 31.9).look, .groove, "before the first phrase")
+        XCTAssertEqual(self.scene(self.phrased([(33, .chorus)]), 32).look, .drop)
+        XCTAssertEqual(self.scene(self.bare(), 0).look, .home)
+        XCTAssertNil(self.scene(self.bare(), 0).accent)
         let bare = self.bare()
         let messages = self.run(0.1 ..< 3) { self.playing(bare, at: $0, host: $0) }
         XCTAssertEqual(messages, [LightsMessage(kind: .noteOn(61), host: 0.1)])
+    }
+
+    private func scene(_ deck: Deck, _ beat: Double) -> LightsScene {
+        LightsScene(deck: deck, beat: beat)
+    }
+
+    func testDropsAlternate() {
+        let deck = self.phrased([(1, .chorus), (33, .chorus), (65, .down), (97, .chorus), (129, .chorus)])
+        let looks = [0, 31.9, 32, 64, 96, 128].map { self.scene(deck, $0).look }
+        XCTAssertEqual(looks, [.drop, .drop, .dropB, .breakdown, .drop, .dropB])
+    }
+
+    func testBuildEndIsTheLastEightBeatsBeforeADrop() {
+        let deck = self.phrased([(1, .up), (33, .chorus), (65, .up), (97, .down), (129, .up), (133, .chorus)])
+        XCTAssertEqual([23.9, 24, 31.9, 32].map { self.scene(deck, $0).accent }, [nil, .buildEnd, .buildEnd, nil])
+        XCTAssertNil(self.scene(deck, 95).accent, "leads into a break")
+        XCTAssertEqual([127.9, 128, 131.9, 132].map { self.scene(deck, $0).accent }, [nil, .buildEnd, .buildEnd, nil], "a short build")
+        let split = self.phrased([(1, .up), (29, .up), (33, .chorus)])
+        XCTAssertEqual([23.9, 24, 28].map { self.scene(split, $0).accent }, [nil, .buildEnd, .buildEnd])
+    }
+
+    func testFillLastsUntilTheSectionEnds() {
+        let deck = self.phrased([(1, .chorus), (33, .up), (65, .chorus)], fills: [0: 29, 1: 53])
+        XCTAssertEqual([27.9, 28, 31.9, 32].map { self.scene(deck, $0).accent }, [nil, .fill, .fill, nil])
+        XCTAssertEqual([52, 55.9, 56, 63.9].map { self.scene(deck, $0).accent }, [.fill, .fill, .buildEnd, .buildEnd])
+    }
+
+    func testPsytranceGenres() {
+        for genre in ["Psy-Trance", "Psychedelic", "trance"] {
+            XCTAssertTrue(self.scene(self.phrased([(1, .intro)], genre: genre), 0).isPsytrance, genre)
+        }
+        for genre in [nil, "", "Techno", "Hard Trance"] as [String?] {
+            XCTAssertFalse(self.scene(self.phrased([(1, .intro)], genre: genre), 0).isPsytrance, genre ?? "none")
+        }
     }
 
     func testLookChangesOnThePhraseBeat() {
@@ -45,9 +81,9 @@ final class LightsLookTests: LightsTimelineTestCase {
     }
 
     func testSameLookSendsNothing() {
-        let deck = self.phrased([(1, .up), (33, .chorus), (65, .chorus)])
+        let deck = self.phrased([(1, .up), (33, .verse), (65, .intro)])
         let messages = self.run(20 ..< 40) { self.playing(deck, at: $0, host: $0) }
-        XCTAssertEqual(self.hosts(.noteOn(64), messages), [20])
+        XCTAssertEqual(self.hosts(.noteOn(62), messages), [20])
         XCTAssertEqual(self.hosts(.noteOn(60), messages).count, 1, "only with the Start")
     }
 

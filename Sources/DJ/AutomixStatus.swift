@@ -18,6 +18,7 @@ struct AutomixStatus: Equatable, Sendable {
         let grid: MixGrid?
         let duration: Double
         var phrases: RekordboxPhraseAnalysis?
+        var genre: String?
     }
 
     var phase = Phase.stopped
