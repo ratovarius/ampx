@@ -123,6 +123,35 @@ final class LibraryRootTests: XCTestCase {
         XCTAssertEqual(roots.first?.isAvailable, false)
     }
 
+    /// A plain bookmark works until the Mac restarts, so a scan replaces it even when it isn't stale.
+    func testResolveReplacesAPlainBookmark() async throws {
+        let id = try await self.store.addRoot(url: self.folder("DJ"))
+        XCTAssertEqual(try self.bookmark().flatMap(SecurityScopedBookmark.resolve)?.usesSecurityScope, false)
+
+        let token = try await self.store.beginScan(rootID: id)
+        _ = try await self.store.resolveRoot(token: token)
+        XCTAssertEqual(try self.bookmark().flatMap(SecurityScopedBookmark.resolve)?.usesSecurityScope, true)
+    }
+
+    func testResolveKeepsTheBookmarkWhenItCannotBeReplaced() async throws {
+        var dependencies = LibraryStoreDependencies(startupFlag: self.flag)
+        dependencies.scope = self.scope.scope
+        dependencies.bookmarks = T.plainBookmarks
+        dependencies.bookmarks.refresh = { _, _ in nil }
+        let store = LibraryStore(modelContainer: self.container, dependencies: dependencies)
+        let id = try await store.addRoot(url: self.folder("DJ"))
+        let before = try self.bookmark()
+
+        let token = try await store.beginScan(rootID: id)
+        let snapshot = try await store.resolveRoot(token: token)
+        XCTAssertTrue(snapshot.isAvailable)
+        XCTAssertEqual(try self.bookmark(), before)
+    }
+
+    private func bookmark() throws -> Data? {
+        try ModelContext(self.container).fetch(FetchDescriptor<LibraryRoot>()).first?.bookmark
+    }
+
     // MARK: - Relocate and remove
 
     func testRelocatePreservesRowsAndHistory() async throws {
