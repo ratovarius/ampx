@@ -129,6 +129,8 @@
 			</dict>
 		</dict>
 	</array>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>AmpX listens to rekordbox to find the playing track and move the lights with it. Nothing is recorded.</string>
 </dict>
 </plist>
 

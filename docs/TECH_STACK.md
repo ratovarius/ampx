@@ -15,6 +15,8 @@
 ## Lights
 
 - CoreMIDI: a virtual source named AmpX, which Lightkey listens to. No entitlement is needed.
+- Core Audio process tap: hears rekordbox's master output to follow its playing track. Needs the system audio recording permission (`NSAudioCaptureUsageDescription`) and the `com.apple.security.device.audio-input` entitlement.
+- An XPC service without the sandbox, `RekordboxFiles`: lists the audio files that rekordbox has open, because a sandboxed app can't ask that about another process. It takes no arguments and does nothing else.
 
 ## Test fixtures
 
