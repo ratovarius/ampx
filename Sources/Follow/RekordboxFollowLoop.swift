@@ -257,7 +257,8 @@ actor RekordboxFollowLoop {
         let isSilent = status.phase == .paused
         self.hasHeard = self.hasHeard || !isSilent
         self.soundSince = isSilent ? nil : self.soundSince ?? host
-        if let problem = self.lookupProblem {
+        // Another track's, while one is followed.
+        if status.now == nil, let problem = self.lookupProblem {
             return problem
         }
         if !self.hasHeard {

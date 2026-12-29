@@ -92,6 +92,21 @@ final class RekordboxFollowerTests: XCTestCase {
         XCTAssertEqual(status.loaded, 3)
     }
 
+    func testAnotherTracksFailedLookupIsNotTheFollowedOnesProblem() async throws {
+        let access = OSAllocatedUnfairLock(initialState: true), folder = self.fixture.folder, database = self.fixture.database
+        self.loop = RekordboxFollowLoop(input: self.input, lookup: RekordboxTrackLookup(
+            folder: { access.withLock { $0 } ? folder : nil }, database: { _ in database }
+        ))
+        let a = try await self.openA(), b = try self.fixture.file("b", Self.songB.play(seconds: 20))
+        self.input.play(Self.songA.play(from: 30, seconds: 20))
+        await self.run(4)
+        access.withLock { $0 = false }
+        await self.open([a, b])
+        let status = try await self.last(self.run(1))
+        XCTAssertEqual(status.phase, .following)
+        XCTAssertNil(status.problem)
+    }
+
     func testMissingAccessIsNamed() async throws {
         let file = try self.fixture.file("a", Self.soundA), folder = self.fixture.folder
         for (lookup, problem) in [
