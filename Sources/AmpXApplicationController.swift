@@ -415,6 +415,7 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.playingMarks = PlayingTrackMarks(tracks: self.audioPlayer.$currentTrack.eraseToAnyPublisher()) {
             libraryController?.engine.map { LibraryEngineAutomixLibrary(engine: $0) }
         }
+        self.hosts.playingMarks = self.playingMarks
         self.hosts.onAddLibraryFolder = { [weak self] in self?.addLibraryFolder(nil) }
         if let automix = self.automix {
             let rehearsal = RehearsalCoordinator(

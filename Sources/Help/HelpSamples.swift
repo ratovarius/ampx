@@ -140,7 +140,7 @@ extension HelpSamples {
         spectrumLevels: [4, 4, 6, 3.3, 4, 2.4, 2.2, 2.5, 1.4, 1, 1, 1, 0.35, 0.3, 0.25, 0.15].map { $0 / 6 },
         spectrumPeaks: [4.6, 5.6, 6, 3.6, 5.6, 3.6, 3.4, 3.6, 2.4, 1.6, 2.6, 1.6, 1.4, 1.4, 1.2, 1.3].map { $0 / 6 },
         volume: 0.762, balance: 0.5, position: 0.286, equalizerOpen: true, playlistOpen: true,
-        shuffleEnabled: false, repeatEnabled: false
+        shuffleEnabled: false, repeatEnabled: false, waveform: HelpSamples.undertow
     )
 
     static let idle: PlayerReferencePresentation = {
@@ -150,7 +150,44 @@ extension HelpSamples {
         idle.spectrumLevels = Array(repeating: 0, count: 16)
         idle.spectrumPeaks = idle.spectrumLevels
         idle.position = 0
+        idle.waveform = nil
         return idle
+    }()
+
+    /// A made-up track with two drops and one vocal part, at 123 BPM.
+    private static let undertow: PlayerWaveform = {
+        struct Part {
+            let beat: Int
+            let kind: RekordboxPhraseKind
+            let bass, mids, highs: Float
+        }
+        let parts = [
+            Part(beat: 1, kind: .intro, bass: 0.75, mids: 0.3, highs: 0.4), Part(beat: 129, kind: .up, bass: 0.45, mids: 0.6, highs: 0.6),
+            Part(beat: 193, kind: .chorus, bass: 1, mids: 0.7, highs: 0.8), Part(beat: 321, kind: .down, bass: 0.15, mids: 0.6, highs: 0.35),
+            Part(beat: 417, kind: .up, bass: 0.4, mids: 0.7, highs: 0.7), Part(beat: 481, kind: .chorus, bass: 1, mids: 0.75, highs: 0.8),
+            Part(beat: 641, kind: .outro, bass: 0.75, mids: 0.25, highs: 0.35),
+        ]
+        let (duration, beat) = (388.0, 60 / 123.0)
+        var (whole, bass, mids, highs): ([Float], [Float], [Float], [Float]) = ([], [], [], [])
+        for index in 0 ..< Int(duration) * WaveformPeaks.perSecond {
+            let time = Double(index) / Double(WaveformPeaks.perSecond)
+            guard let part = parts.last(where: { Double($0.beat - 1) * beat <= time }) else { continue }
+            // Slow swells keep the picture from looking like blocks.
+            let swell = Float(0.85 + 0.1 * sin(time * 0.9) + 0.05 * sin(time * 2.3))
+            bass.append(part.bass * swell)
+            mids.append(part.mids * Float(0.85 + 0.15 * sin(time * 1.7)))
+            highs.append(part.highs * Float(0.8 + 0.2 * sin(time * 3.1)))
+            whole.append(min(max(bass[index], mids[index], highs[index]) * 1.1, 1))
+        }
+        var waveform = PlayerWaveform()
+        waveform.duration = duration
+        waveform.peaks = WaveformPeaks(values: whole, bass: bass, mids: mids, highs: highs, duration: duration, level: 1)
+        waveform.marks = TrackMarks(
+            grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: 123, meter: "4/4", beat: 1)], duration: duration),
+            phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: 795, phrases: parts.map { RekordboxPhrase(beat: $0.beat, kind: $0.kind) }),
+            vocals: [VocalStretch(start: 160, end: 226)], duration: duration
+        )
+        return waveform
     }()
 
     static let tracks: PlaylistReferencePresentation = {

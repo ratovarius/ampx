@@ -21,6 +21,8 @@ struct PlayerReferencePresentation: Equatable {
     var libraryOpen = false
     var shuffleEnabled: Bool
     var repeatEnabled: Bool
+    /// Nil: an empty well.
+    var waveform: PlayerWaveform?
 }
 
 final class PlayerModuleContent: AmpXModuleContent {
@@ -43,7 +45,8 @@ final class PlayerModuleContent: AmpXModuleContent {
     let trackTitleView: TrackTitleMarqueeView
     private let volumeSlider: AmpXSlider
     private let balanceSlider: AmpXSlider
-    private let positionBar: PositionBarView
+    /// Internal so the host can hand it the marks and tests can read it.
+    let positionBar: PositionBarView
     private let eqToggle: AmpXButton
     private let plToggle: AmpXButton
     private let libToggle: AmpXButton
@@ -79,7 +82,9 @@ final class PlayerModuleContent: AmpXModuleContent {
         playlistManager: PlaylistManager,
         onToggleModule: @escaping (AmpXModuleID) -> Void,
         settingsStore: AmpXMiniVisualizerSettingsStore = AmpXMiniVisualizerSettingsStore(),
-        presentationState: AmpXPlayerPresentationState? = nil
+        presentationState: AmpXPlayerPresentationState? = nil,
+        waveforms: WaveformStore? = nil,
+        waveformPalettes: PlayerWaveformPaletteStore = PlayerWaveformPaletteStore()
     ) {
         self.audioPlayer = audioPlayer
         self.playlistManager = playlistManager
@@ -91,7 +96,8 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.trackTitleView = TrackTitleMarqueeView(skin: skin)
         self.volumeSlider = AmpXSlider(skin: skin)
         self.balanceSlider = AmpXSlider(skin: skin)
-        self.positionBar = PositionBarView(skin: skin)
+        self.positionBar = PositionBarView(skin: skin, palettes: waveformPalettes)
+        self.positionBar.waveforms = waveforms
         self.eqToggle = AmpXButton(skin: skin)
         self.plToggle = AmpXButton(skin: skin)
         self.libToggle = AmpXButton(skin: skin)
@@ -346,7 +352,9 @@ final class PlayerModuleContent: AmpXModuleContent {
         self.spectrumWell.reference = reference.map { SpectrumWellView.Reference(levels: $0.spectrumLevels, peaks: $0.spectrumPeaks) }
         self.volumeSlider.displayValueOverride = reference?.volume
         self.balanceSlider.displayValueOverride = reference?.balance
-        self.positionBar.referenceFraction = reference?.position
+        if let reference {
+            self.positionBar.showReference(reference.waveform, fraction: reference.position)
+        }
         self.trackTitleView.title = self.displayedTitle
         self.trackTitleView.isScrollingSuppressed = reference != nil
         self.eqToggle.displayActiveOverride = reference?.equalizerOpen

@@ -42,6 +42,13 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         }
     }
 
+    /// The playing track's drops, vocals and sections; set by the application.
+    var playingMarks: PlayingTrackMarks? {
+        didSet {
+            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.positionBar.marks = self.playingMarks
+        }
+    }
+
     /// The Player and the Automix window measure each file once.
     private let waveforms = WaveformStore()
 
@@ -603,7 +610,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 onToggleModule: { [weak self] id in
                     self?.toggleModuleVisibility(id)
                 },
-                presentationState: self.playerPresentationState
+                presentationState: self.playerPresentationState,
+                waveforms: self.waveforms
             )
         case .equalizer:
             EqualizerModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
