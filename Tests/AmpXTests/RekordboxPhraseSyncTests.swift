@@ -195,12 +195,35 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         let (id, _) = try self.seedVersionOne()
         await self.run()
         let phrases = try XCTUnwrap(try self.track(id).phrases)
-        XCTAssertEqual(phrases.first, 2)
+        XCTAssertEqual(phrases.first, 3)
         XCTAssertEqual(RekordboxAnalysisFile.unpack(phrases)?.phrases.map(\.kind), [.intro, .up, .outro])
         XCTAssertEqual(self.analysis.extReadCount, 1)
 
         await self.run()
         XCTAssertEqual(self.analysis.extReadCount, 1)
+    }
+
+    func testUpgradesVersionTwo() async throws {
+        struct Stamp: Encodable {
+            let file: RekordboxFileStamp
+            let format: UInt8
+        }
+        let id = try self.seed("a.mp3")
+        let ext = ANLZTestData.ext(mood: 1, endBeat: 836, entries: [(1, 1), (65, 2)], masked: true, fills: [0: 61])
+        self.analysis.add(folder: "P01/0001", trackPath: "?/a.mp3", ext: ext)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let file = RekordboxFileStamp(size: Int64(ext.count), modifiedAt: Date(timeIntervalSince1970: 100))
+        let context = ModelContext(self.h.container)
+        let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first { $0.id == id })
+        track.phrases = Data([2, 1, 0x44, 0x03, 1, 0, 1, 65, 0, 3])
+        track.phrasesStamp = try encoder.encode(Stamp(file: file, format: 2))
+        try context.save()
+
+        await self.run()
+        let phrases = try XCTUnwrap(try self.track(id).phrases)
+        XCTAssertEqual(phrases.first, 3)
+        XCTAssertEqual(RekordboxAnalysisFile.unpack(phrases)?.phrases.map(\.fillBeat), [61, nil])
     }
 
     func testKeepsVersionOneUntilReadAgain() async throws {

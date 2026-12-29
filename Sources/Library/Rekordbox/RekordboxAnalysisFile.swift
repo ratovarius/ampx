@@ -32,6 +32,8 @@ struct RekordboxPhrase: Equatable, Sendable {
     /// Beat number in the track's beatgrid, counted from its first beat.
     let beat: Int
     let kind: RekordboxPhraseKind
+    /// Where the fill at the end of the section starts, counted like `beat`; nil without one.
+    var fillBeat: Int?
 }
 
 struct RekordboxPhraseAnalysis: Equatable, Sendable {
@@ -48,7 +50,7 @@ enum RekordboxAnalysisFile {
     private static let maskKey: [UInt8] = [
         0xCB, 0xE1, 0xEE, 0xFA, 0xE5, 0xEE, 0xAD, 0xEE, 0xE9, 0xD2, 0xE9, 0xEB, 0xE1, 0xE9, 0xF3, 0xE8, 0xE9, 0xF4, 0xE1,
     ]
-    static let packVersion: UInt8 = 2
+    static let packVersion: UInt8 = 3
 
     /// The track path in an `ANLZ0000.DAT` (`PPTH` section), NFC-normalised, trailing NULs stripped.
     static func trackPath(dat: Data) -> String? {
@@ -121,34 +123,46 @@ enum RekordboxAnalysisFile {
         }
         let mood = Int(self.u16(body, 6))
         guard (1 ... 3).contains(mood) else { return nil }
+        let endBeat = Int(self.u16(body, 14))
         let phrases = (0 ..< count).map { entry -> RekordboxPhrase in
             let offset = 20 + entry * 24
+            let beat = Int(self.u16(body, offset + 2)), fill = Int(self.u16(body, offset + 22))
+            let end = entry + 1 < count ? Int(self.u16(body, offset + 26)) : endBeat
             return RekordboxPhrase(
-                beat: Int(self.u16(body, offset + 2)),
-                kind: RekordboxPhraseKind(number: Int(self.u16(body, offset + 4)), mood: mood)
+                beat: beat,
+                kind: RekordboxPhraseKind(number: Int(self.u16(body, offset + 4)), mood: mood),
+                // A few fills in real files start outside their section.
+                fillBeat: body[offset + 21] == 1 && fill >= beat && fill < end ? fill : nil
             )
         }
-        return RekordboxPhraseAnalysis(mood: mood, endBeat: Int(self.u16(body, 14)), phrases: phrases)
+        return RekordboxPhraseAnalysis(mood: mood, endBeat: endBeat, phrases: phrases)
     }
 
-    /// `LibraryTrack.phrases`: version byte, UInt8 mood, UInt16 LE end beat, then per phrase UInt16 LE beat and UInt8 kind.
+    /// `LibraryTrack.phrases`: version byte, UInt8 mood, UInt16 LE end beat, then per phrase UInt16 LE beat, UInt8 kind and, from
+    /// version 3 on, UInt16 LE fill beat or 0.
     static func pack(_ analysis: RekordboxPhraseAnalysis) -> Data {
         var bytes: [UInt8] = [self.packVersion, UInt8(clamping: analysis.mood)]
         bytes += self.le16(analysis.endBeat)
         for phrase in analysis.phrases {
             bytes += self.le16(phrase.beat)
             bytes.append(phrase.kind.rawValue)
+            bytes += self.le16(phrase.fillBeat ?? 0)
         }
         return Data(bytes)
     }
 
     static func unpack(_ data: Data) -> RekordboxPhraseAnalysis? {
         let bytes = [UInt8](data)
-        guard bytes.count >= 4, (1 ... self.packVersion).contains(bytes[0]), (bytes.count - 4).isMultiple(of: 3) else { return nil }
+        guard bytes.count >= 4, (1 ... self.packVersion).contains(bytes[0]) else { return nil }
+        let size = bytes[0] < 3 ? 3 : 5
+        guard (bytes.count - 4).isMultiple(of: size) else { return nil }
         var phrases: [RekordboxPhrase] = []
-        for offset in stride(from: 4, to: bytes.count, by: 3) {
+        for offset in stride(from: 4, to: bytes.count, by: size) {
             guard let kind = RekordboxPhraseKind(rawValue: bytes[offset + 2]) else { return nil }
-            phrases.append(RekordboxPhrase(beat: Int(bytes[offset]) | Int(bytes[offset + 1]) << 8, kind: kind))
+            let fill = size == 5 ? Int(bytes[offset + 3]) | Int(bytes[offset + 4]) << 8 : 0
+            phrases.append(RekordboxPhrase(
+                beat: Int(bytes[offset]) | Int(bytes[offset + 1]) << 8, kind: kind, fillBeat: fill > 0 ? fill : nil
+            ))
         }
         return RekordboxPhraseAnalysis(mood: Int(bytes[1]), endBeat: Int(bytes[2]) | Int(bytes[3]) << 8, phrases: phrases)
     }

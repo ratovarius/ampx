@@ -41,6 +41,14 @@ final class RekordboxAnalysisFileTests: XCTestCase {
         }
     }
 
+    func testReadsFills() throws {
+        // Inside its section, before it, on the next section's beat, and inside the last one.
+        let ext = ANLZTestData.ext(
+            mood: 1, endBeat: 129, entries: [(1, 1), (33, 2), (65, 5), (97, 5)], masked: true, fills: [0: 29, 1: 20, 2: 97, 3: 127]
+        )
+        XCTAssertEqual(try XCTUnwrap(RekordboxAnalysisFile.phrases(ext: ext)).phrases.map(\.fillBeat), [29, nil, nil, 127])
+    }
+
     func testRejectsCorruptSections() {
         XCTAssertNil(RekordboxAnalysisFile.phrases(ext: ANLZTestData.ext(mood: 1, endBeat: 10, entries: [(1, 1)], masked: false, count: 5)))
         XCTAssertNil(RekordboxAnalysisFile.phrases(ext: ANLZTestData.ext(mood: 7, endBeat: 10, entries: [(1, 1)], masked: false)))
@@ -125,10 +133,12 @@ final class RekordboxAnalysisFileTests: XCTestCase {
 
         let every = RekordboxPhraseAnalysis(
             mood: 2, endBeat: 400,
-            phrases: RekordboxPhraseKind.allCases.enumerated().map { RekordboxPhrase(beat: $0.offset * 32 + 1, kind: $0.element) }
+            phrases: RekordboxPhraseKind.allCases.enumerated().map { index, kind in
+                RekordboxPhrase(beat: index * 32 + 1, kind: kind, fillBeat: index.isMultiple(of: 2) ? nil : index * 32 + 29)
+            }
         )
         let packedEvery = RekordboxAnalysisFile.pack(every)
-        XCTAssertEqual(packedEvery.first, 2)
+        XCTAssertEqual(packedEvery.first, 3)
         XCTAssertEqual(RekordboxAnalysisFile.unpack(packedEvery), every)
     }
 
@@ -137,5 +147,12 @@ final class RekordboxAnalysisFileTests: XCTestCase {
         let analysis = RekordboxAnalysisFile.unpack(stored)
         XCTAssertEqual(analysis?.endBeat, 836)
         XCTAssertEqual(analysis?.phrases.map(\.kind), [.intro, .other, .outro])
+    }
+
+    func testReadsVersionTwo() {
+        let stored = Data([2, 1, 0x44, 0x03, 1, 0, 1, 65, 0, 3, 0x11, 0x03, 5])
+        let analysis = RekordboxAnalysisFile.unpack(stored)
+        XCTAssertEqual(analysis?.phrases.map(\.kind), [.intro, .up, .chorus])
+        XCTAssertEqual(analysis?.phrases.map(\.fillBeat), [nil, nil, nil])
     }
 }
