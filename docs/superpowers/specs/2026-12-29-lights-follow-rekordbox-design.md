@@ -126,6 +126,18 @@ A third film, with those changes:
 | Pause | Dots and pattern told to stop after 0.06 s, the heads still after 0.7 s when a swing had just begun. The dots stay in place |
 | Lightkey under load (load average above 100 just after the film) | Its output froze for up to 0.6 s three times, in the middle of a swing. AmpX's clock was never more than 13 ms late |
 
+The last run, on the build with all of that, with a mix into a second track 3.6 to 4.4% faster:
+
+| Measured | Result |
+|---|---|
+| First find | 1.6 s |
+| Drop A's swings | All 31 in its two full stretches start 1½ beats before their kick |
+| The mix | The lights moved to the second track by themselves, with a gap of 1.5 s in the beat |
+| Lights after AmpX starts | On 1 s after AmpX's MIDI source. Before, Lightkey missed the first look |
+| CPU | The matcher takes 4% of a core in an optimised build |
+
+The user was happy with the lights on 2026-12-29. **Not seen in the logs:** unplugging the XDJ-RX, quitting rekordbox, and whether key lock was off. **Not solved:** rekordbox drops blocks of 4 to 5 ms of sound, about 10 a minute, since before AmpX listened. The user set this aside.
+
 **Changed with the user:** Drop A's swings start 1½ beats early, to arrive on the kick. In a pause AmpX holds the new notes 73 and 74, which stop MH2's dots and MH1's shake. Both need the project `Lightkey Looks early swings.lightkeyproj`.
 
 **Lightkey's beat source must be AmpX** (beat indicator > External > AmpX). In the first filmed run it wasn't: Lightkey ran at its own 135 BPM under a 143 BPM track, also in the pause, and the lights looked late and slow. Check this first when the lights seem out of time.
