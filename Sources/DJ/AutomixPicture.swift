@@ -11,6 +11,10 @@ struct AutomixPicture {
     private static let withoutPlan = 70.0
     /// Beat lines appear below this many seconds ahead.
     private static let beatsBelow = 16.0
+    /// Heard before a mix that a click goes to.
+    private static let clickLead = 15.0
+    /// Around a triangle, what a click takes for it.
+    private static let dropReach: CGFloat = 5
 
     let clock: MixClock
     let width: CGFloat
@@ -97,6 +101,32 @@ struct AutomixPicture {
                 return from < to ? from ... to : nil
             }
         )
+    }
+
+    // MARK: - Clicks
+
+    /// Where a click takes the playing track, in its own time; nil where it does nothing. `isOnDrops`: at the height of
+    /// the triangles.
+    func clickTime(_ side: Side, x: CGFloat, isOnDrops: Bool = false) -> Double? {
+        let status = self.clock.status
+        guard status.phase != .mixing, let now = status.now else { return nil }
+        let mixTime = self.mixTime(x: x)
+        // Too close to the mix there is no time left to load the next track.
+        if status.plan != nil, mixTime >= (side == .playing ? -MixPoints.nowLead : 0) {
+            return self.clock.fileTime(.playing, mixTime: -Self.clickLead).map { max($0, 0) }
+        }
+        guard side == .playing, let time = self.clock.fileTime(.playing, mixTime: mixTime), time < now.duration else { return nil }
+        return (isOnDrops ? self.drop(near: x) : nil) ?? max(time, 0)
+    }
+
+    /// The drop of the playing track whose triangle is at `x`.
+    private func drop(near x: CGFloat) -> Double? {
+        guard let start = self.clock.fileTime(.playing, mixTime: 0), let second = self.clock.fileTime(.playing, mixTime: 1)
+        else { return nil }
+        let distance = { (drop: Double) in abs(self.x(mixTime: (drop - start) / (second - start)) - x) }
+        return self.clock.status.now?.marks.drops
+            .filter { distance($0) <= Self.dropReach }
+            .min { distance($0) < distance($1) }
     }
 
     // MARK: - Beats

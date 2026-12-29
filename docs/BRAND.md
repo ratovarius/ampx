@@ -13,8 +13,8 @@ AmpX takes its cues from compact audio hardware. Keep the dark navy grain quiet 
 - Light raised keys from the upper left. Brighten the bevel on hover. On press, reverse the bevel and lower the ink by 1 pt.
 - Use light ink (#EEF3FC) for ordinary controls and muted ink (#808DA3) for disabled controls. Reserve gold (#FFD21A) for menu accents, branding, rounded keyboard focus outlines and the triangles that mark drops.
 - Use green (#00FF32) for display text and active indicators. Light Play during playback and Pause while paused. Leave both neutral when stopped. Keep the clock visible throughout pause.
-- Give volume, balance and EQ sliders a raised cap with a sunken slot across their travel. Keep three engraved grooves on scrollbar handles. Mark the balance midpoint above and below the track so it stays visible when the thumb moves.
-- Draw waveforms in shades of their track's color, with the bass as the brightest core, then mids, then highs. The part already played is dimmer. The Player can show the bands in colors instead: amber bass, green mids, blue highs. A white line below a waveform marks vocals.
+- Give volume, balance and EQ sliders a raised cap with a sunken slot across their travel. Keep three engraved grooves on the seek and scrollbar handles. Mark the balance midpoint above and below the track so it stays visible when the thumb moves.
+- Draw waveforms in shades of their track's color, with the bass as the brightest core, then mids, then highs. The part already played is dimmer. The Automix window can show the bands in colors instead: amber bass, green mids, blue highs. A white line below a waveform marks vocals.
 - In lists, set every pane in a display well and make sortable column headers raised keys. Keep artist and title in full green and dim the other columns. When a table is too narrow, hide the least important columns instead of cutting values short.
 - In the Automix window, use blue (#4FA8FF) for the next track, amber (#FFB000) for the bass swap marker and orange for warnings.
 

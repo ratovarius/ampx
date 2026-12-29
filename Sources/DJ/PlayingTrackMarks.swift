@@ -1,8 +1,8 @@
 import Combine
 import Foundation
 
-/// The playing track's marks, looked up in the library by its file (waveforms spec § Data). The Player and the large
-/// visualizer ask for them on their display ticks.
+/// The playing track's marks, looked up in the library by its file (waveforms spec § Data). The large visualizer
+/// asks for them on its display ticks.
 @MainActor
 final class PlayingTrackMarks {
     private let library: @MainActor () -> AutomixLibrary?

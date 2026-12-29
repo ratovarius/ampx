@@ -4,6 +4,8 @@
 **Uses:** [What rekordbox's analysis holds](./2026-12-28-rekordbox-analysis-data.md)
 **Changes:** [Automix window](./2026-12-22-automix-window-design.md) § Waveforms. Where they differ, this one applies.
 
+**Changed by:** [Automix navigation](./2026-12-29-automix-navigation-design.md): the Player has its position bar back; colors and clicks are in the Automix window.
+
 **(user)** marks what the user decided, **(my call)** what I filled in.
 
 ## Intent

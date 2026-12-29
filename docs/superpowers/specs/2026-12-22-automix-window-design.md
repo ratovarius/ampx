@@ -19,7 +19,7 @@ Automix works, but you can only hear it. The user asked for "some feedback, not 
 
 ## Non-goals
 
-- Editing mix points by hand, or scrubbing the waveforms. Practising is what the Practice Decks are for.
+- Editing mix points by hand, or scrubbing the waveforms (clicks came later: [Automix navigation](./2026-12-29-automix-navigation-design.md)). Practising is what the Practice Decks are for.
 - Measuring alignment live. **BEATMATCHED** means the mix is planned that way.
 - Changing how Automix blends.
 
