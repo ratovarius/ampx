@@ -46,4 +46,20 @@ final class LightsHoldTests: LightsTimelineTestCase {
         XCTAssertEqual(self.hosts(.noteOff(63), messages).count, 1)
         XCTAssertTrue(self.hosts(.stop, messages).isEmpty)
     }
+
+    /// Whoever reports the place may hang: the lights must not go on by themselves for ever.
+    func testAMomentThatIsTooOldIsAPause() {
+        let deck = self.phrased([(1, .up), (33, .chorus)])
+        var moment = self.playing(deck, at: 4, host: 4)
+        moment.goodUntil = 7
+        let last = moment
+        let messages = self.run(4 ..< 10) { _ in last }
+        XCTAssertEqual(self.hosts(.stop, messages).first ?? 0, 7, accuracy: 0.03)
+        XCTAssertEqual(self.hosts(.noteOn(73), messages).count, 1)
+        XCTAssertTrue(self.timeline.isIdle)
+
+        let again = self.run(10 ..< 12) { self.moment(deck, $0, holds: false) }
+        XCTAssertEqual(self.hosts(.noteOff(73), again).first ?? 0, 10, accuracy: 0.03)
+        XCTAssertEqual(self.hosts(.start, again).count, 1)
+    }
 }

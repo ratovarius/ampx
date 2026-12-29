@@ -15,6 +15,9 @@ final class FakeRekordboxInput: RekordboxInput {
         var start = 0.0
         var fails = false
         var stops = 0
+        /// Listing the files never answers, also not when cancelled.
+        var hangs = false
+        var hanging: [CheckedContinuation<Void, Never>] = []
     }
 
     let state = OSAllocatedUnfairLock(initialState: State())
@@ -37,8 +40,20 @@ final class FakeRekordboxInput: RekordboxInput {
         self.state.withLock { $0.version }
     }
 
+    /// Lets go of what hangs.
+    func release() {
+        self.state.withLock { state in
+            state.hangs = false
+            defer { state.hanging = [] }
+            return state.hanging
+        }.forEach { $0.resume() }
+    }
+
     func openFiles() async throws -> [RekordboxOpenFile] {
-        self.state.withLock { $0.files }
+        if self.state.withLock({ $0.hangs }) {
+            await withCheckedContinuation { continuation in self.state.withLock { $0.hanging.append(continuation) } }
+        }
+        return self.state.withLock { $0.files }
     }
 
     func latest() async throws -> (samples: [Float], host: Double)? {

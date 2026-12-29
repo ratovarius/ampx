@@ -2,6 +2,9 @@ import Foundation
 
 /// What AmpX hears from rekordbox. The lights and the Rekordbox window both read this one state.
 struct RekordboxFollowStatus: Equatable, Sendable {
+    /// A status comes four times a second. After this long without one, the lights stop as in a pause.
+    private static let goodFor = 3.0
+
     enum Phase: Equatable, Sendable {
         /// `closed`: rekordbox isn't running. `paused`: silence.
         case off, closed, paused, searching, following, holding
@@ -56,7 +59,9 @@ struct RekordboxFollowStatus: Equatable, Sendable {
         status.phase = .planned
         status.now = deck
         let clock = MixClock(status: status, fileTime: self.time(at: host), rate: self.rate)
-        return LightsMoment(transport: .playing, clock: clock, host: host, holds: self.phase == .holding)
+        return LightsMoment(
+            transport: .playing, clock: clock, host: host, holds: self.phase == .holding, goodUntil: self.host + Self.goodFor
+        )
     }
 
     private static let unknown = AutomixStatus.Deck(

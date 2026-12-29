@@ -23,6 +23,8 @@ struct LightsMoment: Equatable, Sendable {
     let host: Double
     /// The place is a guess, so the look must not change and nothing may strobe. The beat goes on.
     var holds = false
+    /// From then on nobody knows whether it still plays.
+    var goodUntil = Double.infinity
 
     /// The host time at which the live track reaches `fileTime`.
     fileprivate func host(at fileTime: Double, _ clock: MixClock) -> Double {
@@ -113,6 +115,8 @@ struct LightsTimeline: Sendable {
 
     /// Everything due up to `host + lookahead` and not sent yet, in time order.
     mutating func advance(to host: Double, _ moment: LightsMoment) -> [LightsMessage] {
+        let isOld = moment.transport == .playing && host >= moment.goodUntil
+        let moment = isOld ? LightsMoment(transport: .paused, clock: nil, host: host) : moment
         var messages: [LightsMessage] = []
         let limit = host + Self.lookahead
         self.transport = moment.transport

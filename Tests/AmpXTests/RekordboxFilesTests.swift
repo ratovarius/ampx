@@ -27,4 +27,38 @@ final class RekordboxFilesTests: XCTestCase {
         let files = try await RekordboxFilesClient().openFiles()
         XCTAssertTrue(files.allSatisfy { $0.path.hasPrefix("/") && !$0.bookmark.isEmpty })
     }
+
+    /// Takes the question and never answers.
+    private final class SilentService: NSObject, RekordboxFilesProtocol, NSXPCListenerDelegate, @unchecked Sendable {
+        private var replies: [@Sendable ([String: Data]) -> Void] = []
+
+        func openFiles(reply: @escaping @Sendable ([String: Data]) -> Void) {
+            self.replies.append(reply)
+        }
+
+        func listener(_: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+            connection.exportedInterface = NSXPCInterface(with: RekordboxFilesProtocol.self)
+            connection.exportedObject = self
+            connection.resume()
+            return true
+        }
+    }
+
+    func testAServiceThatDoesNotAnswerIsGivenUp() async {
+        let service = SilentService(), listener = NSXPCListener.anonymous()
+        listener.delegate = service
+        listener.resume()
+        defer { listener.invalidate() }
+        let endpoint = listener.endpoint
+        let client = RekordboxFilesClient(timeout: .milliseconds(100)) { NSXPCConnection(listenerEndpoint: endpoint) }
+        let failed = expectation(description: "gave up")
+        Task {
+            do {
+                _ = try await client.openFiles()
+            } catch {
+                failed.fulfill()
+            }
+        }
+        await self.fulfillment(of: [failed], timeout: 2)
+    }
 }

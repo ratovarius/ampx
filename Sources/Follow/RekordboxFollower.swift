@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Playback ▸ Follow rekordbox: while on, finds out what rekordbox plays (follow rekordbox spec).
 @MainActor
@@ -33,10 +34,11 @@ final class RekordboxFollower {
         }
     }
 
-    /// Stops listening before AmpX quits; the setting stays.
-    func shutDown() async {
+    /// Stops listening before AmpX quits; the setting stays. A call into Core Audio or the service that hangs never blocks
+    /// Quit.
+    func shutDown(timeout: Duration = .seconds(2)) async {
         self.stop()
-        await self.running?.value
+        await wait(for: self.running, atMost: timeout)
     }
 
     private func start() {
@@ -68,18 +70,45 @@ extension RekordboxFollower {
     }
 }
 
+/// What a tap on rekordbox hears.
+protocol RekordboxSound: Sendable {
+    var latest: (samples: [Float], host: Double)? { get }
+    /// False when rekordbox's output changed or went away.
+    var isCurrent: Bool { get }
+    func stop()
+}
+
 /// The real rekordbox: its process, its open files through AmpX's service, and a tap on its output.
 actor LiveRekordboxInput: RekordboxInput {
     private static let bundleID = "com.pioneerdj.rekordboxdj"
 
-    private var tap: RekordboxTap?
+    /// Buffers come all the time, also while rekordbox is silent. Without them the tap is dead, and Core Audio doesn't say so.
+    private static let quietAfter = 2.0
+    /// Between two tries, unless there was sound since the first.
+    private static let retryAfter = 3.0
 
-    private var application: NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first { !$0.isTerminated }
+    private let time: @Sendable () -> Double
+    private let makeTap: @Sendable () throws -> (any RekordboxSound)?
+    private var tap: (any RekordboxSound)?
+    private var madeAt = -Double.infinity
+    private var nextTry = -Double.infinity
+
+    init(
+        time: @escaping @Sendable () -> Double = { CACurrentMediaTime() },
+        makeTap: @escaping @Sendable () throws -> (any RekordboxSound)? = {
+            try LiveRekordboxInput.application.map { try RekordboxTap(pid: $0.processIdentifier) }
+        }
+    ) {
+        self.time = time
+        self.makeTap = makeTap
+    }
+
+    private static var application: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first { !$0.isTerminated }
     }
 
     func version() -> String? {
-        guard let application = self.application else { return nil }
+        guard let application = Self.application else { return nil }
         let bundle = application.bundleURL.flatMap(Bundle.init(url:))
         return bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
@@ -90,11 +119,20 @@ actor LiveRekordboxInput: RekordboxInput {
 
     func latest() throws -> (samples: [Float], host: Double)? {
         if let tap = self.tap, tap.isCurrent {
-            return tap.latest
+            let latest = tap.latest
+            if self.time() - (latest?.host ?? self.madeAt) < Self.quietAfter {
+                self.nextTry = latest == nil ? self.nextTry : -.infinity
+                return latest
+            }
         }
+        guard self.time() >= self.nextTry else { return nil }
         self.stop()
-        guard let application = self.application else { return nil }
-        self.tap = try RekordboxTap(pid: application.processIdentifier)
+        defer {
+            // Making one takes up to 2 s.
+            self.madeAt = self.time()
+            self.nextTry = self.madeAt + Self.retryAfter
+        }
+        self.tap = try self.makeTap()
         return nil
     }
 

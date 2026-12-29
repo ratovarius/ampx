@@ -4,13 +4,15 @@ import os
 
 /// Listens to the first two channels, the master, of rekordbox's output (follow rekordbox spec § How it works, 3). The
 /// headphones are on channels 3 and 4. rekordbox stays audible, and nothing is stored.
-final class RekordboxTap: Sendable {
+final class RekordboxTap: RekordboxSound {
     struct Failure: Error {
         let status: OSStatus
     }
 
     /// What the tap was made for.
     private struct Output: Equatable {
+        /// Another one after the controller was unplugged, with the same `uid`.
+        let device: AudioObjectID
         let uid: String
         let sampleRate: Double
         let channels: Int
@@ -93,11 +95,11 @@ final class RekordboxTap: Sendable {
             throw Failure(status: kAudioDeviceUnsupportedFormatError)
         }
 
+        // Without the auto-start key, with which AudioDeviceStart can wait for ever for rekordbox's first sound.
         let device: [String: Any] = [
             kAudioAggregateDeviceNameKey: "AmpX listens to rekordbox",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceTapListKey: [
                 [kAudioSubTapUIDKey: description.uuid.uuidString, kAudioSubTapDriftCompensationKey: true],
             ],
@@ -132,7 +134,9 @@ final class RekordboxTap: Sendable {
                 guard device.read(kAudioDevicePropertyDeviceUID, into: &uid) == noErr, let uid,
                       device.read(kAudioDevicePropertyNominalSampleRate, into: &sampleRate) == noErr
                 else { return nil }
-                return Output(uid: uid.takeRetainedValue() as String, sampleRate: sampleRate, channels: device.outputChannels)
+                return Output(
+                    device: device, uid: uid.takeRetainedValue() as String, sampleRate: sampleRate, channels: device.outputChannels
+                )
             }
         return outputs.dropFirst().reduce(outputs.first) { best, output in
             output.channels > best?.channels ?? 0 ? output : best

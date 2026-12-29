@@ -76,6 +76,7 @@ final class RekordboxFollowerTests: XCTestCase {
         let moment = try XCTUnwrap(status.moment(at: status.host + 1))
         XCTAssertEqual(moment.transport, .playing)
         XCTAssertFalse(moment.holds)
+        XCTAssertEqual(moment.goodUntil, status.host + 3)
         XCTAssertEqual(moment.clock?.fileTime ?? 0, 37, accuracy: 0.03)
         XCTAssertNotNil(moment.clock?.status.live?.grid)
     }
@@ -316,5 +317,76 @@ final class RekordboxFollowerTests: XCTestCase {
         await follower.shutDown()
         XCTAssertEqual(input.state.withLock { $0.stops }, 1)
         XCTAssertTrue(defaults.bool(forKey: RekordboxFollower.settingsKey), "quitting keeps the setting")
+    }
+
+    /// Quit waits for this.
+    @MainActor
+    func testShutDownDoesNotWaitForACallThatHangs() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let input = FakeRekordboxInput(time: { CACurrentMediaTime() })
+        input.set { $0.hangs = true }
+        let follower = RekordboxFollower(defaults: defaults, input: input, lookup: self.fixture.lookup)
+        follower.toggle()
+        await self.wait("the call") { !input.state.withLock { $0.hanging.isEmpty } }
+        let ended = expectation(description: "shut down")
+        Task {
+            await follower.shutDown(timeout: .milliseconds(100))
+            ended.fulfill()
+        }
+        await self.fulfillment(of: [ended], timeout: 2)
+        input.release()
+    }
+
+    // MARK: - The tap
+
+    private final class FakeTap: RekordboxSound {
+        let last: OSAllocatedUnfairLock<Double?>
+        let isStopped = OSAllocatedUnfairLock(initialState: false)
+
+        init(last: Double?) {
+            self.last = OSAllocatedUnfairLock(initialState: last)
+        }
+
+        var latest: (samples: [Float], host: Double)? {
+            self.last.withLock { $0 }.map { ([0], $0) }
+        }
+
+        var isCurrent: Bool {
+            true
+        }
+
+        func stop() {
+            self.isStopped.withLock { $0 = true }
+        }
+    }
+
+    /// Core Audio can stop calling without an error, with the same device there.
+    func testATapThatGoesQuietIsMadeAgain() async throws {
+        let time = self.time, made = OSAllocatedUnfairLock(initialState: [FakeTap]())
+        let input = LiveRekordboxInput(time: { time.withLock { $0 } }, makeTap: {
+            let tap = FakeTap(last: made.withLock { $0.isEmpty } ? 1000 : nil)
+            made.withLock { $0.append(tap) }
+            return tap
+        })
+        for (now, count) in [(1000.0, 1), (1001.5, 1), (1002.5, 2), (1003.5, 2), (1005, 2), (1005.75, 3)] {
+            time.withLock { $0 = now }
+            _ = try await input.latest()
+            XCTAssertEqual(made.withLock { $0.count }, count, "at \(now)")
+        }
+        XCTAssertEqual(made.withLock { $0.map { $0.isStopped.withLock { $0 } } }, [true, true, false])
+        await input.stop()
+    }
+
+    func testAFailingTapIsNotTriedFourTimesASecond() async {
+        let time = self.time, tries = OSAllocatedUnfairLock(initialState: 0)
+        let input = LiveRekordboxInput(time: { time.withLock { $0 } }, makeTap: {
+            tries.withLock { $0 += 1 }
+            throw FakeRekordboxInput.NoOutput()
+        })
+        for _ in 0 ..< 24 {
+            time.withLock { $0 += 0.25 }
+            _ = try? await input.latest()
+        }
+        XCTAssertEqual(tries.withLock { $0 }, 2, "in 6 s")
     }
 }
