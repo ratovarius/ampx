@@ -35,13 +35,13 @@ struct MixGrid: Equatable, Sendable {
     }
 
     func time(ofBeat index: Int) -> Double {
-        let segment = self.segments.last { $0.firstBeat <= index } ?? self.segments[0]
+        let segment = self.lastSegment { $0.firstBeat <= index }
         return segment.start + Double(index - segment.firstBeat) * 60 / segment.bpm
     }
 
     /// The time of a fractional beat index.
     func time(ofBeat beat: Double) -> Double {
-        let segment = self.segments.last { Double($0.firstBeat) <= beat } ?? self.segments[0]
+        let segment = self.lastSegment { Double($0.firstBeat) <= beat }
         return segment.start + (beat - Double(segment.firstBeat)) * 60 / segment.bpm
     }
 
@@ -75,6 +75,21 @@ struct MixGrid: Equatable, Sendable {
     }
 
     private func segment(at time: Double) -> Segment {
-        self.segments.last { $0.start <= time } ?? self.segments[0]
+        self.lastSegment { $0.start <= time }
+    }
+
+    /// The last segment that `isBefore` holds for, or the first one. Binary search: a grid can have hundreds, and the
+    /// suggestions plan hundreds of mixes at once.
+    private func lastSegment(where isBefore: (Segment) -> Bool) -> Segment {
+        var low = 0, high = self.segments.count
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if isBefore(self.segments[middle]) {
+                low = middle
+            } else {
+                high = middle
+            }
+        }
+        return self.segments[low]
     }
 }

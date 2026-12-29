@@ -140,7 +140,7 @@ final class MixFeaturesTests: XCTestCase {
         var generator = SystemRandomNumberGenerator()
         let tracks = Dictionary(uniqueKeysWithValues: rows.prefix(2400).map { row in
             let sound = (0 ..< RekordboxSoundAnalysis.soundCount).map { _ in Float.random(in: -1 ... 1, using: &generator) }
-            return (row.id, MixFeatures(sound: sound, grid: grid, phrases: nil, vocals: nil))
+            return (row.id, MixFeatures(sound: sound, grid: grid, phrases: nil, vocals: [VocalStretch(start: 0, end: 400)]))
         })
         let set = MixFeatureSet(tracks: tracks)
         let index = MixFeatureIndex(changes: AsyncStream { $0.finish() }) { set }
@@ -152,8 +152,43 @@ final class MixFeaturesTests: XCTestCase {
             let result = await index.matches(reference: rows[0], tempo: 126, rows: rows, settings: AutomixSettings())
             fastest = min(fastest, ContinuousClock.now - start)
             XCTAssertGreaterThan(result.matches.count, 1000)
+            XCTAssertGreaterThan(result.matches.count(where: \.vocalsClash), 100)
         }
-        XCTAssertLessThan(fastest, .milliseconds(50))
+        XCTAssertLessThan(fastest, .milliseconds(50), "\(fastest)")
         await index.stop()
+    }
+
+    // MARK: - Vocals
+
+    private func row(_ title: String, bpm: Double = 128) -> LibraryRow {
+        LibraryRow(
+            id: UUID(), rootID: UUID(), url: URL(fileURLWithPath: "/Music/\(title).mp3"), title: title, artist: "Artist",
+            album: "", albumArtist: "", genre: "Techno", trackNumber: nil, duration: 375, fileSize: 1,
+            bpm: bpm, musicalKey: nil, camelotKey: "8A", bitrate: 0, bitrateIsDerived: false, codec: "mp3", isAvailable: true,
+            searchKey: title, tempoSpread: 0
+        )
+    }
+
+    private func singing(_ stretch: ClosedRange<Double>?) -> MixFeatures {
+        MixFeatures(
+            sound: nil, grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: 128, meter: "4/4", beat: 1)], duration: 375),
+            phrases: nil, vocals: stretch.map { [VocalStretch(start: $0.lowerBound, end: $0.upperBound)] }
+        )
+    }
+
+    /// Better mixes spec § Clashes in the list.
+    func testTagsAPairThatClashesEvenAfterMoving() {
+        let reference = self.row("ref"), singer = self.row("singer"), silent = self.row("silent"), unknown = self.row("unknown")
+        func clashing(_ stretch: ClosedRange<Double>?) -> [String] {
+            let features = MixFeatureSet(tracks: [
+                reference.id: self.singing(stretch), singer.id: self.singing(0 ... 60), silent.id: self.singing(300 ... 370),
+            ])
+            let result = MixesWell.matches(reference: reference, tempo: 128, rows: [singer, silent, unknown], features: features)
+            XCTAssertEqual(result.matches.filter(\.vocalsClash).map { $0.tags.last }, result.matches.filter(\.vocalsClash).map { _ in "VOCALS" })
+            return result.matches.filter { $0.tags.contains("VOCALS") }.map(\.row.title)
+        }
+        XCTAssertEqual(clashing(0 ... 375), ["singer"])
+        XCTAssertEqual(clashing(335 ... 350), [], "moving clears it")
+        XCTAssertEqual(clashing(nil), [])
     }
 }

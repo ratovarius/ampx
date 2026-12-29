@@ -314,11 +314,16 @@ final class AutomixCoordinator: ObservableObject {
             }
             return
         }
+        let position = self.deck.liveEffectiveState()?.fileTime ?? 0
         let queued = Set(self.playlist.tracks.compactMap(\.url))
         let removed = self.playlist.removedAutoURLs
         let excluded = self.playedRowIDs.union(pool.filter { removed.contains($0.url) || queued.contains($0.url) }.map(\.id))
         guard self.playlist.nextTrackIndex() == nil,
-              let pick = MixesWell.nextPick(reference: reference, tempo: tempo, pool: pool, excluded: excluded, features: features)
+              let pick = MixesWell.nextPick(
+                  reference: reference, tempo: tempo, pool: pool, excluded: excluded, features: features,
+                  // At rate 1: the track eases back to its own tempo before its mix-out.
+                  clashes: { features.clashes(reference, $0, outgoingRate: 1, position: position, settings: now) }
+              )
         else { return }
         // Playlist continuity: a restored AUTO track stays playable through its library root's bookmark.
         await library.registerRoot(of: pick)

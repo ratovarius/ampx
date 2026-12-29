@@ -44,6 +44,27 @@ struct MixFeatureSet: Sendable {
         guard let first = self.directions[a], let second = self.directions[b] else { return nil }
         return vDSP.dot(first, second)
     }
+
+    /// Whether Automix would mix the two with both singing at once.
+    func clashes(
+        _ outgoing: LibraryRow,
+        _ incoming: LibraryRow,
+        outgoingRate: Double,
+        position: Double,
+        settings: AutomixSettings
+    ) -> Bool {
+        guard let a = self.track(outgoing), let b = self.track(incoming) else { return false }
+        return MixPoints.plan(outgoing: a, incoming: b, outgoingRate: outgoingRate, outgoingPosition: position, settings: settings)?
+            .vocals == .overlap
+    }
+
+    /// nil when it has no vocals.
+    private func track(_ row: LibraryRow) -> AutomixTrack? {
+        guard let features = self.tracks[row.id], let vocals = features.vocals, !vocals.isEmpty else { return nil }
+        return AutomixTrack(
+            duration: row.duration, trackClass: row.trackClass, grid: features.grid, phrases: features.phrases, vocals: vocals
+        )
+    }
 }
 
 /// Keeps the library's features in memory for the suggestions. Reads the store in contexts of its own, when the library
@@ -87,8 +108,8 @@ actor MixFeatureIndex {
         return self.set ?? .empty
     }
 
-    func matches(reference: LibraryRow, tempo: Double, rows: [LibraryRow], settings _: AutomixSettings) async -> MixesWellResult {
-        await MixesWell.matches(reference: reference, tempo: tempo, rows: rows, features: self.current())
+    func matches(reference: LibraryRow, tempo: Double, rows: [LibraryRow], settings: AutomixSettings) async -> MixesWellResult {
+        await MixesWell.matches(reference: reference, tempo: tempo, rows: rows, features: self.current(), settings: settings)
     }
 
     private func reload() {

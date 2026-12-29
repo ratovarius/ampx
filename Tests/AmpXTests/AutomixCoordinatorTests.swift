@@ -135,6 +135,28 @@ final class AutomixCoordinatorTests: XCTestCase {
         XCTAssertEqual(self.playlist.tracks.last?.url, alike.url)
     }
 
+    func testAutoAddSkipsAClashingTrack() async throws {
+        self.settings.settings.continueWithMixesWell = true
+        let near = self.row("Near"), alike = self.row("Alike", bpm: 131)
+        self.library.poolRows = [near, alike]
+        let live = try XCTUnwrap(try self.library.tracks[XCTUnwrap(self.a.url)]?.row)
+        func features(_ sound: [Float], bpm: Double = 128, sings: Bool) -> MixFeatures {
+            MixFeatures(
+                sound: sound, grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: 375),
+                phrases: nil, vocals: sings ? [VocalStretch(start: 0, end: 375)] : []
+            )
+        }
+        for (nearSings, pick) in [(false, near), (true, alike)] {
+            self.library.mixFeatures = MixFeatureSet(tracks: [
+                live.id: features([1, 0], sings: true), alike.id: features([1, 0], bpm: 131, sings: true),
+                near.id: features([-1, 0], sings: nearSings),
+            ])
+            self.playlist.clearPlaylist()
+            await self.start([Track(title: "A", artist: "Artist", duration: 375, url: self.a.url)], at: 1)
+            XCTAssertEqual(self.playlist.tracks.last?.url, pick.url)
+        }
+    }
+
     func testContinuationOffOrRepeatOnNeverPicks() async {
         self.library.poolRows = [self.row("Pick")]
         await self.start([self.a], at: 1)
