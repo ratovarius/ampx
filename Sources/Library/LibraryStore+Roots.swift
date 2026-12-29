@@ -80,7 +80,7 @@ extension LibraryStore {
         try self.markUnavailable(id: token.rootID)
     }
 
-    /// Scan step 0: resolve (refreshing stale data), confirm the folder exists and access starts, and save
+    /// Scan step 0: resolve (refreshing a stale or plain bookmark), confirm the folder exists and access starts, and save
     /// availability. Failure saves `isAvailable = false` and throws `unavailableRoot`.
     func resolveRoot(token: LibraryScanToken) throws -> LibraryRootSnapshot {
         guard self.activeTokens[token.rootID] == token else { throw LibraryStoreError.revokedToken }
@@ -93,7 +93,8 @@ extension LibraryStore {
             throw LibraryStoreError.unavailableRoot
         }
 
-        let refreshed = resolved.isStale ? self.dependencies.bookmarks.refresh(resolved.url, resolved.usesSecurityScope) : nil
+        let refreshed = resolved.isStale || !resolved.usesSecurityScope
+            ? self.dependencies.bookmarks.refresh(resolved.url, resolved.usesSecurityScope) : nil
         let path = Self.canonical(resolved.url).path
         try self.commit(token) {
             var changed = false

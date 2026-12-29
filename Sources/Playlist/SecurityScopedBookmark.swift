@@ -43,8 +43,13 @@ enum SecurityScopedBookmark {
         }
     }
 
+    /// Security-scoped whenever possible: a plain bookmark's access ends when the Mac restarts, so it never replaces a
+    /// security-scoped one.
     static func refreshedData(for url: URL, usesSecurityScope: Bool) -> Data? {
-        try? self.makeData(for: url, usesSecurityScope: usesSecurityScope)
+        if let data = try? self.makeData(for: url) {
+            return data
+        }
+        return usesSecurityScope ? nil : try? self.makeData(for: url, usesSecurityScope: false)
     }
 
     private static func creationOptions(usesSecurityScope: Bool) -> URL.BookmarkCreationOptions {

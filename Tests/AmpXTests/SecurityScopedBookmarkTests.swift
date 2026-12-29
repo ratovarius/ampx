@@ -49,6 +49,16 @@ final class SecurityScopedBookmarkTests: XCTestCase {
         XCTAssertFalse(resolved.isStale)
     }
 
+    /// A plain bookmark's access ends when the Mac restarts.
+    func testRefreshReplacesAPlainBookmarkWithASecurityScopedOne() throws {
+        let folder = try self.makeFolder("Plain")
+        let plain = try SecurityScopedBookmark.makeData(for: folder, usesSecurityScope: false)
+        XCTAssertEqual(SecurityScopedBookmark.resolve(plain)?.usesSecurityScope, false)
+
+        let refreshed = try XCTUnwrap(SecurityScopedBookmark.refreshedData(for: folder, usesSecurityScope: false))
+        XCTAssertEqual(SecurityScopedBookmark.resolve(refreshed)?.usesSecurityScope, true)
+    }
+
     private func makeFolder(_ name: String) throws -> URL {
         let url = self.directory.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
