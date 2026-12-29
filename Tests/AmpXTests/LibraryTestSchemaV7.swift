@@ -2,10 +2,10 @@
 import Foundation
 import SwiftData
 
-/// Test-only V6 (spec: "Schema versioning"): the shipped V5 plus one optional field, reached by a custom stage
-/// whose `didMigrate` stamps `schemaVersion = 6`. Never shipped; proves a store can move past the newest shipped schema.
-enum LibraryTestSchemaV6: VersionedSchema {
-    static let versionIdentifier = Schema.Version(6, 0, 0)
+/// Test-only V7 (spec: "Schema versioning"): the shipped V6 plus one optional field, reached by a custom stage
+/// whose `didMigrate` stamps `schemaVersion = 7`. Never shipped; proves a store can move past the newest shipped schema.
+enum LibraryTestSchemaV7: VersionedSchema {
+    static let versionIdentifier = Schema.Version(7, 0, 0)
     static var models: [any PersistentModel.Type] {
         [LibraryRoot.self, LibraryTrack.self, RekordboxSource.self]
     }
@@ -81,13 +81,19 @@ enum LibraryTestSchemaV6: VersionedSchema {
         var tagsWrittenHash: Data?
         var rekordboxRating: Int?
         var rekordboxEntry: Data?
+        var vocals: Data?
+        var vocalsStamp: Data?
+        var sound: Data?
+        var soundStamp: Data?
+        var rekordboxGain: Double?
+        var rekordboxPeak: Double?
         var testOnlyField: String?
 
         init(id: UUID, rootID: UUID, relativePath: String, title: String, artist: String) {
             self.id = id
             self.rootID = rootID
             self.relativePath = relativePath
-            self.schemaVersion = 6
+            self.schemaVersion = 7
             self.title = title
             self.artist = artist
             self.album = ""
@@ -126,18 +132,18 @@ enum LibraryTestSchemaV6: VersionedSchema {
 
     enum MigrationPlan: SchemaMigrationPlan {
         static var schemas: [any VersionedSchema.Type] {
-            LibraryMigrationPlan.schemas + [LibraryTestSchemaV6.self]
+            LibraryMigrationPlan.schemas + [LibraryTestSchemaV7.self]
         }
 
         static var stages: [MigrationStage] {
             LibraryMigrationPlan.stages + [
                 .custom(
-                    fromVersion: LibrarySchemaV5.self,
-                    toVersion: LibraryTestSchemaV6.self,
+                    fromVersion: LibrarySchemaV6.self,
+                    toVersion: LibraryTestSchemaV7.self,
                     willMigrate: nil,
                     didMigrate: { context in
-                        for track in try context.fetch(FetchDescriptor<LibraryTestSchemaV6.LibraryTrack>()) {
-                            track.schemaVersion = 6
+                        for track in try context.fetch(FetchDescriptor<LibraryTestSchemaV7.LibraryTrack>()) {
+                            track.schemaVersion = 7
                         }
                         try context.save()
                     }
@@ -147,7 +153,7 @@ enum LibraryTestSchemaV6: VersionedSchema {
     }
 
     static func makeContainer(url: URL) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: LibraryTestSchemaV6.self)
+        let schema = Schema(versionedSchema: LibraryTestSchemaV7.self)
         return try ModelContainer(
             for: schema,
             migrationPlan: MigrationPlan.self,

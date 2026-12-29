@@ -164,7 +164,3 @@ enum LibrarySchemaV5: VersionedSchema {
         }
     )
 }
-
-typealias LibraryRoot = LibrarySchemaV5.LibraryRoot
-typealias LibraryTrack = LibrarySchemaV5.LibraryTrack
-typealias RekordboxSource = LibrarySchemaV5.RekordboxSource

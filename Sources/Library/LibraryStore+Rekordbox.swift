@@ -15,6 +15,12 @@ struct RekordboxSyncToken: Hashable, Sendable {
     fileprivate let relocations: Int
 }
 
+/// Packed as stored in `LibraryTrack`.
+struct LibraryMixData: Sendable {
+    let beatGrid, phrases, vocals: Data?
+    let level: RekordboxLevel?
+}
+
 struct RekordboxSourceSnapshot: Sendable, Equatable {
     let rootID: UUID
     let fileName: String
@@ -171,15 +177,19 @@ extension LibraryStore {
         return roots
     }
 
-    /// Each row's stored phrase stamp (JSON `RekordboxFileStamp` of its `.EXT`), for rows that have one.
-    /// A row's packed beatgrid and phrases, for Automix's mix points.
-    func mixData(rowID: UUID) throws -> (beatGrid: Data?, phrases: Data?) {
+    /// What rekordbox knows about a row, for Automix.
+    func mixData(rowID: UUID) throws -> LibraryMixData? {
         var descriptor = FetchDescriptor<LibraryTrack>(predicate: #Predicate { $0.id == rowID })
         descriptor.fetchLimit = 1
-        let track = try self.modelContext.fetch(descriptor).first
-        return (track?.beatGrid, track?.phrases)
+        return try self.modelContext.fetch(descriptor).first.map { track in
+            LibraryMixData(
+                beatGrid: track.beatGrid, phrases: track.phrases, vocals: track.vocals,
+                level: track.rekordboxGain.flatMap { gain in track.rekordboxPeak.map { RekordboxLevel(gain: gain, peak: $0) } }
+            )
+        }
     }
 
+    /// Each row's stored phrase stamp (JSON `RekordboxFileStamp` of its `.EXT`), for rows that have one.
     func phraseStamps() throws -> [UUID: Data] {
         var stamps: [UUID: Data] = [:]
         for track in try self.modelContext.fetch(FetchDescriptor<LibraryTrack>()) {
