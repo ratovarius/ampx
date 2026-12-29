@@ -109,12 +109,6 @@ struct HelpPart {
         HelpPart(
             "automix", "Shows or hides the Automix window. Green when Automix is on, and it blinks during a mix.", labelled("Automix")
         ),
-        HelpPart(
-            "Waveform",
-            "The whole track. The white line is now: click or drag to move. With rekordbox's analysis, yellow triangles are drops you can "
-                + "click and white lines below are vocals. Right-click to choose the colours.",
-            labelled("Position")
-        ),
         HelpPart("Clock", "Time played. Click it to see the time left.", keys: "⌘ T", kind(TimeDisplayView.self)),
         HelpPart(
             "Mini visualizer",
@@ -200,8 +194,8 @@ struct HelpPart {
         HelpPart("Auto-add", "When the Playlist ends, adds a track that mixes well.", labelled("Auto-add")),
         HelpPart(
             "The two tracks",
-            "The playing track is green and the next one is blue. The white line is now, "
-                + "and the amber line is where the bass changes over. Yellow triangles are drops and white lines below are vocals.",
+            "The playing track is above the next one. The white line is now, amber is where the bass changes over, "
+                + "triangles are drops, lines below are vocals. Click to jump, right-click for colours.",
             kind(AutomixWaveformView.self)
         ),
         HelpPart(

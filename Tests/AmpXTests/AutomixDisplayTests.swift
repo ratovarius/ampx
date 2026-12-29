@@ -2,10 +2,19 @@
 import AppKit
 import XCTest
 
+private final class SeekingPlayer: AudioPlayer {
+    private(set) var seeks: [TimeInterval] = []
+
+    override func seek(to time: TimeInterval) {
+        self.seeks.append(time)
+    }
+}
+
 /// Automix window spec § Display: when the views draw, and what they look like.
 @MainActor
 final class AutomixDisplayTests: XCTestCase {
-    private var player: AudioPlayer!
+    private var player: SeekingPlayer!
+    private var defaults: UserDefaults!
     private var settings: AutomixSettingsStore!
     private var content: AutomixModuleContent!
     private var compact: AutomixCompactContent!
@@ -19,7 +28,10 @@ final class AutomixDisplayTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        self.player = AudioPlayer()
+        self.player = SeekingPlayer()
+        let suite = "AutomixDisplayTests.\(UUID().uuidString)"
+        self.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        self.addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         self.settings = AutomixSettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         self.settings.settings.enabled = true
         self.coordinator = AutomixCoordinator(
@@ -32,7 +44,8 @@ final class AutomixDisplayTests: XCTestCase {
         )
         let skin = ClassicModernSkin()
         self.content = AutomixModuleContent(
-            skin: skin, audioPlayer: self.player, waveforms: WaveformStore { Self.peaks(isFirst: $0.lastPathComponent == "A.mp3") }
+            skin: skin, audioPlayer: self.player, waveforms: WaveformStore { Self.peaks(isFirst: $0.lastPathComponent == "A.mp3") },
+            palettes: AutomixWaveformPaletteStore(defaults: self.defaults)
         )
         self.compact = AutomixCompactContent(skin: skin, audioPlayer: self.player)
         self.content.coordinator = self.coordinator
@@ -338,6 +351,129 @@ final class AutomixDisplayTests: XCTestCase {
         self.assertColor(pixel(drop + 1.75, 67.5), 255, 210, 26, "a whole triangle under the label")
     }
 
+    // MARK: - Clicks and colors
+
+    private func click(_ point: CGPoint) throws {
+        let view = self.content.waveformView
+        try view.mouseDown(with: XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: self.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )))
+    }
+
+    func testClicksSeekThePlayingTrack() throws {
+        let view = self.content.waveformView
+        var seeks: [Double] = []
+        view.onSeek = { seeks.append($0) }
+        try self.click(CGPoint(x: 200, y: 40))
+        XCTAssertEqual(seeks, [], "nothing is shown yet")
+        let status = self.status()
+        let start = try XCTUnwrap(status.plan?.outgoingStart)
+        let clock = self.clock(status, secondsToMix: 40)
+        view.show(clock, at: 0)
+        let picture = AutomixPicture(clock: clock, width: 451, playheadX: 95, ahead: view.ahead)
+
+        try self.click(CGPoint(x: picture.x(mixTime: -20), y: 40))
+        try self.click(CGPoint(x: picture.x(mixTime: -20), y: 85))
+        try self.click(CGPoint(x: picture.x(mixTime: 4), y: 40))
+        try self.click(CGPoint(x: picture.x(mixTime: 4), y: 85))
+        try self.click(CGPoint(x: picture.x(mixTime: -20), y: 8))
+        XCTAssertEqual(seeks.count, 3, "not below the track, nor on its title")
+        for (seek, wanted) in zip(seeks, [start - 20, start - 15, start - 15]) {
+            XCTAssertEqual(seek, wanted, accuracy: 0.01)
+        }
+
+        view.show(self.clock(self.status(.mixing), secondsToMix: -5), at: 0)
+        try self.click(CGPoint(x: 300, y: 40))
+        XCTAssertEqual(seeks.count, 3, "a mix isn't cancelled by a click")
+    }
+
+    func testATriangleSeeksExactlyToItsDrop() throws {
+        let view = self.content.waveformView
+        var seeks: [Double] = []
+        view.onSeek = { seeks.append($0) }
+        var status = self.status()
+        status.now?.phrases = RekordboxPhraseAnalysis(
+            mood: 1, endBeat: 800, phrases: [.init(beat: 1, kind: .up), .init(beat: 601, kind: .chorus)]
+        )
+        let drop = try XCTUnwrap(status.now?.marks.drops.first)
+        let start = try XCTUnwrap(status.plan?.outgoingStart)
+        let clock = MixClock(status: status, fileTime: drop - 20, rate: 1)
+        view.show(clock, at: 0)
+        let picture = AutomixPicture(clock: clock, width: 451, playheadX: 95, ahead: view.ahead)
+        let x = picture.x(mixTime: drop - start)
+        try self.click(CGPoint(x: x + 3, y: 20))
+        try self.click(CGPoint(x: x + 3, y: 45))
+        XCTAssertEqual(seeks.count, 2)
+        XCTAssertEqual(try XCTUnwrap(seeks.first), drop, accuracy: 0.000_1)
+        XCTAssertGreaterThan(try XCTUnwrap(seeks.last), drop + 0.1, "below the triangle, the pointer counts")
+    }
+
+    func testTheWindowMovesThePlayer() throws {
+        let status = self.status()
+        self.content.waveformView.show(self.clock(status, secondsToMix: 40), at: 0)
+        try self.click(CGPoint(x: 95, y: 40))
+        XCTAssertEqual(self.player.seeks.count, 1)
+        XCTAssertEqual(try XCTUnwrap(self.player.seeks.first), try XCTUnwrap(status.plan?.outgoingStart) - 40, accuracy: 0.01)
+    }
+
+    func testThePaletteIsRemembered() {
+        let store = AutomixWaveformPaletteStore(defaults: self.defaults)
+        XCTAssertEqual(self.content.waveformView.palette, .shades)
+        self.content.waveformView.choose(.bands)
+        XCTAssertEqual(store.load(), .bands)
+        self.defaults.set("plaid", forKey: "automixWaveform.palette")
+        XCTAssertEqual(store.load(), .shades)
+        let forHelp = AutomixWaveformPaletteStore(defaults: nil)
+        forHelp.save(.bands)
+        XCTAssertEqual(forHelp.load(), .shades)
+    }
+
+    func testTheMenuAndVoiceOverChooseColors() throws {
+        let view = self.content.waveformView
+        func items() throws -> [NSMenuItem] {
+            try XCTUnwrap(view.menu).items
+        }
+        XCTAssertEqual(try items().map(\.title), ["Shades of Green and Blue", "Colors"])
+        XCTAssertEqual(try items().map(\.state), [.on, .off])
+        let colors = try items()[1]
+        XCTAssertTrue(try NSApp.sendAction(XCTUnwrap(colors.action), to: colors.target, from: colors))
+        XCTAssertEqual(view.palette, .bands)
+        XCTAssertEqual(try items().map(\.state), [.off, .on])
+
+        XCTAssertTrue(view.isAccessibilityElement())
+        let actions = try XCTUnwrap(view.accessibilityCustomActions())
+        XCTAssertEqual(actions.map(\.name), ["Waveforms: Shades of Green and Blue", "Waveforms: Colors"])
+        XCTAssertEqual(actions[0].handler?(), true)
+        XCTAssertEqual(view.palette, .shades)
+    }
+
+    func testColorsShowTheBandsOnBothTracks() async throws {
+        let view = self.content.waveformView
+        view.setEffectivelyVisible(true)
+        view.reducesMotion = { true }
+        // After the bass swap both tracks have a kick somewhere in view.
+        view.show(self.clock(self.status(.mixing), secondsToMix: -8 * 240 / 127.0 + 4), at: 0)
+        try await self.waitForWaveforms()
+        func amber(in rows: ClosedRange<Int>) throws -> Int {
+            let pixel = try self.pixels(view)
+            var count = 0
+            for x in stride(from: 100, to: 448, by: 1) {
+                for y in rows {
+                    let color = pixel(CGFloat(x) + 0.25, CGFloat(y) + 0.25)
+                    if color.redComponent > 0.9, (0.6 ... 0.76).contains(color.greenComponent), color.blueComponent < 0.2 {
+                        count += 1
+                    }
+                }
+            }
+            return count
+        }
+        let (before, belowBefore) = try (amber(in: 32 ... 44), amber(in: 78 ... 90))
+        view.choose(.bands)
+        XCTAssertGreaterThan(try amber(in: 32 ... 44), before + 100)
+        XCTAssertGreaterThan(try amber(in: 78 ... 90), belowBefore + 100)
+    }
+
     /// Writes each state to `$TMPDIR/automix-render/`, to compare with the design's pictures.
     func testRendersEveryState() async throws {
         var off = self.status(.off)
@@ -397,6 +533,14 @@ final class AutomixDisplayTests: XCTestCase {
         try AmpXCompactCaptureSupport.capture(self.module, scale: 2).write(to: folder.appendingPathComponent("7-moving.png"))
         waveform.show(clock, at: 13)
         try AmpXCompactCaptureSupport.capture(self.module, scale: 2).write(to: folder.appendingPathComponent("8-moved.png"))
+        waveform.choose(.bands)
+        for state in states.prefix(2) {
+            waveform.show(state.clock, at: 20)
+            waveform.show(state.clock, at: 30)
+            self.content.statusView.show(state.clock, at: 0)
+            try AmpXCompactCaptureSupport.capture(self.module, scale: 2)
+                .write(to: folder.appendingPathComponent("colors-\(state.name).png"))
+        }
         XCTAssertTrue(images.allSatisfy { $0.count > 2000 }, "\(images.map(\.count))")
     }
 }

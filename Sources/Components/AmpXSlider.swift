@@ -12,8 +12,6 @@ final class AmpXSlider: AmpXControlView {
         /// Vertical EQ slot tinted by the displayed value, with the shared key handle.
         case level
         case compact(AmpXTrackFill)
-        /// A picture of its own over the full bounds, from the displayed value's fraction. No handle.
-        case drawn((CGContext, Double) -> Void)
     }
 
     /// Thumb-center travel length centered on the track; `nil` keeps the thumb inside the track.
@@ -22,13 +20,7 @@ final class AmpXSlider: AmpXControlView {
     }
 
     var value: Double = 0 {
-        didSet {
-            // A drawn track moves by whole pixels, and playback sets the value on every tick.
-            if case .drawn = self.artwork, self.pixel(oldValue) == self.pixel(self.value) {
-                return
-            }
-            needsDisplay = true
-        }
+        didSet { needsDisplay = true }
     }
 
     var range: ClosedRange<Double> = 0 ... 1 {
@@ -40,10 +32,6 @@ final class AmpXSlider: AmpXControlView {
     }
 
     var onChange: ((Double) -> Void)?
-    /// Where a click at a point goes when not to the pointer.
-    var clickValue: ((CGPoint) -> Double?)?
-    /// Such a click, until the pointer has moved away from it.
-    private var markClick: CGPoint?
     var isVertical = false {
         didSet { needsDisplay = true }
     }
@@ -108,11 +96,6 @@ final class AmpXSlider: AmpXControlView {
         if sendChange {
             self.onChange?(clamped)
         }
-    }
-
-    private func pixel(_ value: Double) -> Int {
-        let scale = Double(self.trackRect.width * (self.window?.backingScaleFactor ?? 2))
-        return Int((AmpXControlMath.fraction(value: value, range: self.range) * scale).rounded())
     }
 
     // MARK: - Geometry shared by drawing and pointer mapping
@@ -225,8 +208,6 @@ final class AmpXSlider: AmpXControlView {
                 thumbStyle: thumbStyle,
                 skin: self.skin, context: context, backingScale: backingScale
             )
-        case let .drawn(draw):
-            draw(context, AmpXControlMath.fraction(value: self.displayValueOverride ?? self.value, range: self.range))
         }
 
         if !isEnabled {
@@ -249,20 +230,12 @@ final class AmpXSlider: AmpXControlView {
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
         self.isDragging = true
-        let point = convert(event.locationInWindow, from: nil)
-        let clicked = self.clickValue?(point)
-        self.markClick = clicked == nil ? nil : point
-        self.change(to: clicked ?? self.value(at: point))
+        self.updateValue(for: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard isEnabled, self.isDragging else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        if let markClick = self.markClick, abs(point.x - markClick.x) <= 4 {
-            return
-        }
-        self.markClick = nil
-        self.change(to: self.value(at: point))
+        self.updateValue(for: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with _: NSEvent) {
@@ -343,7 +316,8 @@ final class AmpXSlider: AmpXControlView {
         }
     }
 
-    private func change(to next: Double) {
+    private func updateValue(for point: CGPoint) {
+        let next = self.value(at: point)
         self.value = next
         self.onChange?(next)
         NSAccessibility.post(element: self, notification: .valueChanged)

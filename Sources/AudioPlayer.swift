@@ -453,7 +453,7 @@ class AudioPlayer: NSObject, ObservableObject {
         self.isPlaying = false
         self.currentTime = 0
         if track.url != self.currentTrack?.url {
-            // Unknown until the file is open; the last track's would put this one's marks in the wrong places.
+            // Unknown until the file is open; the last track's would be wrong.
             self.duration = 0
         }
         self.currentTrack = track

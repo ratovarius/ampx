@@ -11,8 +11,14 @@ final class AutomixWaveformView: AutomixDisplayView {
     private static let laneStep: CGFloat = 46
     private static let vocalLine: CGFloat = 39.5
     private static let playheadX: CGFloat = 95
+    /// From a lane's top, where a click can take a triangle.
+    private static let dropHeight: CGFloat = 8
 
     let waveforms: WaveformStore
+    /// A click, as a moment of the playing track.
+    var onSeek: ((TimeInterval) -> Void)?
+    private(set) var palette: AutomixWaveformPalette
+    private let palettes: AutomixWaveformPaletteStore
     var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     private(set) var clock: MixClock?
@@ -43,11 +49,25 @@ final class AutomixWaveformView: AutomixDisplayView {
         let glow: CGFloat
     }
 
-    init(skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore) {
+    init(
+        skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore,
+        palettes: AutomixWaveformPaletteStore = AutomixWaveformPaletteStore()
+    ) {
         self.waveforms = waveforms
+        self.palettes = palettes
+        self.palette = palettes.load()
         super.init(skin: skin, audioPlayer: audioPlayer)
         waveforms.onChange = { [weak self] in self?.needsDisplay = true }
-        self.setAccessibilityElement(false)
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.image)
+        self.setAccessibilityLabel("Automix waveforms")
+        self.setAccessibilityCustomActions(AutomixWaveformPalette.allCases.map { palette in
+            NSAccessibilityCustomAction(name: "Waveforms: \(palette.title)") { [weak self] in
+                self?.choose(palette)
+                return self != nil
+            }
+        })
+        self.updateMenu()
     }
 
     override func setEffectivelyVisible(_ value: Bool) {
@@ -56,9 +76,10 @@ final class AutomixWaveformView: AutomixDisplayView {
         self.updateWaveforms()
     }
 
+    /// Hidden, it finishes nothing new but keeps what it has.
     private func updateWaveforms() {
         let urls = [self.clock?.status.now?.url, self.clock?.status.next?.url].compactMap(\.self)
-        self.waveforms.keep(urls, for: .automix, isVisible: self.isVisible)
+        self.waveforms.keep(self.isVisible ? urls : urls.filter { self.waveforms.peaks(for: $0) != nil })
     }
 
     // MARK: - Motion
@@ -142,6 +163,24 @@ final class AutomixWaveformView: AutomixDisplayView {
         return value * value * (3 - 2 * value)
     }
 
+    // MARK: - Clicks
+
+    override func mouseDown(with event: NSEvent) {
+        let point = self.convert(event.locationInWindow, from: nil)
+        // While the next track moves up, its lane isn't settled.
+        guard self.laneShift == 0, Self.lanes.contains(point), let clock = self.clock else { return }
+        let lane = point.y - Self.lanes.minY
+        let side: Side = lane < Self.laneStep ? .playing : .next
+        if let time = self.picture(clock).clickTime(side, x: point.x, isOnDrops: lane <= Self.dropHeight) {
+            self.onSeek?(time)
+        }
+    }
+
+    /// The picture's x is this view's, so it covers the lanes and the narrow edge left of them.
+    private func picture(_ clock: MixClock) -> AutomixPicture {
+        AutomixPicture(clock: clock, width: Self.lanes.maxX, playheadX: Self.playheadX, ahead: self.ahead)
+    }
+
     // MARK: - Drawing
 
     override func draw(_ dirtyRect: NSRect) {
@@ -149,8 +188,7 @@ final class AutomixWaveformView: AutomixDisplayView {
         self.skin.displayWell(self.bounds, in: context, backingScale: self.window?.backingScaleFactor ?? 2)
         guard let clock = self.clock, clock.status.now != nil else { return }
         let lanes = Self.lanes
-        // The picture's x is this view's, so it covers the lanes and the narrow edge left of them.
-        let picture = AutomixPicture(clock: clock, width: lanes.maxX, playheadX: Self.playheadX, ahead: self.ahead)
+        let picture = self.picture(clock)
         context.saveGState()
         context.clip(to: self.bounds.insetBy(dx: 2, dy: 2))
         context.clip(to: CGRect(x: lanes.minX, y: 0, width: lanes.width, height: self.bounds.height))
@@ -237,9 +275,7 @@ final class AutomixWaveformView: AutomixDisplayView {
         let columns = peaks.columns(from: first * span, to: (first + Double(count)) * span, count: count)
         let (middle, alpha) = self.lane(side)
         // What has been played is dimmer than what comes.
-        let (past, coming) = (
-            WaveformPaint.shades(of: self.color(side), strength: 0.38 * alpha), WaveformPaint.shades(of: self.color(side), strength: alpha)
-        )
+        let (past, coming) = (self.paint(side, strength: 0.38 * alpha), self.paint(side, strength: alpha))
         for index in 0 ..< count {
             let time = (first + Double(index)) * span
             let x = left + CGFloat((time - from) / span) / bitmap.scale
@@ -294,6 +330,40 @@ final class AutomixWaveformView: AutomixDisplayView {
         else { return 0 }
         let beat = grid.beat(at: time)
         return pow(1 - (beat - floor(beat)), 3) * 0.28
+    }
+
+    // MARK: - Colors
+
+    private func paint(_ side: Side, strength: CGFloat) -> WaveformPaint {
+        switch self.palette {
+        case .shades: .shades(of: self.color(side), strength: strength)
+        case .bands: .bands(strength: strength)
+        }
+    }
+
+    func choose(_ palette: AutomixWaveformPalette) {
+        self.palette = palette
+        self.palettes.save(palette)
+        self.updateMenu()
+        self.needsDisplay = true
+    }
+
+    private func updateMenu() {
+        let menu = NSMenu()
+        for palette in AutomixWaveformPalette.allCases {
+            let item = NSMenuItem(title: palette.title, action: #selector(self.choosePalette(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = palette
+            item.state = palette == self.palette ? .on : .off
+            menu.addItem(item)
+        }
+        self.menu = menu
+    }
+
+    @objc private func choosePalette(_ sender: NSMenuItem) {
+        if let palette = sender.representedObject as? AutomixWaveformPalette {
+            self.choose(palette)
+        }
     }
 
     // MARK: - Titles

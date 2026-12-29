@@ -30,8 +30,11 @@ final class AutomixModuleContent: AmpXModuleContent {
     private var hasRekordboxData: Bool?
     private var phase = AutomixStatus.Phase.stopped
 
-    init(skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore = WaveformStore()) {
-        self.waveformView = AutomixWaveformView(skin: skin, audioPlayer: audioPlayer, waveforms: waveforms)
+    init(
+        skin: any AmpXSkin, audioPlayer: AudioPlayer, waveforms: WaveformStore = WaveformStore(),
+        palettes: AutomixWaveformPaletteStore = AutomixWaveformPaletteStore()
+    ) {
+        self.waveformView = AutomixWaveformView(skin: skin, audioPlayer: audioPlayer, waveforms: waveforms, palettes: palettes)
         self.statusView = AutomixStatusView(skin: skin, audioPlayer: audioPlayer, style: .full)
         self.setupView = AutomixSetupView(skin: skin)
         self.onKey = AmpXButton(skin: skin)
@@ -41,6 +44,7 @@ final class AutomixModuleContent: AmpXModuleContent {
         self.autoAddKey = AmpXButton(skin: skin)
         self.mixNowKey = AmpXButton(skin: skin)
         super.init(skin: skin)
+        self.waveformView.onSeek = { [weak audioPlayer] in audioPlayer?.seek(to: $0) }
         self.waveformView.frame = AmpXMetrics.automixWaveforms
         self.statusView.frame = AmpXMetrics.automixStatus
         self.addSubview(self.waveformView)

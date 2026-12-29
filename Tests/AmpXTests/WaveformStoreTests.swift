@@ -48,7 +48,7 @@ final class WaveformStoreTests: XCTestCase {
         let store = self.makeStore()
         var changes = 0
         store.onChange = { changes += 1 }
-        store.keep([self.a, self.b], for: .automix, isVisible: true)
+        store.keep([self.a, self.b])
         await self.eventually { await self.gate.started == [self.a] }
         XCTAssertNil(store.peaks(for: self.a))
         await self.gate.finish(self.a)
@@ -64,9 +64,9 @@ final class WaveformStoreTests: XCTestCase {
         for url in [self.a, self.b, self.c] {
             await self.gate.finish(url)
         }
-        store.keep([self.a, self.b], for: .automix, isVisible: true)
+        store.keep([self.a, self.b])
         await self.eventually { store.peaks(for: self.b) != nil }
-        store.keep([self.b, self.c], for: .automix, isVisible: true)
+        store.keep([self.b, self.c])
         XCTAssertNil(store.peaks(for: self.a))
         XCTAssertNotNil(store.peaks(for: self.b))
         await self.eventually { store.peaks(for: self.c) != nil }
@@ -76,9 +76,9 @@ final class WaveformStoreTests: XCTestCase {
 
     func testUnwantedResultIsDropped() async {
         let store = self.makeStore()
-        store.keep([self.a], for: .automix, isVisible: true)
+        store.keep([self.a])
         await self.eventually { await self.gate.started == [self.a] }
-        store.keep([self.b], for: .automix, isVisible: true)
+        store.keep([self.b])
         await self.gate.finish(self.a)
         await self.gate.finish(self.b)
         await self.eventually { store.peaks(for: self.b) != nil }
@@ -89,72 +89,12 @@ final class WaveformStoreTests: XCTestCase {
         let store = self.makeStore(unreadable: self.a)
         await self.gate.finish(self.a)
         await self.gate.finish(self.b)
-        store.keep([self.a, self.b], for: .automix, isVisible: true)
+        store.keep([self.a, self.b])
         await self.eventually { store.peaks(for: self.b) != nil }
-        store.keep([self.a, self.b], for: .automix, isVisible: true)
+        store.keep([self.a, self.b])
         try? await Task.sleep(for: .milliseconds(30))
         let started = await self.gate.started
         XCTAssertEqual(started, [self.a, self.b])
         XCTAssertNil(store.peaks(for: self.a))
-    }
-
-    // MARK: - Two windows
-
-    func testTwoViewersMeasureAFileOnce() async {
-        let store = self.makeStore()
-        store.keep([self.a], for: .player, isVisible: true)
-        store.keep([self.a, self.b], for: .automix, isVisible: true)
-        await self.gate.finish(self.a)
-        await self.gate.finish(self.b)
-        await self.eventually { store.peaks(for: self.b) != nil }
-        let started = await self.gate.started
-        XCTAssertEqual(started, [self.a, self.b])
-    }
-
-    func testThePlayersTrackComesFirst() async {
-        let store = self.makeStore()
-        store.keep([self.c, self.b], for: .automix, isVisible: true)
-        await self.eventually { await self.gate.started == [self.c] }
-        store.keep([self.a], for: .player, isVisible: true)
-        await self.gate.finish(self.c)
-        await self.eventually { await self.gate.started == [self.c, self.a] }
-    }
-
-    func testOneViewerLeavingKeepsTheOthersWaveform() async {
-        let store = self.makeStore()
-        await self.gate.finish(self.a)
-        store.keep([self.a], for: .player, isVisible: true)
-        store.keep([self.a], for: .automix, isVisible: true)
-        await self.eventually { store.peaks(for: self.a) != nil }
-        store.keep([], for: .automix, isVisible: false)
-        XCTAssertNotNil(store.peaks(for: self.a))
-        store.keep([self.b], for: .player, isVisible: true)
-        XCTAssertNil(store.peaks(for: self.a))
-    }
-
-    func testOneViewerLeavingDoesNotStopTheOthersMeasuring() async {
-        let store = self.makeStore()
-        store.keep([self.a], for: .player, isVisible: true)
-        store.keep([self.a], for: .automix, isVisible: true)
-        await self.eventually { await self.gate.started == [self.a] }
-        store.keep([self.a], for: .automix, isVisible: false)
-        await self.gate.finish(self.a)
-        await self.eventually { store.peaks(for: self.a) != nil }
-        let started = await self.gate.started
-        XCTAssertEqual(started, [self.a])
-    }
-
-    func testHiddenViewersMeasureNothingAndKeepWhatIsReady() async {
-        let store = self.makeStore()
-        await self.gate.finish(self.a)
-        store.keep([self.a], for: .player, isVisible: false)
-        store.keep([self.a], for: .automix, isVisible: false)
-        try? await Task.sleep(for: .milliseconds(30))
-        let started = await self.gate.started
-        XCTAssertEqual(started, [])
-        store.keep([self.a], for: .player, isVisible: true)
-        await self.eventually { store.peaks(for: self.a) != nil }
-        store.keep([self.a, self.b], for: .player, isVisible: false)
-        XCTAssertNotNil(store.peaks(for: self.a))
     }
 }

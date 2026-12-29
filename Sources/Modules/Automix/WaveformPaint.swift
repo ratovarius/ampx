@@ -40,17 +40,14 @@ extension WaveformBitmap {
     }
 }
 
-/// The marks on a waveform (waveforms spec § The Player's waveform).
+/// The marks on a waveform (waveforms spec § The Automix window).
 enum WaveformMark {
     static let dropSize = CGSize(width: 7, height: 5)
     static let vocalHeight: CGFloat = 1.5
 
-    /// A triangle that points down at `x`, with a thin line down to `lineEnd`.
-    static func drawDrop(x: CGFloat, top: CGFloat, lineEnd: CGFloat? = nil, alpha: CGFloat = 1, in context: CGContext) {
+    /// A triangle that points down at `x`.
+    static func drawDrop(x: CGFloat, top: CGFloat, alpha: CGFloat = 1, in context: CGContext) {
         context.setFillColor(NSColor(hex: 0xFFD21A).withAlphaComponent(alpha).cgColor)
-        if let lineEnd {
-            context.fill(CGRect(x: x - 0.25, y: top, width: 0.5, height: lineEnd - top))
-        }
         context.move(to: CGPoint(x: x - self.dropSize.width / 2, y: top))
         context.addLine(to: CGPoint(x: x + self.dropSize.width / 2, y: top))
         context.addLine(to: CGPoint(x: x, y: top + self.dropSize.height))

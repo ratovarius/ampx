@@ -81,6 +81,80 @@ final class AutomixPictureTests: XCTestCase {
         XCTAssertEqual(vocals.upperBound, late.x(mixTime: 30), accuracy: 0.01)
     }
 
+    // MARK: - Clicks
+
+    /// 40 s before the mix at 330.1 s.
+    func testAClickOnThePlayingTrackGoesToThatMoment() throws {
+        let picture = self.picture(at: 290.1, plan: self.plan)
+        for time in [285.1, 300, 320] {
+            XCTAssertEqual(try XCTUnwrap(picture.clickTime(.playing, x: picture.x(mixTime: time - 330.1))), time, accuracy: 0.001)
+        }
+        XCTAssertNil(picture.clickTime(.next, x: picture.x(mixTime: -20)), "nothing plays below it yet")
+    }
+
+    func testAClickOnTheMixGoesTo15SecondsBeforeIt() throws {
+        let picture = self.picture(at: 290.1, plan: self.plan)
+        // From 2 s before the mix there is no time left to load the next track.
+        for side in [AutomixPicture.Side.playing, .next] {
+            for mixTime in [0.1, 5] {
+                let time = try XCTUnwrap(picture.clickTime(side, x: picture.x(mixTime: mixTime)))
+                XCTAssertEqual(time, 315.1, accuracy: 0.001)
+            }
+        }
+        XCTAssertEqual(try XCTUnwrap(picture.clickTime(.playing, x: picture.x(mixTime: -1.5))), 315.1, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(picture.clickTime(.playing, x: picture.x(mixTime: -2.5))), 327.6, accuracy: 0.001)
+    }
+
+    func testAClickNearATriangleGoesToItsDrop() throws {
+        var status = self.status(plan: self.plan)
+        status.now?.phrases = RekordboxPhraseAnalysis(
+            mood: 1, endBeat: 800, phrases: [
+                .init(beat: 1, kind: .up), .init(beat: 641, kind: .chorus), .init(beat: 700, kind: .down), .init(beat: 713, kind: .chorus),
+            ]
+        )
+        let picture = AutomixPicture(
+            clock: MixClock(status: status, fileTime: 290.1, rate: 1), width: self.width, playheadX: self.playheadX
+        )
+        let drop = 0.1 + 640 * 60 / 128.0
+        let x = picture.x(mixTime: drop - 330.1)
+        for offset: CGFloat in [-4.5, 0, 4.5] {
+            XCTAssertEqual(try XCTUnwrap(picture.clickTime(.playing, x: x + offset, isOnDrops: true)), drop, accuracy: 0.001)
+        }
+        XCTAssertNotEqual(try XCTUnwrap(picture.clickTime(.playing, x: x + 6, isOnDrops: true)), drop, accuracy: 0.01)
+        XCTAssertNotEqual(try XCTUnwrap(picture.clickTime(.playing, x: x + 4.5)), drop, accuracy: 0.01)
+        let inTheMix = picture.x(mixTime: 0.1 + 712 * 60 / 128.0 - 330.1)
+        XCTAssertEqual(try XCTUnwrap(picture.clickTime(.playing, x: inTheMix, isOnDrops: true)), 315.1, accuracy: 0.001)
+    }
+
+    func testClicksDoNothingDuringAMix() {
+        let picture = self.picture(at: 340, phase: .mixing, plan: self.plan)
+        for x in stride(from: CGFloat(0), through: self.width, by: 20) {
+            XCTAssertNil(picture.clickTime(.playing, x: x))
+            XCTAssertNil(picture.clickTime(.next, x: x))
+        }
+    }
+
+    func testClicksWithoutAMixStayInTheTrack() throws {
+        let picture = self.picture(at: 350, phase: .off, plan: nil)
+        XCTAssertEqual(try XCTUnwrap(picture.clickTime(.playing, x: picture.x(mixTime: -10))), 365, accuracy: 0.001)
+        XCTAssertNil(picture.clickTime(.playing, x: picture.x(mixTime: 5)), "past the end")
+        XCTAssertNil(picture.clickTime(.next, x: picture.x(mixTime: -10)))
+        let start = self.picture(at: 1, phase: .off, plan: nil)
+        XCTAssertEqual(start.clickTime(.playing, x: 0), 0, "left of the start")
+        var early = self.plan
+        early = MixPlan(
+            kind: early.kind, outgoingStart: 10, incomingStart: 0.1, length: early.length, blendBars: 16, switchTime: 10 + 8 * self.bar
+        )
+        let short = self.picture(at: 2, plan: early)
+        XCTAssertEqual(short.clickTime(.next, x: short.x(mixTime: 1)), 0, "a mix less than 15 s in")
+        var stopped = self.status(.stopped, plan: nil)
+        stopped.now = nil
+        let empty = AutomixPicture(clock: MixClock(status: stopped, fileTime: 0, rate: 1), width: self.width, playheadX: self.playheadX)
+        XCTAssertNil(empty.clickTime(.playing, x: 200))
+    }
+
+    // MARK: - Marks
+
     func testTheNextTrackHasNoMarksWithoutAPlan() {
         var status = self.status(.off, plan: nil)
         status.next?.vocals = [.init(start: 0, end: 300)]
