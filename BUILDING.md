@@ -16,6 +16,16 @@
 
 Or open `AmpX.xcodeproj`, pick the **AmpX** scheme and **My Mac**, then press ⌘R.
 
+## rekordbox's database key
+
+Syncing directly with rekordbox needs the key of its encrypted database. It is not in this repository. To build with it, create `Config/Local.xcconfig`, which git ignores:
+
+```
+REKORDBOX_DATABASE_KEY = <key>
+```
+
+A build without it leaves out **Sync with rekordbox…**: tracks' data and ratings go through XML files only. That includes the released DMG. Each git worktree needs its own copy of the file.
+
 ## Test
 
 ```bash

@@ -79,6 +79,34 @@ enum RekordboxAnalysisFile {
         )
     }
 
+    /// The whole beatgrid (`PQTZ`), with a new segment only where a beat would be more than 2 ms off, the tempo changes or
+    /// the bar starts over. Empty when rekordbox found no beats.
+    static func beatGrid(dat: Data) -> [RekordboxBeat]? {
+        guard let section = self.section("PQTZ", in: [UInt8](dat)), section.count >= 24 else { return nil }
+        let count = Int(self.u32(section[...], 20))
+        guard section.count >= 24 + count * 8 else { return nil }
+        var grid: [RekordboxBeat] = []
+        var beatsInSegment = 0
+        var last: (beat: Int, ms: Double)?
+        for offset in stride(from: 24, to: 24 + count * 8, by: 8) {
+            let beat = Int(self.u16(section, offset)), bpm = Double(self.u16(section, offset + 2)) / 100
+            let ms = Double(self.u32(section[...], offset + 4))
+            if let last, ms <= last.ms {
+                continue
+            }
+            if let segment = grid.last, let last, segment.bpm == bpm, beat == last.beat % 4 + 1,
+               abs(ms - segment.start * 1000 - Double(beatsInSegment) * 60000 / bpm) <= 2.001
+            {
+                beatsInSegment += 1
+            } else {
+                grid.append(RekordboxBeat(start: ms / 1000, bpm: bpm, meter: "4/4", beat: beat))
+                beatsInSegment = 1
+            }
+            last = (beat, ms)
+        }
+        return grid
+    }
+
     /// The phrase analysis in an `ANLZ0000.EXT` (`PSSI` section), unmasked when rekordbox masked it.
     static func phrases(ext: Data) -> RekordboxPhraseAnalysis? {
         let bytes = [UInt8](ext)

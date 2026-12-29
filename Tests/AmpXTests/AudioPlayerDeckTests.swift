@@ -13,6 +13,10 @@ final class AudioPlayerDeckTests: XCTestCase {
         self.fixtureURL = try XCTUnwrap(Bundle(for: AudioPlayerDeckTests.self).url(forResource: "short", withExtension: "wav"))
     }
 
+    override func tearDownWithError() throws {
+        self.player = nil
+    }
+
     private func load() {
         let loaded = expectation(description: "load")
         self.player.loadTrack(Track(title: "Short", artist: "Test", url: self.fixtureURL)) { _ in loaded.fulfill() }

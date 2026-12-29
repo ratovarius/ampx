@@ -208,6 +208,30 @@ final class LibraryWiringTests: XCTestCase {
         await self.eventually { self.playlist.tracks.map(\.title) == ["A", "A", "B", "C"] }
     }
 
+    /// The Automix window's setup steps end in the Library's own Add Folder.
+    func testAutomixSetupKeyAddsALibraryFolder() async throws {
+        let controller = self.makeController()
+        let application = self.makeApplication(controller: controller)
+        application.start()
+        application.hosts.reopenModule(.automix)
+        let automix = try XCTUnwrap(application.hosts.moduleView(for: .automix)?.content as? AutomixModuleContent)
+        await self.eventually { !automix.setupView.isHidden }
+        self.panels.folder = try T.temporaryDirectory(self)
+        automix.setupView.addFolderKey.action?()
+        await self.eventually { controller.state == .ready }
+        XCTAssertFalse(application.hosts.state.closed.contains(.library))
+        let engine = try XCTUnwrap(controller.engine)
+        for _ in 0 ..< 300 {
+            if await (try? engine.roots())?.isEmpty == false {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let roots = try await engine.roots()
+        XCTAssertEqual(roots.count, 1)
+        XCTAssertEqual(self.panels.errors, [])
+    }
+
     func testOpeningLibraryFocusesTheTable() throws {
         let application = self.makeApplication(controller: nil)
         let (content, window) = try self.openLibrary(application)

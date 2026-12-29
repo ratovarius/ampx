@@ -56,6 +56,64 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertEqual(track.analysisSource, .rekordbox)
     }
 
+    // MARK: - Ratings of new files (track ratings spec)
+
+    /// A scan of real files, with the app's rules for a new file's first rating.
+    private func scan(_ h: ScanHarness, outside: OutsideRatingStore) async throws -> LibraryTrack {
+        let scanner = LibraryScanner(
+            store: h.store, fileSystem: FoundationLibraryFileSystem(), initialRating: InitialRating.reader(outside)
+        )
+        _ = try await scanner.scanOnce(rootID: h.rootID)
+        return try XCTUnwrap(ModelContext(h.container).fetch(FetchDescriptor<LibraryTrack>()).first)
+    }
+
+    private func fixture(_ name: String) throws -> URL {
+        try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Library/\(name)")
+    }
+
+    private func outside() -> OutsideRatingStore {
+        OutsideRatingStore(fileURL: nil, writer: TagFileWriter(files: .live), ratingDelay: .seconds(60))
+    }
+
+    func testMovedPreviewKeepsItsRating() async throws {
+        let h = try await ScanHarness.make(self)
+        let preview = try T.temporaryDirectory(self).appendingPathComponent("preview.m4a")
+        try FileManager.default.copyItem(at: self.fixture("tagged.m4a"), to: preview)
+        let outside = self.outside()
+        await outside.set(4, for: preview)
+        await outside.flush()
+        try FileManager.default.moveItem(at: preview, to: h.rootURL.appendingPathComponent("renamed.m4a"))
+
+        let track = try await self.scan(h, outside: outside)
+        XCTAssertEqual(track.rating, 4)
+        XCTAssertEqual(track.ratingSource, .user)
+    }
+
+    func testNewFileTakesStarsFromItsTagAndARescanKeepsTheRating() async throws {
+        let h = try await ScanHarness.make(self)
+        let url = h.rootURL.appendingPathComponent("a.mp3")
+        try FileManager.default.copyItem(at: self.fixture("tagged-v24.mp3"), to: url)
+        try TagFileIO.writeRating(4, to: url)
+        let added = try await self.scan(h, outside: self.outside())
+        XCTAssertEqual(added.rating, 4)
+        XCTAssertEqual(added.ratingSource, .fileTag)
+
+        try await h.store.setRating(5, rowIDs: [added.id])
+        try TagFileIO.writeRating(1, to: url)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: url.path)
+        let rescanned = try await self.scan(h, outside: self.outside())
+        XCTAssertEqual(rescanned.rating, 5)
+        XCTAssertEqual(rescanned.ratingSource, .user)
+    }
+
+    func testNewFileWithoutStarsIsUnrated() async throws {
+        let h = try await ScanHarness.make(self)
+        try FileManager.default.copyItem(at: self.fixture("tagged-v24.mp3"), to: h.rootURL.appendingPathComponent("a.mp3"))
+        let track = try await self.scan(h, outside: self.outside())
+        XCTAssertEqual(track.rating, 0)
+        XCTAssertNil(track.ratingSource)
+    }
+
     func testNewFilesInsertedInBatchesOf200() async throws {
         let h = try await ScanHarness.make(self)
         for index in 0 ..< 450 {

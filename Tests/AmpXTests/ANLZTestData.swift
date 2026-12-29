@@ -26,6 +26,24 @@ enum ANLZTestData {
         return self.file(sections)
     }
 
+    /// A `.DAT` with every beat as `(position in the bar, bpm, milliseconds)`; `count` overrides the stored beat count.
+    static func dat(path: String = "?/a.mp3", beats: [(beat: Int, bpm: Double, ms: Int)], count: Int? = nil) -> Data {
+        var grid = self.u32Bytes(0) + self.u32Bytes(0x80000) + self.u32Bytes(UInt32(count ?? beats.count))
+        for beat in beats {
+            grid += self.u16Bytes(UInt16(beat.beat)) + self.u16Bytes(UInt16((beat.bpm * 100).rounded())) + self.u32Bytes(UInt32(beat.ms))
+        }
+        let units = (path + "\u{0}").utf16.flatMap { self.u16Bytes($0) }
+        return self.file([
+            self.section("PPTH", headerLength: 16, body: self.u32Bytes(UInt32(units.count)) + units),
+            self.section("PQTZ", headerLength: 24, body: grid),
+        ])
+    }
+
+    /// `count` beats at one tempo, starting a bar, in whole milliseconds as rekordbox stores them.
+    static func steadyBeats(_ count: Int, bpm: Double, from start: Int = 0) -> [(beat: Int, bpm: Double, ms: Int)] {
+        (0 ..< count).map { (beat: $0 % 4 + 1, bpm: bpm, ms: start + Int((Double($0) * 60000 / bpm).rounded())) }
+    }
+
     /// `entries` are `(beat, kind)` pairs; `count` overrides the stored entry count (to corrupt it).
     static func ext(mood: Int, endBeat: Int, entries: [(Int, Int)], masked: Bool, count: Int? = nil) -> Data {
         let stored = UInt16(count ?? entries.count)
@@ -56,7 +74,7 @@ enum ANLZTestData {
 
     /// A section: code, header length, total length, then `body` from section offset 12.
     static func section(_ code: String, headerLength: Int, body: [UInt8]) -> [UInt8] {
-        Array(code.utf8) + Self.u32Bytes(UInt32(headerLength)) + Self.u32Bytes(UInt32(12 + body.count)) + body
+        Array(code.utf8) + self.u32Bytes(UInt32(headerLength)) + self.u32Bytes(UInt32(12 + body.count)) + body
     }
 
     static func u16Bytes(_ value: UInt16) -> [UInt8] {

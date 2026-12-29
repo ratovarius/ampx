@@ -55,28 +55,59 @@ final class LibraryRekordboxReportView: AmpXDrawingView {
         return lines
     }
 
+    static func message(_ problem: RekordboxRatingSyncState.Problem) -> String {
+        let cause = switch problem {
+        case .unknownDatabase: "AmpX doesn't know this version of rekordbox's collection."
+        case .noAccess: "AmpX can't open rekordbox's collection."
+        case .undone: "The last write to rekordbox was undone."
+        }
+        // An export from before the last direct read is ignored, so one at hand may not help.
+        return cause + " Export your collection to update AmpX."
+    }
+
     static let headings: Set<String> = [
-        "NOT IN ANY LIBRARY FOLDER", "AMBIGUOUS", "RATING CONFLICTS", "NO LONGER IN REKORDBOX",
+        "WRITTEN WHEN REKORDBOX QUITS", "CHANGED IN BOTH: AMPX'S STARS KEPT", "TWICE IN REKORDBOX: STARS NOT SYNCED",
+        "TO IMPORT IN REKORDBOX", "NOT IN ANY LIBRARY FOLDER", "AMBIGUOUS", "RATING CONFLICTS", "NO LONGER IN REKORDBOX",
         "TEMPO HALF OR DOUBLE: CHECK IN REKORDBOX", "TAGS NOT WRITTEN",
     ]
 
-    private static func entries(_ report: RekordboxSyncReport, tags: TagWriteReport?) -> [String] {
+    private static func entries(
+        _ report: RekordboxSyncReport?,
+        tags: TagWriteReport?,
+        toImport: [String],
+        ratings sync: RekordboxRatingSyncState
+    ) -> [String] {
+        let notWritten = (tags?.skippedReadOnly ?? []) + (tags?.failed ?? [])
+        let ratings = (tags?.ratingsNotWritten ?? []).filter { !notWritten.contains($0) }
         let groups: [(String, [String])] = [
-            ("NOT IN ANY LIBRARY FOLDER", report.unmatched),
-            ("AMBIGUOUS", report.ambiguous.map(\.path)),
-            ("RATING CONFLICTS", report.ratingConflicts.map(\.path)),
-            ("NO LONGER IN REKORDBOX", report.noLongerInRekordbox),
+            ("WRITTEN WHEN REKORDBOX QUITS", sync.waiting),
+            ("CHANGED IN BOTH: AMPX'S STARS KEPT", sync.conflicts),
+            ("TWICE IN REKORDBOX: STARS NOT SYNCED", sync.duplicates),
+            ("TO IMPORT IN REKORDBOX", toImport),
+            ("NOT IN ANY LIBRARY FOLDER", report?.unmatched ?? []),
+            ("AMBIGUOUS", report?.ambiguous.map(\.path) ?? []),
+            ("RATING CONFLICTS", report?.ratingConflicts.map(\.path) ?? []),
+            ("NO LONGER IN REKORDBOX", report?.noLongerInRekordbox ?? []),
             ("TEMPO HALF OR DOUBLE: CHECK IN REKORDBOX", tags?.halfDouble ?? []),
-            ("TAGS NOT WRITTEN", (tags?.skippedReadOnly ?? []) + (tags?.failed ?? [])),
+            ("TAGS NOT WRITTEN", notWritten + ratings),
         ]
         return groups.filter { !$0.1.isEmpty }.flatMap { [$0.0] + $0.1 }
     }
 
-    /// `tags` adds the last tag-writing run's lists (DJ mode spec Revision 2 § Tag writing).
-    func show(_ report: RekordboxSyncReport, tags: TagWriteReport? = nil) {
+    /// `tags` adds the last tag-writing run's lists (DJ mode spec Revision 2 § Tag writing), `toImport` the
+    /// tracks waiting in From AmpX, `ratings` the direct sync. `report` is nil when nothing was imported.
+    func show(
+        _ report: RekordboxSyncReport?,
+        tags: TagWriteReport? = nil,
+        toImport: [String] = [],
+        ratings: RekordboxRatingSyncState = RekordboxRatingSyncState()
+    ) {
         self.report = report
-        self.summaryLines = Self.summary(report)
-        self.entryLines = Self.entries(report, tags: tags)
+        self.summaryLines = report.map(Self.summary) ?? ["rekordbox"]
+        if let problem = ratings.problem {
+            self.summaryLines.append(Self.message(problem))
+        }
+        self.entryLines = Self.entries(report, tags: tags, toImport: toImport, ratings: ratings)
         self.scrollOffset = 0
         needsLayout = true
         needsDisplay = true

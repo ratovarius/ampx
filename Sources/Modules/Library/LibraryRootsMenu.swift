@@ -1,8 +1,8 @@
 import AppKit
 
-/// The footer's ROOTS ▾ menu (Library Module spec § Behaviour): Add Folder…, then one submenu per root with
-/// its path, status, Relocate… and Remove…, then, only while a rekordbox export is shown, a rekordbox section
-/// (DJ mode spec Revision 2 § Delivery 1).
+/// The footer's FOLDERS ▾ menu (Library Module spec § Behaviour): Add Folder…, then one submenu per root with
+/// its path, status, Relocate… and Remove…, then the sync with rekordbox (direct sync spec) and, only while that is on or
+/// a rekordbox export is shown, the rest of the rekordbox section (DJ mode spec Revision 2 § Delivery 1).
 enum LibraryRootsMenu {
     struct Actions {
         var add: () -> Void
@@ -12,12 +12,17 @@ enum LibraryRootsMenu {
         var allowRekordboxAnalysis: () -> Void = {}
         var toggleTagWriting: () -> Void = {}
         var writeTagsForSelection: () -> Void = {}
+        var toggleRatingSync: () -> Void = {}
     }
 
     struct RekordboxState: Equatable {
         var analysisGranted = false
         var tagWriting = false
         var hasSelection = false
+        /// The direct sync on or off; nil hides the item (a build without rekordbox's database key).
+        var ratingSync: Bool?
+        /// The direct sync works, so exports are not read.
+        var isDirect = false
     }
 
     static func make(
@@ -43,9 +48,11 @@ enum LibraryRootsMenu {
             submenu.addItem(status)
             // Only a present export shows anything (rekordbox sync spec § UI).
             if let source = rekordboxSources[root.id], source.isShown {
-                let line = NSMenuItem(title: self.rekordboxLine(source), action: nil, keyEquivalent: "")
-                line.isEnabled = false
-                submenu.addItem(line)
+                if !rekordbox.isDirect {
+                    let line = NSMenuItem(title: self.rekordboxLine(source), action: nil, keyEquivalent: "")
+                    line.isEnabled = false
+                    submenu.addItem(line)
+                }
                 submenu.addItem(ClosureMenuItem(title: "View rekordbox Report") { actions.viewRekordboxReport(root.id) })
             }
             submenu.addItem(.separator())
@@ -54,8 +61,16 @@ enum LibraryRootsMenu {
             item.submenu = submenu
             menu.addItem(item)
         }
-        if rekordboxSources.values.contains(where: \.isShown) {
+        let showsData = rekordbox.ratingSync == true || rekordboxSources.values.contains(where: \.isShown)
+        if showsData || rekordbox.ratingSync != nil {
             menu.addItem(.separator())
+        }
+        if let isOn = rekordbox.ratingSync {
+            let sync = ClosureMenuItem(title: "Sync with rekordbox…", action: actions.toggleRatingSync)
+            sync.state = isOn ? .on : .off
+            menu.addItem(sync)
+        }
+        if showsData {
             let keep = ClosureMenuItem(title: "Keep rekordbox Data in File Tags", action: actions.toggleTagWriting)
             keep.state = rekordbox.tagWriting ? .on : .off
             menu.addItem(keep)

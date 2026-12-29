@@ -40,8 +40,11 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.player.onAutomixTrackChanged = { track in events.changes.append(track) }
         self.player.onTransitionCancelled = { events.cancellations += 1 }
         self.player.onTrackFinished = { events.finished += 1 }
-        let player = self.player!
-        self.addTeardownBlock { @MainActor in player.stop() }
+    }
+
+    override func tearDownWithError() throws {
+        self.player.stop()
+        self.player = nil
     }
 
     /// 30 s stereo sine at 44.1 kHz.
@@ -532,5 +535,28 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.player.seek(to: 12)
         self.settle()
         XCTAssertEqual(try XCTUnwrap(self.player.liveClock(at: mach_absolute_time())).fileTime, 12, accuracy: 0.01)
+    }
+
+    /// Help shows a Player of its own: the user's mix must not reach it.
+    func testHelpsPlayerPictureIgnoresABlend() throws {
+        let playlist = PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        let samples = HelpSamples(skin: ClassicModernSkin(), audioPlayer: self.player, playlistManager: playlist)
+        let real = PlayerModuleContent(
+            skin: ClassicModernSkin(), audioPlayer: self.player, playlistManager: playlist, onToggleModule: { _ in }
+        )
+        let before = try XCTUnwrap(samples.module(.player).content as? PlayerModuleContent)
+        self.startA()
+        self.arm()
+        self.tick(11)
+        XCTAssertTrue(self.player.isBlending)
+        let during = try XCTUnwrap(samples.module(.player).content as? PlayerModuleContent)
+        XCTAssertTrue(real.automixLight.isMixing)
+        for picture in [before, during] {
+            XCTAssertFalse(picture.automixLight.isMixing)
+            XCTAssertFalse(picture.automixLight.isBlinking)
+        }
     }
 }

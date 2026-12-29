@@ -35,22 +35,27 @@ extension LibraryStore {
     /// Every root, available or not, and every row. `caseSensitivity` comes from the roots' volumes; a root
     /// missing from it is treated as case-sensitive.
     func rekordboxSnapshot(caseSensitivity: [UUID: Bool] = [:]) throws -> RekordboxLibrarySnapshot {
-        let roots = try self.modelContext.fetch(FetchDescriptor<LibraryRoot>()).map {
-            RekordboxRootPath(
-                id: $0.id, path: $0.displayPath.precomposedStringWithCanonicalMapping,
-                caseSensitive: caseSensitivity[$0.id] ?? true
-            )
-        }
+        let roots = try self.rekordboxRootPaths(caseSensitivity: caseSensitivity)
         let rows = try self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map {
             RekordboxRowSnapshot(
                 id: $0.id, rootID: $0.rootID, relativePath: $0.relativePath, fileSize: $0.fileSize, duration: $0.duration,
                 bpm: $0.bpm, musicalKey: $0.musicalKey, analysisSource: $0.analysisSource,
                 rating: $0.rating, ratingSource: $0.ratingSource, rekordboxPlayCount: $0.rekordboxPlayCount,
                 label: $0.label, remixer: $0.remixer, composer: $0.composer, grouping: $0.grouping, mix: $0.mix,
-                beatGrid: $0.beatGrid, cues: $0.cues
+                beatGrid: $0.beatGrid, cues: $0.cues, rekordboxRating: $0.rekordboxRating,
+                rekordboxEntry: $0.rekordboxEntry.flatMap { try? JSONDecoder().decode(RekordboxEntry.self, from: $0) }
             )
         }
         return RekordboxLibrarySnapshot(roots: roots, rows: rows)
+    }
+
+    func rekordboxRootPaths(caseSensitivity: [UUID: Bool]) throws -> [RekordboxRootPath] {
+        try self.modelContext.fetch(FetchDescriptor<LibraryRoot>()).map {
+            RekordboxRootPath(
+                id: $0.id, path: $0.displayPath.precomposedStringWithCanonicalMapping,
+                caseSensitive: caseSensitivity[$0.id] ?? true
+            )
+        }
     }
 
     func rekordboxSources() throws -> [RekordboxSourceSnapshot] {
@@ -87,32 +92,83 @@ extension LibraryStore {
         token: RekordboxSyncToken
     ) throws {
         try self.checkRekordbox(token)
-        let report = try JSONEncoder().encode(plan.report)
         try self.commit(nil) {
-            let rows = try Dictionary(
-                uniqueKeysWithValues: self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map { ($0.id, $0) }
-            )
-            var roots: [UUID] = []
-            for write in plan.writes {
-                guard let row = rows[write.rowID] else { continue }
-                Self.apply(write.values, to: row)
-                if !roots.contains(row.rootID) {
-                    roots.append(row.rootID)
-                }
-            }
-            let source = try self.rekordboxSource(token.rootID) ?? {
-                let created = RekordboxSource(rootID: token.rootID, fileName: fileName)
-                self.modelContext.insert(created)
-                return created
-            }()
-            source.fileName = fileName
-            source.isPresent = true
-            source.stampSize = stamp.size
-            source.stampModifiedAt = stamp.modifiedAt
-            source.lastImportAt = self.dependencies.now()
-            source.lastReport = report
+            let roots = try self.writeRekordbox(plan.writes)
+            try self.recordExport(fileName, stamp: stamp, report: plan.report, rootID: token.rootID)
+                .lastImportAt = self.dependencies.now()
             return roots.map { .rowsChanged(rootID: $0) } + [.rekordboxSourcesChanged]
         }
+    }
+
+    /// An export that is not read, because rekordbox is read directly. Its folder still takes part in
+    /// `AmpX for rekordbox.xml`, which needs a record of an export.
+    func recordUnreadExport(
+        fileName: String,
+        stamp: RekordboxFileStamp,
+        report: RekordboxSyncReport,
+        token: RekordboxSyncToken
+    ) throws {
+        try self.checkRekordbox(token)
+        try self.commit(nil) {
+            _ = try self.recordExport(fileName, stamp: stamp, report: report, rootID: token.rootID)
+            return [.rekordboxSourcesChanged]
+        }
+    }
+
+    private func recordExport(
+        _ fileName: String,
+        stamp: RekordboxFileStamp,
+        report: RekordboxSyncReport,
+        rootID: UUID
+    ) throws -> RekordboxSource {
+        let source = try self.rekordboxSource(rootID) ?? {
+            let created = RekordboxSource(rootID: rootID, fileName: fileName)
+            self.modelContext.insert(created)
+            return created
+        }()
+        source.fileName = fileName
+        source.isPresent = true
+        source.stampSize = stamp.size
+        source.stampModifiedAt = stamp.modifiedAt
+        source.lastReport = try JSONEncoder().encode(report)
+        return source
+    }
+
+    /// The same for an import that read rekordbox directly: every folder's token must hold, and no export is recorded.
+    func applyRekordbox(_ plan: RekordboxImportPlan, tokens: [RekordboxSyncToken]) throws {
+        for token in tokens {
+            try self.checkRekordbox(token)
+        }
+        guard !plan.writes.isEmpty else { return }
+        try self.commit(nil) {
+            try self.writeRekordbox(plan.writes).map { .rowsChanged(rootID: $0) }
+        }
+    }
+
+    /// The folders it wrote in.
+    private func writeRekordbox(_ writes: [RekordboxRowWrite]) throws -> [UUID] {
+        let rows = try Dictionary(
+            uniqueKeysWithValues: self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map { ($0.id, $0) }
+        )
+        var roots: [UUID] = []
+        for write in writes {
+            guard let row = rows[write.rowID] else { continue }
+            var values = write.values
+            if row.rating != write.seenRating || row.ratingSource != write.seenSource {
+                values.rating = row.rating
+                values.ratingSource = row.ratingSource
+            }
+            if !write.writesRatings {
+                values.rating = row.rating
+                values.ratingSource = row.ratingSource
+                values.rekordboxRating = row.rekordboxRating
+            }
+            try Self.apply(values, to: row)
+            if !roots.contains(row.rootID) {
+                roots.append(row.rootID)
+            }
+        }
+        return roots
     }
 
     /// Each row's stored phrase stamp (JSON `RekordboxPhraseStamp`), for rows that have one.
@@ -217,13 +273,15 @@ extension LibraryStore {
         }
     }
 
-    private static func apply(_ values: RekordboxRowValues, to row: LibraryTrack) {
+    private static func apply(_ values: RekordboxRowValues, to row: LibraryTrack) throws {
         row.bpm = values.bpm
         row.musicalKey = values.musicalKey
         row.analysisSource = values.analysisSource
         row.camelotKey = values.musicalKey.flatMap(CamelotKey.from(musicalKey:))
         row.rating = values.rating
         row.ratingSource = values.ratingSource
+        row.rekordboxRating = values.rekordboxRating
+        row.rekordboxEntry = try values.rekordboxEntry.map { try JSONEncoder().encode($0) }
         row.rekordboxPlayCount = values.rekordboxPlayCount
         row.label = values.label
         row.remixer = values.remixer

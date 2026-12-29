@@ -17,6 +17,14 @@ struct RekordboxCue: Equatable, Sendable {
     let name: String
 }
 
+/// What rekordbox's latest export says about a track, sent back with a changed rating.
+struct RekordboxEntry: Codable, Equatable, Sendable {
+    /// As exported, so rekordbox finds the same track.
+    let location: String
+    let title, artist: String
+    let trackNumber, discNumber, playCount: Int
+}
+
 /// One `COLLECTION/TRACK` of a rekordbox export, with every field optional except the path.
 struct RekordboxTrack: Equatable, Sendable {
     /// Decoded, standardised, symlink-resolved, NFC absolute path.
@@ -30,7 +38,10 @@ struct RekordboxTrack: Equatable, Sendable {
     let playCount: Int?
     let label, remixer, composer, grouping, mix: String?
     let beatGrid: [RekordboxBeat]
+    /// The grid is unknown, not empty: the library keeps the one it has.
+    var keepsBeatGrid = false
     var cues: [RekordboxCue] = []
+    var entry: RekordboxEntry?
 }
 
 struct RekordboxCollection: Equatable, Sendable {

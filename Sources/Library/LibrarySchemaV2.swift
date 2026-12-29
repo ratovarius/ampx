@@ -7,10 +7,12 @@ enum AnalysisSource: String, Codable, Sendable {
     case rekordbox
 }
 
-/// Who set a row's rating. A sync only updates ratings it set itself.
+/// Who set a row's rating.
 enum RatingSource: String, Codable, Sendable {
     case rekordbox
     case user
+    /// Read from the file's tag when the row joined the library.
+    case fileTag
 }
 
 /// V1 plus the rekordbox fields and one `RekordboxSource` per root (rekordbox sync spec § `LibrarySchemaV2`).

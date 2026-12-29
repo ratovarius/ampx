@@ -1,5 +1,6 @@
 @testable import AmpX
 import SwiftData
+import Synchronization
 import XCTest
 
 /// Discovery, checks and turn-taking (rekordbox sync spec § Discovery, § `RekordboxSync`, § Error handling).
@@ -108,6 +109,32 @@ final class RekordboxSyncTests: XCTestCase {
         XCTAssertEqual(try self.track(ids[0]).bpm, 128)
         let sources = try await self.sources()
         XCTAssertEqual(sources.map(\.fileName), ["new.xml"])
+    }
+
+    /// `collection.xml` stays beside the `rekordbox.xml` that rekordbox saves on quitting.
+    func testAnOlderExportNeverReplacesANewerOne() async throws {
+        let ids = try self.seed(["a.mp3"])
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 128)], name: "rekordbox.xml", modified: 200)
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)], name: "collection.xml", modified: 100)
+        await self.check()
+        await self.h.fileSystem.removeTopLevel(self.root + "/rekordbox.xml")
+        await self.check()
+        await self.check(force: true)
+        XCTAssertEqual(try self.track(ids[0]).bpm, 128)
+        let sources = try await self.sources()
+        XCTAssertEqual(sources.map(\.fileName), ["rekordbox.xml"])
+        XCTAssertEqual(sources.map(\.isPresent), [true])
+    }
+
+    func testARelocatedFolderReadsAnOlderExport() async throws {
+        let ids = try self.seed(["a.mp3"])
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 128)], modified: 200)
+        await self.check()
+        let folder = try T.temporaryDirectory(self)
+        try await self.h.store.relocateRoot(id: self.h.rootID, to: folder)
+        await self.export([.init(path: folder.path + "/a.mp3", bpm: 110)], modified: 100, in: folder.path)
+        await self.check()
+        XCTAssertEqual(try self.track(ids[0]).bpm, 110)
     }
 
     func testAddingRootImports() async throws {
@@ -409,5 +436,249 @@ final class RekordboxSyncTests: XCTestCase {
         await self.h.scanner.requestScan(rootID: second.id)
 
         try await self.eventually { try self.track(otherIDs[0]).bpm == 99 }
+    }
+
+    // MARK: - Direct (direct sync spec)
+
+    /// What rekordbox's database holds, or why it can't be read. `gate` holds the next read.
+    private final class Rekordbox: Sendable {
+        struct State {
+            var tracks: [RekordboxTrack]? = []
+            var error: RekordboxDatabaseError?
+            var reads = 0
+            var gate: (started: TestBarrier, release: TestBarrier)?
+            var imports = 0
+        }
+
+        let state = Mutex(State())
+
+        func hold() -> (started: TestBarrier, release: TestBarrier) {
+            let gate = (TestBarrier(), TestBarrier())
+            self.state.withLock { $0.gate = gate }
+            return gate
+        }
+
+        @Sendable func read() async throws -> RekordboxCollection? {
+            let gate = self.state.withLock { state in
+                state.reads += 1
+                defer { state.gate = nil }
+                return state.gate
+            }
+            if let gate {
+                await gate.started.open()
+                await gate.release.wait()
+            }
+            let (tracks, error) = self.state.withLock { ($0.tracks, $0.error) }
+            if let error {
+                throw error
+            }
+            return tracks.map { RekordboxCollection(productVersion: nil, tracks: $0, droppedWithoutLocation: 0) }
+        }
+    }
+
+    private func direct(_ path: String, bpm: Double) -> RekordboxTrack {
+        RekordboxTrack(
+            path: path, size: nil, duration: nil, bpm: bpm, tonality: "Am", rating: 5, playCount: 0, label: nil, remixer: nil,
+            composer: nil, grouping: nil, mix: nil, beatGrid: []
+        )
+    }
+
+    private func makeDirectSync(readsExport: @escaping @Sendable (RekordboxFileStamp) async -> Bool = { _ in false }) async -> Rekordbox {
+        await self.sync.stop()
+        let rekordbox = Rekordbox()
+        self.sync = RekordboxSync(
+            store: self.h.store, scanner: self.h.scanner, fileSystem: self.h.fileSystem,
+            readsExport: readsExport, directCollection: rekordbox.read
+        )
+        await self.sync.setOnImported { rekordbox.state.withLock { $0.imports += 1 } }
+        await self.sync.start()
+        return rekordbox
+    }
+
+    private func readDirectly() async {
+        await self.sync.requestDirect()
+        await self.sync.waitUntilIdle()
+    }
+
+    func testDirectImportWritesTheRows() async throws {
+        let rekordbox = await self.makeDirectSync()
+        let second = try await self.addSecondRoot()
+        let ids = try self.seed(["a.mp3"]) + self.seed(["b.mp3"], rootID: second.id)
+        let tracks = [self.direct(self.root + "/a.mp3", bpm: 126), self.direct(second.path + "/b.mp3", bpm: 99)]
+        rekordbox.state.withLock { $0.tracks = tracks }
+        await self.readDirectly()
+        XCTAssertEqual(try ids.map { try self.track($0).bpm }, [126, 99])
+        XCTAssertEqual(try ids.map { try self.track($0).rating }, [0, 0])
+        XCTAssertEqual(rekordbox.state.withLock { $0.imports }, 1)
+        let report = await self.sync.state().direct
+        XCTAssertEqual(report?.fileName, "rekordbox")
+        XCTAssertEqual(report?.matched, 2)
+    }
+
+    func testDirectImportWithoutChangesIsQuiet() async throws {
+        let rekordbox = await self.makeDirectSync()
+        _ = try self.seed(["a.mp3"])
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        await self.readDirectly()
+        let states = await self.sync.states()
+        let seen = Task { await states.reduce(into: []) { $0.append($1.status) } }
+        await self.readDirectly()
+        await self.sync.stop()
+        seen.cancel()
+        let statuses = await seen.value
+        XCTAssertFalse(statuses.contains(.syncing))
+        let updated = await self.sync.state().direct?.updated
+        XCTAssertEqual(updated, 1, "each import is followed by a read that changes nothing")
+        XCTAssertEqual(rekordbox.state.withLock { $0.imports }, 1)
+        XCTAssertEqual(rekordbox.state.withLock { $0.reads }, 2)
+    }
+
+    func testRefusedExportChangesNothing() async throws {
+        let isActive = Mutex(false)
+        _ = await self.makeDirectSync { _ in !isActive.withLock { $0 } }
+        let id = try self.seed(["a.mp3"])[0]
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)], modified: 100)
+        await self.check()
+        let before = try await self.sources()
+        isActive.withLock { $0 = true }
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 128)], modified: 200)
+        await self.check(force: true)
+        XCTAssertEqual(try self.track(id).bpm, 110)
+        let after = try await self.sources()
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(after.map(\.isPresent), [true])
+    }
+
+    /// Its folder is one that uses `AmpX for rekordbox.xml`, although the export itself is not read.
+    func testFolderWithAnExportTakesPart() async throws {
+        let rekordbox = await self.makeDirectSync()
+        let id = try self.seed(["a.mp3"])[0]
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)])
+        await self.readDirectly()
+        let unmatched = try await self.h.store.rekordboxPending(rootID: self.h.rootID)
+        XCTAssertNil(unmatched)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        await self.readDirectly()
+        let pending = try await self.h.store.rekordboxPending(rootID: self.h.rootID)
+        XCTAssertEqual(pending, [])
+        XCTAssertEqual(try self.track(id).bpm, 126)
+        let reads = await self.h.fileSystem.fullReads
+        XCTAssertEqual(reads, 0)
+        let sources = try await self.sources()
+        let source = try XCTUnwrap(sources.first)
+        XCTAssertNil(source.lastImportAt, "it was never read")
+    }
+
+    func testRelocatedFolderStillTakesPart() async throws {
+        let isActive = Mutex(false)
+        let rekordbox = await self.makeDirectSync { _ in !isActive.withLock { $0 } }
+        _ = try self.seed(["a.mp3"])
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)])
+        await self.check()
+        let imported = try await self.sources().first?.lastImportAt
+        XCTAssertNotNil(imported)
+
+        isActive.withLock { $0 = true }
+        let folder = try T.temporaryDirectory(self).resolvingSymlinksInPath()
+        try await self.h.store.relocateRoot(id: self.h.rootID, to: folder)
+        await self.export([.init(path: folder.path + "/a.mp3", bpm: 110)], in: folder.path)
+        let track = self.direct(folder.path + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        await self.readDirectly()
+        let pending = try await self.h.store.rekordboxPending(rootID: self.h.rootID)
+        XCTAssertEqual(pending, [])
+        let after = try await self.sources().first?.lastImportAt
+        XCTAssertEqual(after, imported)
+    }
+
+    /// An export from before the last direct read must not bring old data or stars back.
+    func testNewerExportIsReadAfterTheDirectSyncEnds() async throws {
+        let isActive = Mutex(true)
+        let rekordbox = await self.makeDirectSync {
+            !isActive.withLock { $0 } && $0.modifiedAt > Date(timeIntervalSince1970: 500)
+        }
+        let id = try self.seed(["a.mp3"])[0]
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        await self.readDirectly()
+        isActive.withLock { $0 = false }
+        await self.sync.endDirect()
+        let report = await self.sync.state().direct
+        XCTAssertNil(report)
+
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 110)], modified: 400)
+        await self.check(force: true)
+        XCTAssertEqual(try self.track(id).bpm, 126)
+        await self.export([.init(path: self.root + "/a.mp3", bpm: 128)], modified: 600)
+        await self.check(force: true)
+        XCTAssertEqual(try self.track(id).bpm, 128)
+    }
+
+    func testFolderRemovedDuringADirectImport() async throws {
+        let rekordbox = await self.makeDirectSync()
+        let second = try await self.addSecondRoot()
+        let id = try self.seed(["a.mp3"])[0]
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        let gate = rekordbox.hold()
+        await self.sync.requestDirect()
+        await gate.started.wait()
+        try await self.h.store.removeRoot(id: second.id)
+        await gate.release.open()
+        await self.sync.waitUntilIdle()
+        XCTAssertEqual(try self.track(id).bpm, 126)
+        XCTAssertEqual(rekordbox.state.withLock { $0.reads }, 2)
+    }
+
+    func testTurningOffDuringADirectImportWritesNothing() async throws {
+        let rekordbox = await self.makeDirectSync()
+        let id = try self.seed(["a.mp3"])[0]
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        let gate = rekordbox.hold()
+        await self.sync.requestDirect()
+        await gate.started.wait()
+        await self.sync.endDirect()
+        await gate.release.open()
+        await self.sync.waitUntilIdle()
+        XCTAssertNil(try self.track(id).bpm)
+        let report = await self.sync.state().direct
+        XCTAssertNil(report)
+    }
+
+    func testStopDuringADirectImport() async throws {
+        let rekordbox = await self.makeDirectSync()
+        let id = try self.seed(["a.mp3"])[0]
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        let gate = rekordbox.hold()
+        await self.sync.requestDirect()
+        await gate.started.wait()
+        await self.sync.halt()
+        await gate.release.open()
+        await self.sync.stop()
+        XCTAssertNil(try self.track(id).bpm)
+        XCTAssertEqual(rekordbox.state.withLock { $0.reads }, 1)
+    }
+
+    func testFailedDirectReadKeepsTheLibrary() async throws {
+        let rekordbox = await self.makeDirectSync()
+        let id = try self.seed(["a.mp3"])[0]
+        let track = self.direct(self.root + "/a.mp3", bpm: 126)
+        rekordbox.state.withLock { $0.tracks = [track] }
+        await self.readDirectly()
+        rekordbox.state.withLock { $0.error = .inUse }
+        await self.readDirectly()
+        XCTAssertEqual(try self.track(id).bpm, 126)
+        let report = await self.sync.state().direct
+        XCTAssertEqual(report?.matched, 1, "the last report stays")
+        rekordbox.state.withLock { state in
+            state.error = nil
+            state.tracks = nil // the sync is off
+        }
+        await self.readDirectly()
+        XCTAssertEqual(try self.track(id).bpm, 126)
     }
 }

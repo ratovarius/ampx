@@ -41,8 +41,11 @@ enum RekordboxCollectionParser {
         guard location.hasPrefix(self.locationPrefix) else { return nil }
         let encoded = String(location.dropFirst(self.locationPrefix.count))
         guard encoded.hasPrefix("/"), let decoded = encoded.removingPercentEncoding else { return nil }
-        return URL(fileURLWithPath: decoded).standardizedFileURL.resolvingSymlinksInPath().path
-            .precomposedStringWithCanonicalMapping
+        return self.standardized(decoded)
+    }
+
+    static func standardized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path.precomposedStringWithCanonicalMapping
     }
 
     private static func decodePrefix(_ data: Data) -> String? {
@@ -115,7 +118,7 @@ enum RekordboxCollectionParser {
             }
             guard self.depth == 3, name == "TRACK", let attributes = self.current else { return }
             self.current = nil
-            guard let path = attributes["Location"].flatMap(RekordboxCollectionParser.path(fromLocation:)) else {
+            guard let location = attributes["Location"], let path = RekordboxCollectionParser.path(fromLocation: location) else {
                 self.dropped += 1
                 return
             }
@@ -133,8 +136,17 @@ enum RekordboxCollectionParser {
                 grouping: Self.text(attributes["Grouping"]),
                 mix: Self.text(attributes["Mix"]),
                 beatGrid: self.beats,
-                cues: self.cues
+                cues: self.cues,
+                entry: RekordboxEntry(
+                    location: location, title: attributes["Name"] ?? "", artist: attributes["Artist"] ?? "",
+                    trackNumber: Self.number(attributes["TrackNumber"]), discNumber: Self.number(attributes["DiscNumber"]),
+                    playCount: Self.number(attributes["PlayCount"])
+                )
             ))
+        }
+
+        private static func number(_ value: String?) -> Int {
+            value.flatMap { Int($0) } ?? 0
         }
 
         private static func text(_ value: String?) -> String? {

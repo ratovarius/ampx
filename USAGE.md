@@ -1,29 +1,32 @@
 # Using AmpX
 
-AmpX opens as one window with three stacked modules: **Player**, **Equalizer** and **Playlist**.
+AmpX opens as three windows docked together: **Player**, **Equalizer** and **Playlist**.
+
+New here? Press `⌘?` in the app (**Help → AmpX Help**): it shows how each window works, with pictures to try.
 
 ## Add music
 
-- **File → Add Files…** (`L`) or **Add Folder…** (`⇧L`); folders are scanned recursively
-- Drag files or folders onto the playlist
+- Drag files, folders or M3U playlists onto the Player or the Playlist. Dropped between two songs, they land there
+- **File → Add Files…** (`L`) or **Add Folder to Playlist…** (`⇧L`); folders are scanned recursively
 - In the Finder, **Open With → AmpX** adds the files and plays the first one
 - The eject button on the player
+- Press Play: with an empty playlist it asks for files, otherwise it starts the playlist
 - **File → Load Playlist… / Save Playlist…** for M3U files
 
 Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
-## Modules
+## Windows
 
-- **Move:** drag a module by the logo at the left of its title bar. Drop it inside the stack to reorder it, or outside to detach it into its own window. Drag it back to re-dock it.
-- **Title bar buttons:** minimize (player only), collapse/expand, close.
-- **Show/hide:** the **EQ** and **PL** buttons on the player, or the **View** menu.
-- **Window menu:** minimize (`⌘M`), collapse or expand the focused module (`⌥⌘C`), close (`⌘W`), show all windows.
+- **Move:** drag a window by its title bar. It snaps to other windows and to the screen's edges. Dragging the Player moves every window docked to it.
+- **Title bar buttons:** minimize (Player only; it takes the other windows with it), collapse/expand, close.
+- **Show/hide:** the **EQ**, **PL**, **LIB** (library) and `automix` buttons on the player, the player's menu button, or the **View** menu.
+- **Window menu:** minimize (`⌘M`), collapse or expand the focused window (`⌥⌘C`), close (`⌘W`), show all windows.
 
 ## Player
 
 - Transport buttons, seek bar, volume and balance, **Shuffle** and **Repeat**
 - **Playback → Normalize Volume (ReplayGain)** evens out the volume of tracks that have ReplayGain tags.
-- **Mini visualizer:** click to cycle through modes. Right-click to choose a mode or color palette.
+- **Mini visualizer:** click to cycle through modes, double-click for the large visualizer. Right-click to choose a mode or color palette.
 
 ## Equalizer
 
@@ -33,27 +36,80 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 ## Playlist
 
 - Double-click or `Return` plays a track. Click, `⇧`-click and `⌘`-click to select.
+- Drag a track to move it. Dragging a selected track moves the whole selection.
 - Footer menus: **ADD**, **REM** (remove/crop/clear), **SEL**, **MISC** (sort, reverse, randomize, get info), **LIST OPTS** (new/save/load playlist).
 - Drag the bottom-right corner to resize.
 
 ## Library
 
-- Double-click or `Return` replaces the playlist and plays. `⌘↩` adds to the playlist instead.
+Shows all the music in the folders you choose, to search and filter. Open it with **LIB** on the player (`⌘L`), then add a folder with **FOLDERS → Add Folder…**.
+
+- Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
+
+## Ratings
+
+Click the stars beside a track in the Playlist or in the library's **RATING** column. Click the same star again to clear them. To rate several tracks, select them and right-click → **Rating**.
+
+Any track can be rated. The stars are also saved in MP3, AIFF, WAV and FLAC files; for M4A, Ogg and Opus they stay in AmpX.
+
+### Sync with rekordbox
+
+In the library, choose **FOLDERS → Sync with rekordbox…** and then the folder it opens at, `~/Library/Pioneer/rekordbox`. From then on AmpX reads rekordbox directly, with no export: BPM, key, beat grids, cues, label, remixer, composer, color, mix name and play count.
+
+It reads at launch, when you switch to AmpX, when rekordbox quits and after it finds new files. rekordbox can be open. While the sync works, AmpX ignores exports and you can turn XML Auto Export off.
+
+Tracks that are already in rekordbox also have the same stars in both:
+
+- **From AmpX:** your stars are written when rekordbox is closed. While it is open the footer says how many are `WAITING`, and they are written when you quit it, or the next time you open AmpX.
+- **From rekordbox:** AmpX reads its stars together with the rest.
+- **The first time:** where the two differ, stars you gave in AmpX replace those in rekordbox, which can be many tracks at once.
+- If you changed the same track in both, AmpX's rating wins and the report lists the track. Click `REKORDBOX` in the footer to see it.
+
+If the footer says `NOT SYNCED`, click it to see why. AmpX then writes nothing to rekordbox and reads your exports again, except one older than its last direct read.
+
+AmpX only ever writes the rating. Choose the menu item again to turn the sync off. The menu item is there only if AmpX was built with rekordbox's database key (see [BUILDING.md](./BUILDING.md)); without it, everything goes through XML files, as below.
+
+Before its first write of each day, AmpX copies rekordbox's collection and keeps the last five copies in `~/Library/Containers/com.ampx.macos/Data/Library/Application Support/AmpX/rekordbox backups`. To put one back:
+
+1. Quit rekordbox and AmpX.
+2. In `~/Library/Pioneer/rekordbox`, move `master.db` to another place, and `master.db-wal` and `master.db-shm` too if they are there.
+3. Copy the backup there and name it `master.db`.
+
+Everything changed in rekordbox after that copy is lost, and AmpX takes over the stars in it.
+
+### Send new tracks to rekordbox
+
+In every library folder that holds a rekordbox export, AmpX keeps a file named `AmpX for rekordbox.xml`. It holds one playlist, **From AmpX**: new tracks with 3 stars or more and, without the sync above, tracks whose rating you changed.
+
+Set it up once, in rekordbox's **Preferences → Advanced**:
+
+1. **Database → rekordbox xml → Imported Library:** choose `AmpX for rekordbox.xml`. The file appears once AmpX has found an export in that folder (see Automix, steps 1 and 2); keep that export there.
+2. Not needed with the sync above. **Others → XML Auto Export:** turn it on and choose the same folder. Each time you quit rekordbox it saves `rekordbox.xml` there, and AmpX reads whichever export is newest. It ignores one older than the last it read.
+
+Then, whenever the library's footer says `TO IMPORT`:
+
+1. In rekordbox, open **rekordbox xml** in the sidebar and click its refresh icon. rekordbox doesn't notice changes by itself.
+2. Open **From AmpX**, select all the tracks and choose **Import To Collection**. For tracks you already have it asks whether to load the information: choose **Yes**.
+3. Switch to AmpX with the sync above, or quit rekordbox without it, and the tracks leave the list.
+
+Cues, beat grids, comments and genres stay as they are. The title, artist, track and disc numbers and play count go back to what the last export said, so quit rekordbox after editing those and before importing.
+
+Without the sync, ratings changed in rekordbox reach AmpX with the next export. If you changed the same track in both since the last export, AmpX's rating wins.
 
 ## Automix
 
 Automix plays the playlist as one continuous set: it matches tempos, lines up the beats and blends the tracks.
 
-1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder.
-2. Add that folder with **File → Add Library Folder…**. Optional: **ROOTS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
+1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder. With [Sync with rekordbox](#sync-with-rekordbox) you can skip this step.
+2. Add that folder with **File → Add Folder to Library…**, or **ADD FOLDER…** in the Automix window. Optional: **FOLDERS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
 3. Fill the playlist, open **View → Automix** and press **ON**.
 
 `automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
 
-**The window.** The playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
+**The window.** Without rekordbox data it shows these steps while Automix is off or nothing plays. Otherwise, the playing track is on top in green, the next one below in blue. The white line is now. The bright core is the bass, the lighter band is the blend, and the amber line is where the bass changes over. Below are a countdown, the next mix and one cell for each bar of the blend.
 
-**The keys** are also in the **Playback** menu.
+**The keys** are also in the **Automix** menu.
 
 - **ON:** Automix on or off. A mix that has started finishes.
 - **8 · 16 · 32:** how many bars a blend lasts.
@@ -68,13 +124,22 @@ New settings apply to the next mix, unless it is under 5 seconds away.
 | It says | Meaning | What to do |
 |---|---|---|
 | NOT IN THE LIBRARY | AmpX only knows the beats of library tracks | Add its folder to the library |
-| MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **ROOTS → your folder → Relocate…** in the library |
-| HAS NO BEAT GRID | rekordbox hasn't analyzed it, or the export is too old | Analyze it and export again |
+| MARKED MISSING | The file or its folder can't be reached | Reconnect the drive, or use **FOLDERS → your folder → Relocate…** in the library |
+| HAS NO BEAT GRID | rekordbox hasn't analyzed it, or AmpX hasn't read it yet | Analyze it and, without the sync, export again |
 | CHANGES TEMPO | Its tempo varies too much to match | Nothing |
 | IS A DJ SET | Genre `Sets & Mixes`, or over 30 minutes long | Correct a wrong genre |
 | TEMPO TOO FAR | More than 6% apart | Play a track with a tempo in between |
 | IS TOO SHORT | No room for a blend | Try fewer bars |
 | TOO LATE FOR 16 BARS | You skipped past the mix point | Nothing |
+
+### Rehearse a set
+
+**Automix → Rehearse Transitions** plays only the transitions of the playlist, with Automix's own blends: 30 seconds before each mix, the blend and 15 seconds after, then the next pair. It turns Automix on and starts at the playing track, or at the first pair if none is left. The player's title shows the pair, the bar where the mix starts, the keys, the tempos and the blend.
+
+- `G` marks the transition as good (`✓`), `R` marks it to practise (`•`). The mark shows on the incoming track's row. During a rehearsal `R` doesn't switch Repeat.
+- `Z` / `B` jump to the previous / next pair.
+- **Automix → Only Pairs Marked to Practise** skips the rest. It is available once a pair is marked `•`.
+- Choose **Rehearse Transitions** again to stop. Automix stays on.
 
 ## Lights
 
@@ -95,11 +160,11 @@ AmpX can drive [Lightkey](https://lightkeyapp.com) on the same Mac: the lights f
 
 Note 67 is a short note on the bass change. Note 60 is one on the downbeat when the beat starts or the look changes; Lightkey doesn't need it while it follows AmpX's tempo.
 
-The beat comes from rekordbox, set up as for [Automix](#automix), which can stay off. The sections also need **ROOTS → Allow Access to rekordbox Analysis…** in the library; without it every track is Groove. Pausing freezes the look; stopping turns the lights off after half a second.
+The beat comes from rekordbox, set up as for [Automix](#automix), which can stay off. The sections also need **FOLDERS → Allow Access to rekordbox Analysis…** in the library; without it every track is Groove. Pausing freezes the look; stopping turns the lights off after half a second.
 
 ## Keyboard shortcuts
 
-Also in the app: **Help → Keyboard Shortcuts**.
+Also in the app, on a keyboard you can try: **Help → Keyboard Shortcuts**. Nothing you press there reaches the player.
 
 | Key | Action |
 |---|---|

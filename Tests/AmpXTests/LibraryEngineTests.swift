@@ -1,5 +1,6 @@
 @testable import AmpX
 import SwiftData
+import Synchronization
 import XCTest
 
 /// Spec: "Start-up and cost", "Roots and security scope", scan triggers.
@@ -125,6 +126,22 @@ final class LibraryEngineTests: XCTestCase {
         let enabled = try await LibraryEngine.open(configuration)
         self.engines.append(enabled)
         XCTAssertTrue(enabled.tagWriter.isEnabled)
+    }
+
+    func testStopWritesARatingStillWaiting() async throws {
+        let engine = try await self.open()
+        let folder = try self.folder("DJ")
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Library")
+        let url = folder.appendingPathComponent("x.mp3")
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("tagged-v24.mp3"), to: url)
+        _ = try await engine.addRoot(url: folder)
+        await engine.waitUntilIdle()
+        let rows = try await engine.index.everyRow()
+        let row = try XCTUnwrap(rows.first { $0.url.lastPathComponent == "x.mp3" })
+        try await engine.store.setRating(4, rowIDs: [row.id])
+        engine.tagWriter.requestRatingWrite(rowIDs: [row.id])
+        await engine.stop()
+        XCTAssertEqual(try TagFileIO.readRating(url), 4)
     }
 
     func testAddScansAndPublishes() async throws {
@@ -263,12 +280,153 @@ final class LibraryEngineTests: XCTestCase {
         try await self.eventually { try await engine.index.query(LibraryQuery(), generation: 0).rows.first?.bpm == 133 }
     }
 
+    /// Direct ratings spec: with the sync on, a changed rating goes to the database and not to the XML.
+    func testRatingsGoToTheDatabaseInsteadOfTheXML() async throws {
+        let none = try await self.open()
+        XCTAssertNil(none.ratingSync, "only the app passes the user's rekordbox folder")
+
+        let folder = try self.folder("DJ"), rekordboxFolder = try self.folder("rekordbox")
+        let fake = FakeLibraryFileSystem(root: folder)
+        await fake.set("a.mp3", stat: T.stat(100, 1), fingerprint: Data([1]))
+        // An old export, with a rating rekordbox no longer has.
+        let export = String(bytes: RekordboxXML.make([.init(path: fake.root.path + "/a.mp3")]), encoding: .utf8)
+        let rated = try XCTUnwrap(export).replacingOccurrences(of: " Location=", with: " Rating=\"51\" Location=")
+        await fake.setTopLevel(fake.root.path + "/collection.xml", data: Data(rated.utf8), modified: 100)
+        let database = try RekordboxDatabaseTestSupport.make(in: rekordboxFolder, tracks: [("1", fake.root.path + "/a.mp3", 2)])
+        let settings = RekordboxRatingSyncSettings(defaults: T.isolatedDefaults(self))
+        settings.isOn = true
+        var configuration = self.configuration(fileSystem: fake)
+        configuration.storeURL = nil
+        configuration.ratingSync = RekordboxRatingSyncConfiguration(
+            settings: settings, folder: { rekordboxFolder }, database: { _ in database }, isRekordboxRunning: { false },
+            triggers: { AsyncStream { _ in } }, delay: .milliseconds(50), retryDelay: .milliseconds(50)
+        )
+        let engine = try await LibraryEngine.open(configuration)
+        self.engines.append(engine)
+        let rootID = try await engine.addRoot(url: folder)
+        try await self.eventually { try await engine.index.everyRow().first?.rating == 2 }
+        await engine.waitUntilIdle()
+
+        let rows = try await engine.index.everyRow()
+        let row = try XCTUnwrap(rows.first)
+        try await engine.store.setRating(4, rowIDs: [row.id])
+        // Not by reading the database, which would keep AmpX from writing to it.
+        try await self.eventually {
+            try await engine.store.rekordboxRatingLibrary(caseSensitivity: [rootID: true]).rows.first?.lastSeen == 4
+        }
+        await engine.waitUntilIdle()
+        XCTAssertEqual(try RekordboxDatabaseTestSupport.ratings(database), ["1": "4"])
+        let file = folder.appendingPathComponent(RekordboxExportWriter.fileName)
+        XCTAssertEqual(try RekordboxCollectionParser.parse(Data(contentsOf: file)).tracks, [])
+
+        _ = await engine.ratingSync?.setOn(false)
+        await engine.waitUntilIdle()
+        let after = try await engine.index.everyRow()
+        XCTAssertEqual(after.first?.rating, 4, "the export is older than the last read")
+    }
+
+    // MARK: - Direct sync with rekordbox (direct sync spec)
+
+    private typealias DB = RekordboxDatabaseTestSupport
+
+    /// An engine on one folder that syncs with a test database; `path` is the folder as rekordbox knows it.
+    private func directEngine(
+        tracks: [(id: String, path: String, rating: Int?)],
+        fake: FakeLibraryFileSystem,
+        trigger: AsyncStream<Void> = AsyncStream { _ in }
+    ) async throws -> (engine: LibraryEngine, database: RekordboxDatabase, rootID: UUID) {
+        let rekordboxFolder = try self.folder("rekordbox")
+        let database = try DB.make(in: rekordboxFolder, tracks: tracks)
+        let settings = RekordboxRatingSyncSettings(defaults: T.isolatedDefaults(self))
+        settings.isOn = true
+        var configuration = self.configuration(fileSystem: fake)
+        configuration.storeURL = nil
+        configuration.ratingSync = RekordboxRatingSyncConfiguration(
+            settings: settings, folder: { rekordboxFolder }, database: { _ in database }, isRekordboxRunning: { false },
+            triggers: { trigger }, delay: .milliseconds(50), retryDelay: .milliseconds(50)
+        )
+        let engine = try await LibraryEngine.open(configuration)
+        self.engines.append(engine)
+        return try await (engine, database, engine.addRoot(url: fake.root))
+    }
+
+    func testNewFileGetsItsDataWithoutAnExport() async throws {
+        let fake = try FakeLibraryFileSystem(root: self.folder("DJ"))
+        let (engine, database, rootID) = try await self.directEngine(tracks: [("1", fake.root.path + "/a.mp3", 0)], fake: fake)
+        try DB.open(database).execute("update djmdContent set BPM = 12650, AnalysisDataPath = '/PIONEER/USBANLZ/1/ANLZ0000.DAT'")
+        try DB.open(database).execute("insert into djmdCue (ID, ContentID, Kind, InMsec, OutMsec) values ('1', '1', 1, 165, -1)")
+        let analysis = try self.folder("rekordbox/share/PIONEER/USBANLZ/1").appendingPathComponent("ANLZ0000.DAT")
+        try ANLZTestData.dat(beats: ANLZTestData.steadyBeats(16, bpm: 126.5)).write(to: analysis)
+        await engine.waitUntilIdle()
+
+        await fake.set("a.mp3", stat: T.stat(100, 1), fingerprint: Data([1]))
+        await engine.scanner.requestScan(rootID: rootID)
+        try await self.eventually { try await engine.index.everyRow().first?.bpm == 126.5 }
+        let snapshot = try await engine.store.rekordboxSnapshot()
+        let row = try XCTUnwrap(snapshot.rows.first)
+        XCTAssertEqual(row.beatGrid.flatMap(RekordboxBeatGrid.unpack), [RekordboxBeat(start: 0, bpm: 126.5, meter: "4/4", beat: 1)])
+        XCTAssertNotNil(row.cues)
+    }
+
+    func testImportedTrackLeavesFromAmpX() async throws {
+        let fake = try FakeLibraryFileSystem(root: self.folder("DJ"))
+        await fake.set("old.mp3", stat: T.stat(100, 1), fingerprint: Data([1]))
+        await fake.set("new.mp3", stat: T.stat(200, 1), fingerprint: Data([2]))
+        await fake.setTopLevel(fake.root.path + "/collection.xml", data: RekordboxXML.make([]), modified: 100)
+        let (trigger, continuation) = AsyncStream.makeStream(of: Void.self)
+        let old = (id: "1", path: fake.root.path + "/old.mp3", rating: 0 as Int?)
+        let (engine, database, _) = try await self.directEngine(tracks: [old], fake: fake, trigger: trigger)
+        try await self.eventually { try await engine.index.everyRow().count == 2 }
+        let rows = try await engine.index.everyRow()
+        let id = try XCTUnwrap(rows.first { $0.title == "new" }).id
+        try await engine.store.setRating(4, rowIDs: [id])
+        let pending = Mutex(-1)
+        let updates = await engine.rekordboxExporter.pending()
+        let listener = Task {
+            for await update in updates {
+                pending.withLock { $0 = update.values.map(\.count).reduce(0, +) }
+            }
+        }
+        defer { listener.cancel() }
+        try await self.eventually { pending.withLock { $0 } == 1 }
+
+        let path = fake.root.path + "/new.mp3"
+        try DB.open(database).execute("insert into djmdContent (ID, FolderPath, Rating) values ('9', '\(path)', 4)")
+        continuation.yield()
+        try await self.eventually { pending.withLock { $0 } == 0 }
+    }
+
+    func testUnknownDatabaseGoesBackToANewerExport() async throws {
+        let fake = try FakeLibraryFileSystem(root: self.folder("DJ"))
+        await fake.set("a.mp3", stat: T.stat(100, 1), fingerprint: Data([1]))
+        let path = fake.root.path + "/a.mp3"
+        let (trigger, continuation) = AsyncStream.makeStream(of: Void.self)
+        let (engine, database, rootID) = try await self.directEngine(tracks: [("1", path, 0)], fake: fake, trigger: trigger)
+        try DB.open(database).execute("update djmdContent set BPM = 12000")
+        continuation.yield()
+        try await self.eventually { try await engine.index.everyRow().first?.bpm == 120 }
+
+        let inAnHour = Date().addingTimeInterval(3600).timeIntervalSince1970
+        let export = RekordboxXML.make([.init(path: path, bpm: 133)])
+        await fake.setTopLevel(fake.root.path + "/collection.xml", data: export, modified: inAnHour)
+        await engine.scanner.requestScan(rootID: rootID)
+        await engine.waitUntilIdle()
+        let ignored = try await engine.index.everyRow().first?.bpm
+        XCTAssertEqual(ignored, 120)
+
+        try DB.open(database).execute("update djmdProperty set DBVersion = '6001'")
+        continuation.yield()
+        try await self.eventually { try await engine.index.everyRow().first?.bpm == 133 }
+    }
+
     private func eventually(
         _ condition: @escaping () async throws -> Bool,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async rethrows {
-        for _ in 0 ..< 300 {
+        // The ratings sync waits 2 s after a change, and a busy Mac adds to that.
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
             if try await condition() {
                 return
             }

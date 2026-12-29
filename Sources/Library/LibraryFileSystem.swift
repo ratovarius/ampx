@@ -181,3 +181,14 @@ struct FoundationLibraryFileSystem: LibraryFileSystem {
         return LibraryWalk(entries: entries.sorted { $0.relativePath < $1.relativePath }, coverage: coverage, volume: volume)
     }
 }
+
+extension LibraryFileSystem {
+    /// By root; an unavailable or unreadable one is left out.
+    func caseSensitivity(of roots: [LibraryRootSnapshot]) async -> [UUID: Bool] {
+        var result: [UUID: Bool] = [:]
+        for root in roots where root.isAvailable {
+            result[root.id] = try? await self.volume(at: root.url).caseSensitive
+        }
+        return result
+    }
+}

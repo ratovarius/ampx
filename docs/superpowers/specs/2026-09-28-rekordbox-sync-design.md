@@ -5,6 +5,7 @@
 **Ships in:** PR #15 (`feature/music-library`), with library L1 and L2.
 **Takes over from:** [DJ mode](./2026-09-11-dj-mode-design.md) phase A: the rekordbox import, Camelot conversion, the `LibrarySchemaV2` migration and the scanner re-parse rule. Smart playlists, A-UI's MIXES WELL and phases B/B′ stay in DJ mode.
 **Builds on:** [Music Library, Revision 7](./2026-09-11-music-library-design.md) (engine) and [Library Module](./2026-09-27-library-module-design.md) (window).
+**Changed by:** [Track ratings](./2026-12-23-track-ratings-design.md) (2026-12-24): ratings merge both ways, and AmpX writes a file for rekordbox to import.
 
 ## Goal
 

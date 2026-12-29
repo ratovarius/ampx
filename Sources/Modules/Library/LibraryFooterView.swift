@@ -1,9 +1,9 @@
 import AppKit
 
-/// Footer row (Library Module spec § Layout): result summary LCD, scan status LED, n MISSING, ROOTS ▾, ENQUEUE.
+/// Footer row (Library Module spec § Layout): result summary LCD, scan status LED, n MISSING, FOLDERS ▾, ADD TO PLAYLIST.
 final class LibraryFooterView: AmpXDrawingView {
     static let height: CGFloat = 34
-    /// Room right of ENQUEUE for the window's resize grip.
+    /// Room right of ADD TO PLAYLIST for the window's resize grip.
     private static let gripClearance: CGFloat = 16
     private static let summaryFontSize: CGFloat = 12
     private static let summaryInset: CGFloat = 10
@@ -28,12 +28,12 @@ final class LibraryFooterView: AmpXDrawingView {
         self.rekordboxButton = AmpXButton(skin: skin)
         super.init(skin: skin)
         self.rekordboxButton.isHidden = true
-        self.rootsButton.label = "ROOTS"
+        self.rootsButton.label = "FOLDERS"
         self.rootsButton.icon = .dropdown
         self.rootsButton.iconColor = skin.faceInk
-        self.rootsButton.iconRect = CGRect(x: 66, y: 11, width: 8, height: 6)
+        self.rootsButton.iconRect = CGRect(x: 80, y: 11, width: 8, height: 6)
         self.rootsButton.labelBaselineOrigin = CGPoint(x: 14, y: 19)
-        self.enqueueButton.label = "ENQUEUE"
+        self.enqueueButton.label = "ADD TO PLAYLIST"
         self.missingButton.showsActiveIndicator = true
         self.missingButton.isToggle = true
         self.missingButton.isHidden = true
@@ -56,14 +56,33 @@ final class LibraryFooterView: AmpXDrawingView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// nil hides the indicator: `.hidden` means no library folder has a rekordbox export.
-    static func rekordboxText(_ status: RekordboxSyncStatus, now: Date = Date(), calendar: Calendar = .current) -> String? {
+    /// nil hides the indicator: no library folder has a rekordbox export (`.hidden`), and ratings aren't synced directly.
+    static func rekordboxText(
+        _ status: RekordboxSyncStatus,
+        ratings: RekordboxRatingSyncState = RekordboxRatingSyncState(),
+        toImport: Int = 0,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String? {
+        let lastImport: Date?
         switch status {
-        case .hidden: nil
-        case .syncing: "REKORDBOX SYNCING"
-        case let .idle(lastSync):
-            lastSync.map { "REKORDBOX " + LibraryFormatting.syncTime($0, now: now, calendar: calendar).uppercased() } ?? "REKORDBOX"
+        case .syncing: return "REKORDBOX SYNCING"
+        case .hidden where !ratings.isOn: return nil
+        case .hidden: lastImport = nil
+        case let .idle(lastSync): lastImport = lastSync
         }
+        let latest = [lastImport, ratings.isOn ? ratings.lastRead : nil].compactMap(\.self).max()
+        var text = "REKORDBOX"
+        if let latest {
+            text += " " + LibraryFormatting.syncTime(latest, now: now, calendar: calendar).uppercased()
+        }
+        if ratings.isOn, ratings.problem != nil {
+            text += " · NOT SYNCED"
+        }
+        for (count, label) in [(ratings.waiting.count, "WAITING"), (toImport, "TO IMPORT")] where count > 0 {
+            text += " · \(LibraryFormatting.grouped(count)) \(label)"
+        }
+        return text
     }
 
     func update(
@@ -72,9 +91,11 @@ final class LibraryFooterView: AmpXDrawingView {
         progress: ScanProgress?,
         missing: Int,
         showingMissing: Bool,
-        rekordbox: RekordboxSyncStatus = .hidden
+        rekordbox: RekordboxSyncStatus = .hidden,
+        ratings: RekordboxRatingSyncState = RekordboxRatingSyncState(),
+        toImport: Int = 0
     ) {
-        let rekordboxText = Self.rekordboxText(rekordbox)
+        let rekordboxText = Self.rekordboxText(rekordbox, ratings: ratings, toImport: toImport)
         self.rekordboxButton.isHidden = rekordboxText == nil
         self.rekordboxButton.label = rekordboxText ?? ""
         needsLayout = true
@@ -95,20 +116,33 @@ final class LibraryFooterView: AmpXDrawingView {
         needsDisplay = true
     }
 
-    private var summaryRect: CGRect {
-        let text = AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize).measuredSize(skin: skin)
-        return CGRect(x: 0, y: 3, width: text.width + Self.summaryInset * 2, height: bounds.height - 6)
+    private var buttonsStart: CGFloat {
+        [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton]
+            .filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.width
     }
 
-    private var lampRect: CGRect {
+    /// The summary, without its total time and then without its noun where the buttons leave no room.
+    var displayedSummary: String {
+        let count = self.summaryText.components(separatedBy: " · ")[0]
+        let number = count.components(separatedBy: " ")[0]
+        return [self.summaryText, count].first { self.summaryWidth($0) <= self.buttonsStart } ?? number
+    }
+
+    private func summaryWidth(_ text: String) -> CGFloat {
+        AmpXLabel(text: text, color: skin.green, fontSize: Self.summaryFontSize).measuredSize(skin: skin).width + Self.summaryInset * 2
+    }
+
+    var summaryRect: CGRect {
+        CGRect(x: 0, y: 3, width: self.summaryWidth(self.displayedSummary), height: bounds.height - 6)
+    }
+
+    var lampRect: CGRect {
         CGRect(x: self.summaryRect.maxX + 16, y: bounds.midY - 4, width: 8, height: 8)
     }
 
     /// The status yields to the buttons at narrow widths (rekordbox indicator plus MISSING at 910 pt).
     var displayedStatus: String {
-        let buttonsStart = [self.missingButton, self.rekordboxButton, self.rootsButton, self.enqueueButton]
-            .filter { !$0.isHidden }.map(\.frame.minX).min() ?? bounds.width
-        return LibraryTrackTableView.fittedText(self.statusText, width: max(0, buttonsStart - self.lampRect.maxX - 16), skin: skin)
+        LibraryTrackTableView.fittedText(self.statusText, width: max(0, self.buttonsStart - self.lampRect.maxX - 16), skin: skin)
     }
 
     override func layout() {
@@ -116,7 +150,10 @@ final class LibraryFooterView: AmpXDrawingView {
         let height: CGFloat = 28
         let y = (bounds.height - height) / 2
         var x = bounds.width - Self.gripClearance
-        let buttons = [(self.enqueueButton, CGFloat(96)), (self.rootsButton, 88), (self.rekordboxButton, 150), (self.missingButton, 120)]
+        let rekordboxWidth = max(150, ceil(self.rekordboxButton.labelRect.width) + 24)
+        let buttons = [
+            (self.enqueueButton, CGFloat(136)), (self.rootsButton, 102), (self.rekordboxButton, rekordboxWidth), (self.missingButton, 120),
+        ]
         for (button, width) in buttons where !button.isHidden {
             x -= width
             button.frame = CGRect(x: x, y: y, width: width, height: height)
@@ -128,7 +165,7 @@ final class LibraryFooterView: AmpXDrawingView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let well = self.summaryRect
         skin.displayWell(well, in: context, backingScale: window?.backingScaleFactor ?? 1)
-        AmpXLabel(text: self.summaryText, color: skin.green, fontSize: Self.summaryFontSize)
+        AmpXLabel(text: self.displayedSummary, color: skin.green, fontSize: Self.summaryFontSize)
             .draw(x: well.minX + Self.summaryInset, baseline: well.midY + 4, context: context, skin: skin)
 
         let lamp = self.lampRect

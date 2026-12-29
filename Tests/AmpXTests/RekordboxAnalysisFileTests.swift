@@ -60,6 +60,54 @@ final class RekordboxAnalysisFileTests: XCTestCase {
         XCTAssertNil(RekordboxAnalysisFile.firstBeat(dat: ANLZTestData.dat(path: "?/a.mp3", firstBeat: nil)))
     }
 
+    // MARK: - Beat grid
+
+    private func grid(_ beats: [(beat: Int, bpm: Double, ms: Int)]) -> [RekordboxBeat]? {
+        RekordboxAnalysisFile.beatGrid(dat: ANLZTestData.dat(beats: beats))
+    }
+
+    func testSteadyGridIsOneSegment() {
+        let beats = ANLZTestData.steadyBeats(64, bpm: 128, from: 165)
+        XCTAssertEqual(self.grid(beats), [RekordboxBeat(start: 0.165, bpm: 128, meter: "4/4", beat: 1)])
+    }
+
+    func testTempoChangeStartsASegment() {
+        let beats = ANLZTestData.steadyBeats(8, bpm: 120) + ANLZTestData.steadyBeats(8, bpm: 125, from: 4000)
+        XCTAssertEqual(self.grid(beats), [
+            RekordboxBeat(start: 0, bpm: 120, meter: "4/4", beat: 1), RekordboxBeat(start: 4, bpm: 125, meter: "4/4", beat: 1),
+        ])
+    }
+
+    func testDriftOverTwoMillisecondsStartsASegment() {
+        func late(by offset: Int) -> [(beat: Int, bpm: Double, ms: Int)] {
+            ANLZTestData.steadyBeats(8, bpm: 120).map { $0.ms < 1500 ? $0 : (beat: $0.beat, bpm: $0.bpm, ms: $0.ms + offset) }
+        }
+        XCTAssertEqual(self.grid(late(by: 2))?.map(\.start), [0])
+        XCTAssertEqual(self.grid(late(by: 3))?.map(\.start), [0, 1.503])
+        XCTAssertEqual(self.grid(late(by: 3))?.last?.beat, 4)
+    }
+
+    func testBrokenBarOrderStartsASegment() {
+        let beats = zip([1, 2, 3, 4, 1, 2, 1, 2], ANLZTestData.steadyBeats(8, bpm: 120)).map { (beat: $0, bpm: $1.bpm, ms: $1.ms) }
+        XCTAssertEqual(self.grid(beats), [
+            RekordboxBeat(start: 0, bpm: 120, meter: "4/4", beat: 1), RekordboxBeat(start: 3, bpm: 120, meter: "4/4", beat: 1),
+        ])
+    }
+
+    func testBeatsThatDontAdvanceAreSkipped() throws {
+        let beats = zip([1, 2, 3, 4, 1], [0, 500, 500, 400, 1000]).map { (beat: $0, bpm: 120.0, ms: $1) }
+        XCTAssertEqual(try XCTUnwrap(self.grid(beats)).map(\.start), [0, 1])
+    }
+
+    func testNoBeatsIsEmptyAndDamageIsNil() {
+        XCTAssertEqual(self.grid([]), [])
+        let beats = ANLZTestData.steadyBeats(8, bpm: 120)
+        XCTAssertNil(RekordboxAnalysisFile.beatGrid(dat: ANLZTestData.dat(beats: beats, count: 9)))
+        XCTAssertNil(RekordboxAnalysisFile.beatGrid(dat: ANLZTestData.dat(beats: beats).dropLast(5)))
+        XCTAssertNil(RekordboxAnalysisFile.beatGrid(dat: ANLZTestData.dat(path: "?/a.mp3", firstBeat: nil)))
+        XCTAssertNil(RekordboxAnalysisFile.beatGrid(dat: Data()))
+    }
+
     func testTrackPathIsNFC() {
         let nfd = "/Users/x/Music/DJ/Mu\u{301}sica/Re\u{301}mix #1.mp3"
         XCTAssertEqual(

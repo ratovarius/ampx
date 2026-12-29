@@ -15,9 +15,13 @@ final class LibraryController: ObservableObject {
 
     @Published private(set) var state: State = .notConfigured
     private(set) var engine: LibraryEngine?
+    /// Whether AmpX reads rekordbox's data, from a library folder's export or directly; nil until that is known, and when
+    /// the library can't open.
+    @Published private(set) var hasRekordboxData: Bool?
 
     private let configuration: LibraryEngineConfiguration
     private var opening: Task<LibraryEngine?, Error>?
+    private var rekordboxTask: Task<Void, Never>?
 
     init(configuration: LibraryEngineConfiguration) {
         self.configuration = configuration
@@ -32,6 +36,7 @@ final class LibraryController: ObservableObject {
         guard self.engine == nil, self.opening == nil else { return }
         guard self.configuration.startupFlag.hasRoots else {
             self.state = .notConfigured
+            self.hasRekordboxData = false
             return
         }
         let configuration = self.configuration
@@ -53,6 +58,17 @@ final class LibraryController: ObservableObject {
         return engine
     }
 
+    /// The engine once a launch in progress has finished; nil when there is no library. Never creates one.
+    func openedEngine() async -> LibraryEngine? {
+        if self.state == .notConfigured {
+            await self.startIfConfigured()
+        }
+        if let opening = self.opening {
+            return try? await opening.value
+        }
+        return self.engine
+    }
+
     func makeBrowserModel(playlist: PlaylistManager) -> LibraryBrowserModel? {
         guard let engine = self.engine else { return nil }
         return LibraryBrowserModel(services: .live(engine), playlist: playlist, bookmarkStore: self.bookmarkStore)
@@ -60,6 +76,7 @@ final class LibraryController: ObservableObject {
 
     func stop() async {
         _ = try? await self.opening?.value
+        self.rekordboxTask?.cancel()
         let engine = self.engine
         self.engine = nil
         await engine?.stop()
@@ -74,10 +91,24 @@ final class LibraryController: ObservableObject {
             let engine = try await task.value
             self.engine = engine
             self.state = engine == nil ? .notConfigured : .ready
+            self.followRekordbox(of: engine)
             return engine
         } catch {
             self.state = .failed(Self.message(for: error))
+            self.hasRekordboxData = nil
             throw error
+        }
+    }
+
+    private func followRekordbox(of engine: LibraryEngine?) {
+        guard let engine else {
+            self.hasRekordboxData = false
+            return
+        }
+        self.rekordboxTask = Task { [weak self] in
+            for await state in await engine.rekordbox.states() {
+                self?.hasRekordboxData = state.status != .hidden || state.isDirect
+            }
         }
     }
 

@@ -230,7 +230,7 @@ actor LibraryIndex {
         if let rows = self.allRows {
             return rows
         }
-        let rows = self.rowsByRoot.values.flatMap { $0 }
+        let rows = self.rowsByRoot.values.flatMap(\.self)
         self.allRows = rows
         return rows
     }
@@ -277,7 +277,8 @@ actor LibraryIndex {
                 extras: [track.label, track.remixer, track.composer, track.grouping, track.mix]
             ),
             tempoSpread: track.tempoSpread,
-            hasPhrases: track.phrases != nil
+            hasPhrases: track.phrases != nil,
+            rating: track.rating
         )
     }
 }

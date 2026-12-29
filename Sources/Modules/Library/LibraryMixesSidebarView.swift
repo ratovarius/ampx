@@ -2,7 +2,7 @@ import AppKit
 
 /// MIXES WELL sidebar (Library Module spec § MIXES WELL in L2; DJ mode spec Revision 2 § MIXES WELL): the
 /// PLAYING | SELECTED switch persists, the reference display follows it, and the list shows the tracks that mix well,
-/// then a CHANGE CHAPTER group for half- and double-tempo matches. + QUEUE appends the selected match.
+/// then a CHANGE CHAPTER group for half- and double-tempo matches. ADD TO PLAYLIST appends the selected match.
 final class LibraryMixesSidebarView: AmpXDrawingView {
     static let width: CGFloat = 230
     static let chapterHeading = "CHANGE CHAPTER"
@@ -57,7 +57,7 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         super.init(skin: skin)
         self.playingButton.label = "PLAYING"
         self.selectedButton.label = "SELECTED"
-        self.queueButton.label = "+ QUEUE"
+        self.queueButton.label = "ADD TO PLAYLIST"
         self.queueButton.isEnabled = false
         self.playingButton.toolTip = "Match the track that is playing"
         self.selectedButton.toolTip = "Match the track selected in the list"

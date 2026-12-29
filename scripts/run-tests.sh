@@ -55,12 +55,19 @@ case "$ARCH" in
         ;;
 esac
 
+# With one test process per core, tests that wait for something time out.
+WORKERS=(-parallel-testing-worker-count 3)
+if [[ " ${XCODEBUILD_ARGS[*]-} " == *" -parallel-testing-"* ]]; then
+    WORKERS=()
+fi
+
 run_tests() {
     xcodebuild test \
         -project AmpX.xcodeproj \
         -scheme AmpX \
         -destination "platform=macOS,arch=${ARCH}" \
         ONLY_ACTIVE_ARCH=YES \
+        ${WORKERS[@]+"${WORKERS[@]}"} \
         ${XCODEBUILD_ARGS[@]+"${XCODEBUILD_ARGS[@]}"}
 }
 

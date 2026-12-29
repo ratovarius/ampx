@@ -21,8 +21,10 @@ struct RekordboxRowSnapshot: Sendable, Equatable {
     let ratingSource: RatingSource?
     let rekordboxPlayCount: Int
     let label, remixer, composer, grouping, mix: String?
-    let beatGrid: Data?
-    var cues: Data? = nil
+    var beatGrid: Data?
+    var cues: Data?
+    var rekordboxRating: Int?
+    var rekordboxEntry: RekordboxEntry?
 }
 
 struct RekordboxLibrarySnapshot: Sendable {
@@ -40,13 +42,21 @@ struct RekordboxRowValues: Sendable, Equatable {
     var rekordboxPlayCount: Int
     var label, remixer, composer, grouping, mix: String?
     var beatGrid: Data?
-    var cues: Data? = nil
+    var cues: Data?
+    /// The stars in this export; nil when it doesn't hold the row.
+    var rekordboxRating: Int?
+    var rekordboxEntry: RekordboxEntry?
 }
 
 struct RekordboxRowWrite: Sendable, Equatable {
     let rowID: UUID
     let rootID: UUID
     let values: RekordboxRowValues
+    /// The row's rating when the plan was made: a rating clicked since then stays.
+    var seenRating = 0
+    var seenSource: RatingSource?
+    /// False leaves the row's ratings as they are: rekordbox's database is read directly.
+    var writesRatings = true
 }
 
 struct RekordboxSyncReport: Codable, Sendable, Equatable {
@@ -76,14 +86,17 @@ struct RekordboxImportPlan: Sendable, Equatable {
     let report: RekordboxSyncReport
 }
 
-/// Matches an export against the library and decides what to write (rekordbox sync spec § `RekordboxImportPlanner`).
-/// Matching runs in two passes, paths first, so a copy stored elsewhere never claims a row before its own entry.
+/// Matches rekordbox's collection against the library and decides what to write (rekordbox sync spec § `RekordboxImportPlanner`).
+/// Matching goes by path first, then by the last exported location, then by size and duration, so a copy stored elsewhere never claims a
+/// row before its own entry.
 enum RekordboxImportPlanner {
+    /// `sourceRootID` is the folder that holds the export; nil when rekordbox was read directly, which covers every folder.
     static func plan(
         _ collection: RekordboxCollection,
         fileName: String,
-        sourceRootID: UUID,
-        library: RekordboxLibrarySnapshot
+        sourceRootID: UUID?,
+        library: RekordboxLibrarySnapshot,
+        readsRatings: Bool = true
     ) -> RekordboxImportPlan {
         var report = RekordboxSyncReport(fileName: fileName, droppedWithoutLocation: collection.droppedWithoutLocation)
         let roots = Dictionary(uniqueKeysWithValues: library.roots.map { ($0.id, $0) })
@@ -104,9 +117,18 @@ enum RekordboxImportPlanner {
             }
         }
 
+        // A moved file, by the location its row was last exported with: writing tags changes the size.
+        let byLocation = self.rowIDsByLocation(library.rows.filter { pathClaims[$0.id] == nil })
+        unresolved.removeAll { index in
+            guard let location = collection.tracks[index].entry?.location, let rowID = byLocation[location] else { return false }
+            pathClaims[rowID, default: []].append(index)
+            return true
+        }
+
         // Pass 2: size + duration, only for unresolved entries and only against rows pass 1 left unclaimed.
         let bySize = Dictionary(grouping: library.rows.filter { pathClaims[$0.id] == nil }, by: \.fileSize)
         var fallbackClaims: [UUID: [Int]] = [:]
+        var ambiguousIDs: Set<UUID> = []
         for index in unresolved {
             let track = collection.tracks[index]
             let candidates = track.size.flatMap { size in
@@ -120,6 +142,7 @@ enum RekordboxImportPlanner {
             case 1:
                 fallbackClaims[candidates[0].id, default: []].append(index)
             default:
+                ambiguousIDs.formUnion(candidates.map(\.id))
                 report.ambiguous.append(.init(path: track.path, candidates: candidates.map(fullPath).sorted()))
             }
         }
@@ -130,6 +153,7 @@ enum RekordboxImportPlanner {
             if claims.count == 1 {
                 matchedRows.append((row, collection.tracks[claims[0]]))
             } else {
+                ambiguousIDs.insert(rowID)
                 for index in claims {
                     report.ambiguous.append(.init(path: collection.tracks[index].path, candidates: [fullPath(row)]))
                 }
@@ -140,19 +164,48 @@ enum RekordboxImportPlanner {
 
         var writes: [RekordboxRowWrite] = []
         for (row, track) in matchedRows {
-            let values = self.target(row, track: track, conflicts: &report.ratingConflicts, path: fullPath(row))
-            if values != self.current(row) {
-                writes.append(RekordboxRowWrite(rowID: row.id, rootID: row.rootID, values: values))
+            let values = self.target(row, track: track, readsRatings: readsRatings, conflicts: &report.ratingConflicts, path: fullPath(row))
+            var current = self.current(row)
+            guard values != current else { continue }
+            var write = self.write(row, values)
+            write.writesRatings = readsRatings
+            writes.append(write)
+            // Learning what rekordbox has changes nothing the user can see.
+            current.rekordboxRating = values.rekordboxRating
+            current.rekordboxEntry = values.rekordboxEntry
+            if values != current {
+                report.updated += 1
             }
         }
-        report.updated = writes.count
 
         let matchedIDs = Set(matchedRows.map(\.row.id))
-        report.noLongerInRekordbox = library.rows
-            .filter { $0.rootID == sourceRootID && $0.analysisSource == .rekordbox && !matchedIDs.contains($0.id) }
+        let unmatchedRows = library.rows.filter {
+            (sourceRootID == nil || $0.rootID == sourceRootID) && !matchedIDs.contains($0.id)
+        }
+        if readsRatings {
+            writes += self.forgettingRatings(unmatchedRows.filter { !ambiguousIDs.contains($0.id) })
+        }
+        report.noLongerInRekordbox = unmatchedRows
+            .filter { $0.analysisSource == .rekordbox }
             .map(fullPath)
             .sorted()
         return RekordboxImportPlan(writes: writes, report: report)
+    }
+
+    /// Tracks no longer in the export. The entry stays: it says the track was in rekordbox, so another export never makes it
+    /// look new.
+    private static func forgettingRatings(_ rows: [RekordboxRowSnapshot]) -> [RekordboxRowWrite] {
+        rows.filter { $0.rekordboxRating != nil }.map { row in
+            var values = self.current(row)
+            values.rekordboxRating = nil
+            return self.write(row, values)
+        }
+    }
+
+    private static func rowIDsByLocation(_ rows: [RekordboxRowSnapshot]) -> [String: UUID] {
+        Dictionary(
+            rows.compactMap { row in row.rekordboxEntry.map { ($0.location, row.id) } }, uniquingKeysWith: { first, _ in first }
+        )
     }
 
     // MARK: - Values
@@ -162,13 +215,18 @@ enum RekordboxImportPlanner {
             bpm: row.bpm, musicalKey: row.musicalKey, analysisSource: row.analysisSource,
             rating: row.rating, ratingSource: row.ratingSource, rekordboxPlayCount: row.rekordboxPlayCount,
             label: row.label, remixer: row.remixer, composer: row.composer, grouping: row.grouping, mix: row.mix,
-            beatGrid: row.beatGrid, cues: row.cues
+            beatGrid: row.beatGrid, cues: row.cues, rekordboxRating: row.rekordboxRating, rekordboxEntry: row.rekordboxEntry
         )
+    }
+
+    private static func write(_ row: RekordboxRowSnapshot, _ values: RekordboxRowValues) -> RekordboxRowWrite {
+        RekordboxRowWrite(rowID: row.id, rootID: row.rootID, values: values, seenRating: row.rating, seenSource: row.ratingSource)
     }
 
     private static func target(
         _ row: RekordboxRowSnapshot,
         track: RekordboxTrack,
+        readsRatings: Bool,
         conflicts: inout [RekordboxSyncReport.RatingConflict],
         path: String
     ) -> RekordboxRowValues {
@@ -178,23 +236,28 @@ enum RekordboxImportPlanner {
             values.musicalKey = track.tonality ?? row.musicalKey
             values.analysisSource = .rekordbox
         }
-        if let rating = track.rating {
-            if row.ratingSource == .user {
-                if rating != row.rating {
-                    conflicts.append(.init(path: path, library: row.rating, rekordbox: rating))
-                }
-            } else {
+        if readsRatings, let rating = track.rating {
+            switch RekordboxRatingPlanner.outcome(
+                library: row.rating, source: row.ratingSource, lastSeen: row.rekordboxRating, rekordbox: rating
+            ) {
+            case .takeRekordbox:
                 values.rating = rating
                 values.ratingSource = .rekordbox
+            case .keepLibrary(conflict: true):
+                conflicts.append(.init(path: path, library: row.rating, rekordbox: rating))
+            case .same, .keepLibrary:
+                break
             }
+            values.rekordboxRating = rating
         }
+        values.rekordboxEntry = track.entry
         values.rekordboxPlayCount = track.playCount ?? row.rekordboxPlayCount
         values.label = track.label
         values.remixer = track.remixer
         values.composer = track.composer
         values.grouping = track.grouping
         values.mix = track.mix
-        values.beatGrid = self.encode(track.beatGrid)
+        values.beatGrid = track.keepsBeatGrid ? row.beatGrid : self.encode(track.beatGrid)
         values.cues = track.cues.isEmpty ? nil : RekordboxCues.pack(track.cues)
         return values
     }

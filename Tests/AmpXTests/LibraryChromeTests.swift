@@ -121,7 +121,32 @@ final class LibraryChromeTests: XCTestCase {
         footer.onEnqueue = { enqueued += 1 }
         footer.enqueueButton.action?()
         XCTAssertEqual(enqueued, 1)
-        XCTAssertEqual(footer.rootsButton.label, "ROOTS")
+    }
+
+    func testLibraryKeysAreInPlainWords() {
+        let footer = LibraryFooterView(skin: self.skin)
+        XCTAssertEqual(footer.rootsButton.label, "FOLDERS")
+        XCTAssertEqual(footer.enqueueButton.label, "ADD TO PLAYLIST")
+        XCTAssertEqual(LibraryMixesSidebarView(skin: self.skin).queueButton.label, "ADD TO PLAYLIST")
+    }
+
+    func testFooterKeysFitTheNarrowestLibrary() {
+        let footer = LibraryFooterView(skin: self.skin)
+        footer.frame = LibraryModuleLayout.frames(size: CGSize(width: 910, height: 470)).footer
+        footer.update(
+            trackCount: 11204, totalDuration: 3_912_345, progress: nil, missing: 42, showingMissing: false,
+            rekordbox: .idle(lastSync: Date()), toImport: 1234
+        )
+        footer.layoutSubtreeIfNeeded()
+        let keys = [footer.missingButton, footer.rekordboxButton, footer.rootsButton, footer.enqueueButton]
+        for (left, right) in zip(keys, keys.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(right.frame.minX - left.frame.maxX, 6)
+        }
+        for key in [footer.rootsButton, footer.enqueueButton] {
+            XCTAssertTrue(key.bounds.insetBy(dx: 6, dy: 0).contains(key.labelRect), key.label ?? "")
+        }
+        XCTAssertGreaterThanOrEqual(footer.rootsButton.resolvedIconRect.minX - footer.rootsButton.labelRect.maxX, 4)
+        XCTAssertLessThanOrEqual(footer.summaryRect.maxX, footer.missingButton.frame.minX)
     }
 
     private func mixRow(_ title: String, bpm: Double? = 128, camelot: String? = "8A") -> LibraryRow {
@@ -232,6 +257,27 @@ final class LibraryChromeTests: XCTestCase {
         XCTAssertEqual(LibraryFooterView.rekordboxText(.idle(lastSync: earlier), now: now, calendar: self.utc), "REKORDBOX 3 SEP")
         XCTAssertEqual(LibraryFooterView.rekordboxText(.idle(lastSync: nil), now: now, calendar: self.utc), "REKORDBOX")
         XCTAssertEqual(LibraryFooterView.rekordboxText(.syncing, now: now, calendar: self.utc), "REKORDBOX SYNCING")
+    }
+
+    /// Direct ratings spec § What the user sees.
+    func testRekordboxIndicatorWithRatingSync() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let imported = RekordboxSyncStatus.idle(lastSync: now.addingTimeInterval(-3600))
+        func text(_ status: RekordboxSyncStatus, _ ratings: RekordboxRatingSyncState, toImport: Int = 0) -> String? {
+            LibraryFooterView.rekordboxText(status, ratings: ratings, toImport: toImport, now: now, calendar: self.utc)
+        }
+        let read = now.addingTimeInterval(-60)
+        XCTAssertEqual(text(imported, .init(isOn: true, lastRead: read)), "REKORDBOX 14:12", "the later of the two")
+        XCTAssertEqual(text(imported, .init(lastRead: read)), "REKORDBOX 13:13", "off")
+        let waiting = RekordboxRatingSyncState(isOn: true, lastRead: read, waiting: ["/a", "/b", "/c"])
+        XCTAssertEqual(text(imported, waiting), "REKORDBOX 14:12 · 3 WAITING")
+        XCTAssertEqual(text(imported, waiting, toImport: 7), "REKORDBOX 14:12 · 3 WAITING · 7 TO IMPORT")
+        XCTAssertEqual(text(.hidden, waiting), "REKORDBOX 14:12 · 3 WAITING", "with no export")
+        XCTAssertEqual(text(.hidden, .init(isOn: true)), "REKORDBOX")
+        let stopped = RekordboxRatingSyncState(isOn: true, problem: .noAccess, lastRead: read)
+        XCTAssertEqual(text(imported, stopped), "REKORDBOX 14:12 · NOT SYNCED")
+        XCTAssertEqual(text(imported, stopped, toImport: 7), "REKORDBOX 14:12 · NOT SYNCED · 7 TO IMPORT")
+        XCTAssertNil(text(.hidden, .init(lastRead: read)))
     }
 
     func testIndicatorHiddenWithoutSources() {

@@ -14,6 +14,7 @@
 		B10000007 /* sample.m3u in Resources */ = {isa = PBXBuildFile; fileRef = B20000007 /* sample.m3u */; };
 		B10000009 /* short.wav in Resources */ = {isa = PBXBuildFile; fileRef = B20000009 /* short.wav */; };
 		B10000010 /* Library in Resources */ = {isa = PBXBuildFile; fileRef = B20000010 /* Library */; };
+		A10000072 /* Credits.rtf in Resources */ = {isa = PBXBuildFile; fileRef = A20000072 /* Credits.rtf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,12 +28,20 @@
 		B20000007 /* sample.m3u */ = {isa = PBXFileReference; lastKnownFileType = text; path = sample.m3u; sourceTree = "<group>"; };
 		B20000009 /* short.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = short.wav; sourceTree = "<group>"; };
 		B20000010 /* Library */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Library; sourceTree = "<group>"; };
+		A20000072 /* Credits.rtf */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; path = Credits.rtf; sourceTree = "<group>"; };
+		A20000073 /* AmpX.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = AmpX.xcconfig; path = Config/AmpX.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		A90000077 /* Exceptions for "Sources" folder in "AmpX" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			additionalCompilerFlagsByRelativePath = {
+				Vendor/SQLCipher/sqlcipher.c = "-fno-modules";
+			};
 			membershipExceptions = (
+				Vendor/SQLCipher/LICENSE.md,
+				Vendor/SQLCipher/VENDOR.md,
+				Vendor/SQLCipher/sqlite3.c,
 				Vendor/TagLib/COPYING.LGPL,
 				Vendor/TagLib/COPYING.MPL,
 				Vendor/TagLib/VENDOR.md,
@@ -90,6 +99,7 @@
 			children = (
 				A40000002 /* Sources */,
 				A40000003 /* Resources */,
+				A20000073 /* AmpX.xcconfig */,
 				B40000001 /* Tests */,
 				A40000004 /* Products */,
 			);
@@ -103,6 +113,7 @@
 				A20000013 /* startup.mp3 */,
 				A20000055 /* Fonts */,
 				A20000060 /* Enthea */,
+				A20000072 /* Credits.rtf */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -216,6 +227,7 @@
 				A10000012 /* startup.mp3 in Resources */,
 				A10000055 /* Fonts in Resources */,
 				A10000060 /* Enthea in Resources */,
+				A10000072 /* Credits.rtf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -269,6 +281,7 @@
 /* Begin XCBuildConfiguration section */
 		A11000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000073 /* AmpX.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -374,6 +387,7 @@
 		};
 		A11000002 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000073 /* AmpX.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

@@ -28,6 +28,8 @@
 	<string></string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>AmpXRekordboxDatabaseKey</key>
+	<string>$(REKORDBOX_DATABASE_KEY)</string>
 	<key>ATSApplicationFontsPath</key>
 	<string>Fonts</string>
 	<key>CFBundleDocumentTypes</key>
