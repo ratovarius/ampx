@@ -58,6 +58,7 @@ final class RekordboxDatabaseTests: XCTestCase {
         try self.assertUnknown("drop table djmdProperty")
         try self.assertUnknown("alter table djmdCue add column New INTEGER")
         try self.assertUnknown("drop table djmdColor")
+        try self.assertUnknown("alter table djmdMixerParam add column Extra INTEGER")
     }
 
     // MARK: - Details
@@ -124,6 +125,42 @@ final class RekordboxDatabaseTests: XCTestCase {
         let database = try S.make(in: self.folder, tracks: [("1", "/a.mp3", 3), ("2", "/b.mp3", 4)])
         try S.open(database).execute("update djmdContent set rb_local_deleted = 1 where ID = '2'")
         XCTAssertEqual(try database.readTracks().map(\.path), ["/a.mp3"])
+    }
+
+    /// The levels of `/a.mp3`, whose mixer rows are `(GainHigh, GainLow, PeakHigh, PeakLow, rb_local_deleted)`.
+    private func level(_ rows: [String]) throws -> RekordboxLevel? {
+        let database = try S.make(in: self.folder.appendingPathComponent(UUID().uuidString), tracks: [("1", "/a.mp3", 3)])
+        let connection = try S.open(database)
+        for (index, row) in rows.enumerated() {
+            try connection.execute(
+                """
+                insert into djmdMixerParam (ID, ContentID, GainHigh, GainLow, PeakHigh, PeakLow, rb_local_deleted)
+                values ('\(index)', '1', \(row))
+                """
+            )
+        }
+        let tracks = try database.readTracks()
+        XCTAssertEqual(tracks.map(\.title), ["Title"])
+        return tracks.first?.level
+    }
+
+    /// Better mixes spec § Data. A level is a 32-bit float in two halves.
+    func testReadsGainAndPeak() throws {
+        XCTAssertEqual(try self.level(["16320, 0, 16128, 0, 0"]), RekordboxLevel(gain: 1.5, peak: 0.5))
+        XCTAssertEqual(try self.level(["16320, 0, 16128, 0, null", "16320, 0, 16128, 0, 0"]), RekordboxLevel(gain: 1.5, peak: 0.5))
+        let low = try XCTUnwrap(self.level(["16256, 65530, 16256, 0, 0"]))
+        XCTAssertEqual(low.gain, Double(Float(bitPattern: 0x3F80_FFFA)))
+    }
+
+    func testUnexpectedLevelIsNoData() throws {
+        XCTAssertNil(try self.level([]))
+        for halves in ["0, 0, 16128, 0", "32704, 0, 16128, 0", "16320, 70000, 16128, 0", "16320, -1, 16128, 0", "16320, null, 16128, 0",
+                       "16320, 0, 0, 0", "16320, 0, 16800, 0", "16900, 0, 16128, 0"]
+        {
+            XCTAssertNil(try self.level([halves + ", 0"]), halves)
+        }
+        XCTAssertNil(try self.level(["16320, 0, 16128, 0, 0", "16256, 0, 16128, 0, 0"]), "two levels for one track")
+        XCTAssertNil(try self.level(["16320, 0, 16128, 0, 1"]), "deleted")
     }
 
     // MARK: - Writing

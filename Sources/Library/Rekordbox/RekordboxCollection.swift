@@ -47,6 +47,8 @@ struct RekordboxTrack: Equatable, Sendable {
     var keepsBeatGrid = false
     var cues: [RekordboxCue] = []
     var entry: RekordboxEntry?
+    /// Unknown when nil, as in every export: the library keeps the one it has.
+    var level: RekordboxLevel?
 }
 
 struct RekordboxCollection: Equatable, Sendable {

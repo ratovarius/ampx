@@ -31,6 +31,8 @@ struct RekordboxDatabaseDetails: Sendable, Equatable {
     /// The `.DAT` file, from rekordbox's `share` folder: `/PIONEER/USBANLZ/…/ANLZ0000.DAT`.
     let analysisPath: String?
     let cues: [RekordboxCue]
+    /// nil when rekordbox has none or it isn't one AmpX understands.
+    var level: RekordboxLevel?
 }
 
 /// Tracks and ratings in rekordbox's own database (direct ratings and direct sync specs). The only code that knows its SQL.
@@ -56,6 +58,7 @@ struct RekordboxDatabase: Sendable {
         try connection.execute("begin")
         try Self.recognise(connection)
         let cues = try Self.cues(connection)
+        let levels = try Self.levels(connection)
         let rows = try connection.query(
             """
             select c.ID, c.FolderPath, c.FileSize, c.Length, c.BPM, k.ScaleName, c.Rating, c.DJPlayCount, l.Name, r.Name, o.Name,
@@ -84,7 +87,7 @@ struct RekordboxDatabase: Sendable {
                 bpm: number(4) > 0 ? Double(number(4)) / 100 : nil, tonality: text(5), rating: number(6), playCount: number(7),
                 label: text(8), remixer: text(9), composer: text(10), grouping: text(11), mix: text(12),
                 title: row[13] ?? "", artist: row[14] ?? "", trackNumber: number(15), discNumber: number(16),
-                analysisPath: text(17), cues: cues[id] ?? []
+                analysisPath: text(17), cues: cues[id] ?? [], level: levels[id]
             )
         }
     }
@@ -104,6 +107,33 @@ struct RekordboxDatabase: Sendable {
             )
         }
         return cues.mapValues { $0.sorted { ($0.number, $0.start) < ($1.number, $1.start) } }
+    }
+
+    /// By track. One with two different levels has none.
+    private static func levels(_ connection: SQLCipherConnection) throws(RekordboxDatabaseError) -> [String: RekordboxLevel] {
+        var levels: [String: RekordboxLevel?] = [:]
+        for row in try connection.query(
+            "select ContentID, GainHigh, GainLow, PeakHigh, PeakLow from djmdMixerParam where coalesce(rb_local_deleted, 0) = 0"
+        ) {
+            guard let track = row[0] else { continue }
+            var level: RekordboxLevel?
+            if let gain = self.factor(row[1], row[2]), let peak = self.factor(row[3], row[4]),
+               (0.05 ... 20).contains(gain), (0.01 ... 10).contains(peak)
+            {
+                level = RekordboxLevel(gain: gain, peak: peak)
+            }
+            if let known = levels[track], known != level {
+                level = nil
+            }
+            levels.updateValue(level, forKey: track)
+        }
+        return levels.compactMapValues(\.self)
+    }
+
+    /// A 32-bit float stored in two halves.
+    private static func factor(_ high: String?, _ low: String?) -> Double? {
+        guard let high = high.flatMap({ UInt16($0) }), let low = low.flatMap({ UInt16($0) }) else { return nil }
+        return Double(Float(bitPattern: UInt32(high) << 16 | UInt32(low)))
     }
 
     /// `djmdCue.Kind`: 0 is a memory cue, 1 to 3 are hot cues A to C, 5 to 9 are D to H.
@@ -202,9 +232,11 @@ struct RekordboxDatabase: Sendable {
     // MARK: - Structure
 
     private static let knownVersion = "6000"
-    private static let knownTables = ["djmdContent", "agentRegistry", "djmdCue", "djmdKey", "djmdLabel", "djmdArtist", "djmdColor"]
+    private static let knownTables = [
+        "djmdContent", "agentRegistry", "djmdCue", "djmdKey", "djmdLabel", "djmdArtist", "djmdColor", "djmdMixerParam",
+    ]
     /// SHA-256 of the `table.name type` lines of `knownTables`, in rekordbox 7.3.0.
-    private static let knownColumns = "059d97e505511a1943d5842cecb0b924dc1324830aeb2694ed2c6de33bd8ec11"
+    private static let knownColumns = "9a2cdf98009c510561c6a3c8c760caa96972d05b48bd2e45dbecab947381e922"
 
     /// A trigger would change more than what AmpX writes, so a database with one is not known either.
     private static func recognise(_ connection: SQLCipherConnection) throws(RekordboxDatabaseError) {

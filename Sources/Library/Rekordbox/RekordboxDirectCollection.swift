@@ -40,7 +40,8 @@ actor RekordboxDirectCollection {
             entry: RekordboxEntry(
                 location: Self.location(details.path), title: details.title, artist: details.artist,
                 trackNumber: details.trackNumber, discNumber: details.discNumber, playCount: details.playCount
-            )
+            ),
+            level: details.level
         )
     }
 

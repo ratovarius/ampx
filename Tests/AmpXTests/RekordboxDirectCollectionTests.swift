@@ -53,6 +53,14 @@ final class RekordboxDirectCollectionTests: XCTestCase {
         )
     }
 
+    func testTracksCarryTheirLevel() async throws {
+        try S.open(self.database).execute(
+            "insert into djmdMixerParam (ID, ContentID, GainHigh, GainLow, PeakHigh, PeakLow) values ('1', '1', 16320, 0, 16128, 0)"
+        )
+        let track = try await self.track()
+        XCTAssertEqual(track.level, RekordboxLevel(gain: 1.5, peak: 0.5))
+    }
+
     func testEqualsTheExportOfTheSameTracks() async throws {
         try self.write(ANLZTestData.dat(beats: ANLZTestData.steadyBeats(16, bpm: 120, from: 165)))
         let connection = try S.open(self.database)

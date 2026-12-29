@@ -49,7 +49,8 @@ extension LibraryStore {
                 rating: $0.rating, ratingSource: $0.ratingSource, rekordboxPlayCount: $0.rekordboxPlayCount,
                 label: $0.label, remixer: $0.remixer, composer: $0.composer, grouping: $0.grouping, mix: $0.mix,
                 beatGrid: $0.beatGrid, cues: $0.cues, rekordboxRating: $0.rekordboxRating,
-                rekordboxEntry: $0.rekordboxEntry.flatMap { try? JSONDecoder().decode(RekordboxEntry.self, from: $0) }
+                rekordboxEntry: $0.rekordboxEntry.flatMap { try? JSONDecoder().decode(RekordboxEntry.self, from: $0) },
+                level: $0.level
             )
         }
         return RekordboxLibrarySnapshot(roots: roots, rows: rows)
@@ -99,10 +100,10 @@ extension LibraryStore {
     ) throws {
         try self.checkRekordbox(token)
         try self.commit(nil) {
-            let roots = try self.writeRekordbox(plan.writes)
+            let changes = try self.writeRekordbox(plan.writes)
             try self.recordExport(fileName, stamp: stamp, report: plan.report, rootID: token.rootID)
                 .lastImportAt = self.dependencies.now()
-            return roots.map { .rowsChanged(rootID: $0) } + (roots.isEmpty ? [] : [.mixDataChanged]) + [.rekordboxSourcesChanged]
+            return changes + [.rekordboxSourcesChanged]
         }
     }
 
@@ -147,12 +148,11 @@ extension LibraryStore {
         }
         guard !plan.writes.isEmpty else { return }
         try self.commit(nil) {
-            try self.writeRekordbox(plan.writes).map { .rowsChanged(rootID: $0) } + [.mixDataChanged]
+            try self.writeRekordbox(plan.writes)
         }
     }
 
-    /// The folders it wrote in.
-    private func writeRekordbox(_ writes: [RekordboxRowWrite]) throws -> [UUID] {
+    private func writeRekordbox(_ writes: [RekordboxRowWrite]) throws -> [LibraryChange] {
         let rows = try Dictionary(
             uniqueKeysWithValues: self.modelContext.fetch(FetchDescriptor<LibraryTrack>()).map { ($0.id, $0) }
         )
@@ -174,7 +174,7 @@ extension LibraryStore {
                 roots.append(row.rootID)
             }
         }
-        return roots
+        return Self.changes(in: roots)
     }
 
     /// What rekordbox knows about a row, for Automix.
@@ -184,7 +184,7 @@ extension LibraryStore {
         return try self.modelContext.fetch(descriptor).first.map { track in
             LibraryMixData(
                 beatGrid: track.beatGrid, phrases: track.phrases, vocals: track.vocals,
-                level: track.rekordboxGain.flatMap { gain in track.rekordboxPeak.map { RekordboxLevel(gain: gain, peak: $0) } }
+                level: track.level
             )
         }
     }
@@ -219,8 +219,13 @@ extension LibraryStore {
                     roots.append(row.rootID)
                 }
             }
-            return roots.map { .rowsChanged(rootID: $0) } + [.mixDataChanged]
+            return Self.changes(in: roots)
         }
+    }
+
+    /// What rekordbox data written to these folders changes.
+    private static func changes(in roots: [UUID]) -> [LibraryChange] {
+        roots.isEmpty ? [] : roots.map { .rowsChanged(rootID: $0) } + [.mixDataChanged]
     }
 
     /// Rows with rekordbox values in available roots, not missing; limited to `rowIDs` when given (tag writing).
@@ -304,5 +309,13 @@ extension LibraryStore {
         row.beatGrid = values.beatGrid
         row.tempoSpread = values.beatGrid.flatMap(RekordboxBeatGrid.unpack).flatMap(RekordboxBeatGrid.tempoSpread)
         row.cues = values.cues
+        row.level = values.level
+    }
+}
+
+extension LibraryTrack {
+    fileprivate var level: RekordboxLevel? {
+        get { self.rekordboxGain.flatMap { gain in self.rekordboxPeak.map { RekordboxLevel(gain: gain, peak: $0) } } }
+        set { (self.rekordboxGain, self.rekordboxPeak) = (newValue?.gain, newValue?.peak) }
     }
 }
