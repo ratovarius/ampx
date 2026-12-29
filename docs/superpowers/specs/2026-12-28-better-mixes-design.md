@@ -109,3 +109,8 @@ Measured with the app's own code on copies of the real library and database (`Be
 | Five closest by sound that share the genre | 53% |
 | MIXES WELL for one track | Under 13 ms (debug build) |
 | First read of the analysis files; later ones | 11–12 s; under 3 s |
+
+First launch with the real library, after a backup (2026-12-29):
+
+- The library moved to version 6 with its ratings unchanged. 2,190 tracks have vocals, 2,165 sound and 2,380 a level.
+- A mix moved 16 bars earlier played beat-matched, and its text matches the mockup. The user confirmed the orange `VOCALS` tag.
