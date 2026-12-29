@@ -221,6 +221,18 @@ final class LightsTimelineTests: LightsTimelineTestCase {
         }
     }
 
+    /// Its note came while the beat stood still, so its steps don't start on the beat either.
+    func testADropFoundBeforeTheBeatStartsOverWithIt() throws {
+        let deck = self.phrased([(1, .verse), (17, .chorus)])
+        _ = self.run(1 ..< 5) { self.playing(deck, at: $0, host: $0) }
+        _ = self.run(5 ..< 6) { self.still(.paused, host: $0) }
+        let messages = self.run(6 ..< 9) { self.playing(deck, at: $0 + 4.3, host: $0) }
+        XCTAssertEqual(self.hosts(.noteOn(64), messages).first ?? 0, 6, accuracy: 0.03)
+        let start = try XCTUnwrap(messages.firstIndex { $0.kind == .start })
+        XCTAssertEqual(messages[(start + 1)...].prefix(3).map(\.kind), [.clock, .noteOff(64), .noteOn(64)])
+        XCTAssertEqual(self.hosts(.noteOn(64), messages).count, 2)
+    }
+
     func testAPauseWithoutALookHoldsNothing() {
         XCTAssertEqual(self.run(0 ..< 2) { self.still(.paused, host: $0) }, [])
     }

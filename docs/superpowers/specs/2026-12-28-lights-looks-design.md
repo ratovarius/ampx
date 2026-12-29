@@ -83,7 +83,7 @@ Approved by the user on 2026-12-28. Channel 1, velocity 127, all held. Notes 60 
 | 73, held | **Paused**, added 2026-12-29 with the user: MH2's dots stop turning | They go on turning in a pause |
 | 74, held | **Paused in Drop B**, with 73: MH1's pattern stops shaking | It goes on shaking in a pause |
 
-- **64 and 68 go off and on again** on the first beat after a pause or a seek within the drop, because Lightkey's steps go on from where Stop froze them and Drop A's swings only land on the beat from step 1.
+- **64 and 68 go off and on again** on the first beat after Start, unless they come on there. Lightkey's steps go on from where they stood before it, also when the note came while the beat stood still, and Drop A's swings only land on the beat from step 1.
 - 73 and 74 are held from Stop until the track plays again, with the look's note. Lightkey's cues for them are in `Lightkey Looks early swings.lightkeyproj`.
 - 69 and 70 are never held together. Build end wins.
 - 68 and 71 behave like the look notes: a pause keeps them, Stop releases them after 0.5 s.

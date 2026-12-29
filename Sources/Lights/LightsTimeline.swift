@@ -99,8 +99,6 @@ struct LightsTimeline: Sendable {
     private var bassSwap = BassSwap.none
     /// The short notes that are on, and when they end.
     private var ending: [(note: UInt8, host: Double)] = []
-    /// The look Stop froze between two of Lightkey's steps.
-    private var frozenLook: LightsLook?
     /// Held in a pause: Stop only halts what Lightkey moves, not what the heads turn by themselves.
     private var pauseNotes: [UInt8] = []
     private var stoppedAt: Double?
@@ -192,6 +190,7 @@ struct LightsTimeline: Sendable {
             let due = moment.host(at: grid.time(ofTick: run.nextTick), clock)
             guard due <= limit else { break }
             let isBarLine = grid.isBarLine(run.nextTick)
+            let isNew = run.clocksSinceStart == nil
             let starts = isBarLine && run.clocksSinceStart.map { !$0.isMultiple(of: Self.ticksPerBar) } ?? true
             if starts {
                 self.send(.start, at: due - Self.startLead, &messages)
@@ -203,7 +202,9 @@ struct LightsTimeline: Sendable {
                 self.swapBass(at: due, &messages)
             }
             let changed = run.switchTick == nil && self.showSection(at: run.nextTick, clock.status, live, grid, due, &messages)
-            self.restartDrop(at: due, &messages)
+            if isNew, !changed {
+                self.restartDrop(at: due, &messages)
+            }
             if starts || changed && isBarLine {
                 self.sendShort(LightsNote.downbeat, at: due, &messages)
             }
@@ -275,12 +276,10 @@ struct LightsTimeline: Sendable {
         return scene.look != old?.look
     }
 
-    /// Lightkey's steps go on from where Stop froze them, and a drop's swings only land on the beat from step 1.
+    /// Lightkey's steps go on from where they stood before Start, and a drop's swings only land on the beat from step 1.
     /// The other looks don't depend on it, and fade in, which would show.
     private mutating func restartDrop(at host: Double, _ messages: inout [LightsMessage]) {
-        guard let look = self.frozenLook else { return }
-        self.frozenLook = nil
-        guard look == self.scene?.look, look == .drop || look == .dropB else { return }
+        guard let look = self.scene?.look, look == .drop || look == .dropB else { return }
         self.send(.noteOff(look.rawValue), at: host, &messages)
         self.send(.noteOn(look.rawValue), at: host, &messages)
     }
@@ -305,7 +304,6 @@ struct LightsTimeline: Sendable {
     private mutating func stop(at host: Double, _ messages: inout [LightsMessage]) {
         guard self.run != nil else { return }
         self.run = nil
-        self.frozenLook = self.scene?.look
         if var scene = self.scene {
             scene.accent = nil
             self.show(scene, at: host, &messages)

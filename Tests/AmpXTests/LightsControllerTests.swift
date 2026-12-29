@@ -191,7 +191,7 @@ final class LightsControllerTests: XCTestCase {
         XCTAssertEqual(follower.status.phase, .following)
 
         input.set { $0.version = nil }
-        await self.wait("released") { output.kinds.contains(.noteOff(64)) }
+        await self.wait("released") { output.kinds.last { $0 == .noteOn(64) || $0 == .noteOff(64) } == .noteOff(64) }
         XCTAssertTrue(output.kinds.contains(.stop))
         for note in Set(output.kinds.compactMap { if case let .noteOn(note) = $0 { note } else { nil } }) {
             XCTAssertEqual(output.kinds.last { $0 == .noteOn(note) || $0 == .noteOff(note) }, .noteOff(note))

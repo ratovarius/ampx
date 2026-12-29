@@ -122,7 +122,7 @@ A third film, with those changes:
 |---|---|
 | Flashes and colours against the kick | 2 to 21 ms early in the drops |
 | Drop A's swings | Done 50 to 80 ms before the kick |
-| The same after a pause | Half a beat late: Lightkey's steps go on from where Stop froze them. AmpX now restarts a drop's note on the first beat after Start |
+| The same after a pause | Half a beat late: Lightkey's steps go on from where Stop froze them. AmpX now restarts a drop's note on the first beat after Start. Checked in Lightkey's output: after a pause the swings start at beats 0.6, 2.6, 4.6 and 6.5 |
 | Pause | Dots and pattern told to stop after 0.06 s, the heads still after 0.7 s when a swing had just begun. The dots stay in place |
 | Lightkey under load (load average above 100 just after the film) | Its output froze for up to 0.6 s three times, in the middle of a swing. AmpX's clock was never more than 13 ms late |
 

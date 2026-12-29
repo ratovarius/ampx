@@ -174,7 +174,8 @@ final class LightsLookTests: LightsTimelineTestCase {
         let deck = self.phrased([(1, .chorus)])
         let messages = self.run(0.1 ..< 60) { $0 < 5 ? self.playing(deck, at: $0, host: $0) : self.still(.paused, host: $0) }
         XCTAssertEqual(self.hosts(.stop, messages).count, 1)
-        XCTAssertTrue(self.hosts(.noteOff(64), messages).isEmpty)
+        XCTAssertEqual(self.held(messages).last?.notes, [64, 73])
+        XCTAssertTrue(self.hosts(.noteOff(64), messages).allSatisfy { $0 < 5 })
         XCTAssertTrue(self.timeline.isIdle)
     }
 
@@ -202,7 +203,7 @@ final class LightsLookTests: LightsTimelineTestCase {
         XCTAssertFalse(self.timeline.isIdle)
         messages += self.run(10.45 ..< 10.6) { self.still(.stopped, host: $0) }
         XCTAssertEqual(self.held(messages).last?.notes, [])
-        XCTAssertEqual(self.hosts(.noteOff(64), messages).first ?? 0, 10.5, accuracy: 1e-6)
+        XCTAssertEqual(self.hosts(.noteOff(64), messages).last ?? 0, 10.5, accuracy: 1e-6)
         XCTAssertTrue(self.timeline.isIdle)
     }
 
@@ -250,7 +251,7 @@ final class LightsLookTests: LightsTimelineTestCase {
         XCTAssertEqual(self.hosts(.noteOff(67), messages).first ?? 0, 16.05, accuracy: 1e-6)
         // B's break starts on the switch.
         XCTAssertEqual(self.hosts(.noteOn(65), messages).first ?? 0, 16, accuracy: 1e-6)
-        XCTAssertEqual(self.hosts(.noteOff(64), messages).count, 1)
+        XCTAssertEqual(self.hosts(.noteOff(64), messages).filter { $0 > 8 }.count, 1)
     }
 
     func testMixSwitchesTheWholeScene() {
@@ -282,7 +283,9 @@ final class LightsLookTests: LightsTimelineTestCase {
                     ? self.playing(mix.b, at: mix.timeB($0), host: $0) : mix.moment($0, switched: $0 >= switched)
             }
             for kind in [LightsMessage.Kind.noteOn(65), .noteOff(64), .noteOff(70), .noteOff(71), .noteOn(67)] {
-                XCTAssertEqual(self.hosts(kind, messages).map { ($0 * 1000).rounded() }, [16000], "\(kind) \(name)")
+                // The drop starts over with the beat, at 2 s.
+                let hosts = self.hosts(kind, messages).filter { $0 > 8 }
+                XCTAssertEqual(hosts.map { ($0 * 1000).rounded() }, [16000], "\(kind) \(name)")
             }
             XCTAssertTrue(self.hosts(.noteOn(62), messages).isEmpty, name)
             XCTAssertEqual(self.hosts(.start, messages).count, 1)
