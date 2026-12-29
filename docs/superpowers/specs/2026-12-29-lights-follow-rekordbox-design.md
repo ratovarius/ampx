@@ -95,11 +95,11 @@ A throwaway Python version, with rekordbox 6.8.8 and the XDJ-RX over USB.
 | Two recordings of the user's playing, sound only | Right in 2 to 4 s, or 2 s after a resume. Never wrong while one track played at a steady speed. Not found during hard pitch sweeps in a quiet intro |
 | 8 whole tracks in 6 genres, up to 7 minutes each, −3 to +4% with key lock, computer-made | Found in 2.5 to 4 s. The right look 99 to 100% of the time once found. 6 were always in the right place; 2 techno tracks were a few bars off for 8 and 10% of the time |
 | Speed | About 20 to 60 ms of work per update, 330 ms at worst, in Python |
-| Sandboxed app | The tap can be created. The list of open files is refused in the app and works from the service |
+| Sandboxed app | The tap can be created. The list of open files is refused in the app and works from the service. The app can't open a listed file directly, but can through a bookmark that the service makes |
 
-**Not tested:** the service handing an open file to the app, a whole track played from rekordbox, sound captured by the sandboxed app, and the delay between the sound and the lights.
+**Not tested:** a whole track played from rekordbox, sound captured by the sandboxed app, and the delay between the sound and the lights.
 
-The scripts and recordings are in `~/.claude/jobs/8fd526fc/tmp/spike`, which is deleted with that job. Copy them out before building. The recordings are copyrighted music: don't commit them.
+The scripts and recordings are in `~/ampx-spikes/lights-follow-rekordbox`. The recordings are copyrighted music: don't commit them.
 
 ## Checks
 
