@@ -47,9 +47,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         XCTAssertEqual(AmpXMetrics.playerTrackWell.maxX, last.maxX)
         XCTAssertEqual(AmpXMetrics.playerLIBToggle.maxX, last.maxX)
         XCTAssertEqual(AmpXMetrics.playerPosition.minX, first.minX)
-        XCTAssertEqual(AmpXMetrics.playerPosition.maxX, last.maxX)
-        XCTAssertGreaterThan(AmpXMetrics.playerPosition.minY, AmpXMetrics.playerDisplayWell.maxY)
-        XCTAssertLessThan(AmpXMetrics.playerPosition.maxY, first.minY)
+        XCTAssertEqual(AmpXMetrics.playerPositionTrackSize.width, last.maxX - first.minX)
         XCTAssertEqual(AmpXMetrics.playerBalance.minX - AmpXMetrics.playerVolume.maxX, 6)
         XCTAssertEqual(AmpXMetrics.playerEQToggle.minX - AmpXMetrics.playerBalance.maxX, 6)
     }
@@ -241,8 +239,7 @@ final class AmpXReferenceRenderingTests: XCTestCase {
         equalizerOpen: true,
         playlistOpen: true,
         shuffleEnabled: true,
-        repeatEnabled: false,
-        waveform: HelpSamples.playing.waveform
+        repeatEnabled: false
     )
 
     func testPlayerStaticReferenceCaptureIsDeterministic() throws {

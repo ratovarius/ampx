@@ -43,14 +43,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     }
 
     /// The playing track's drops, vocals and sections; set by the application.
-    var playingMarks: PlayingTrackMarks? {
-        didSet {
-            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.positionBar.marks = self.playingMarks
-        }
-    }
-
-    /// The Player and the Automix window measure each file once.
-    private let waveforms = WaveformStore()
+    var playingMarks: PlayingTrackMarks?
 
     private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
@@ -610,8 +603,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 onToggleModule: { [weak self] id in
                     self?.toggleModuleVisibility(id)
                 },
-                presentationState: self.playerPresentationState,
-                waveforms: self.waveforms
+                presentationState: self.playerPresentationState
             )
         case .equalizer:
             EqualizerModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
@@ -649,7 +641,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     }
 
     private func makeAutomixContent() -> AutomixModuleContent {
-        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer, waveforms: self.waveforms)
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
         if let libraryController = self.libraryController {
             content.follow(rekordboxData: libraryController.$hasRekordboxData.eraseToAnyPublisher())
         }

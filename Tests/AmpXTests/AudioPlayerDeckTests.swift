@@ -43,7 +43,7 @@ final class AudioPlayerDeckTests: XCTestCase {
         wait(for: [done], timeout: 2)
     }
 
-    /// The Player draws marks on the track's length: never on the last one's.
+    /// The clock and the position bar never use the last track's length.
     func testANewTrackHasNoLengthUntilItIsOpen() {
         self.load()
         XCTAssertGreaterThan(self.player.duration, 0)
