@@ -9,6 +9,7 @@ final class AutomixWaveformView: AutomixDisplayView {
     private static let moving = lanes.insetBy(dx: 0, dy: -2)
     private static let laneHeight: CGFloat = 41
     private static let laneStep: CGFloat = 46
+    private static let vocalLine: CGFloat = 39.5
     private static let playheadX: CGFloat = 95
 
     let waveforms: WaveformStore
@@ -160,6 +161,8 @@ final class AutomixWaveformView: AutomixDisplayView {
         self.drawWave(.playing, picture, in: &bitmap)
         self.drawWave(.next, picture, in: &bitmap)
         bitmap.draw(in: context)
+        self.drawMarks(.playing, picture, in: context)
+        self.drawMarks(.next, picture, in: context)
         self.drawSwap(picture, in: context)
         self.drawPlayhead(clock, in: context)
         if !Self.moving.contains(dirtyRect) {
@@ -192,6 +195,24 @@ final class AutomixWaveformView: AutomixDisplayView {
         }
     }
 
+    /// The middle of a track's lane, from the lanes' top, and how visible the track is while the lanes move up.
+    private func lane(_ side: Side) -> (middle: CGFloat, alpha: CGFloat) {
+        let index = side == .playing ? self.laneShift : 1 + self.laneShift
+        return (Self.laneHeight / 2 + index * Self.laneStep, side == .next ? max(0, 1 - 5 * self.laneShift) : 1)
+    }
+
+    private func drawMarks(_ side: Side, _ picture: AutomixPicture, in context: CGContext) {
+        let marks = picture.marks(side)
+        let (middle, alpha) = self.lane(side)
+        let top = Self.lanes.minY + middle - Self.laneHeight / 2
+        for span in marks.vocals {
+            WaveformMark.drawVocals(span, y: top + Self.vocalLine, color: self.skin.text.withAlphaComponent(alpha), in: context)
+        }
+        for x in marks.drops {
+            WaveformMark.drawDrop(x: x, top: top, alpha: alpha, in: context)
+        }
+    }
+
     private func drawWave(_ side: Side, _ picture: AutomixPicture, in bitmap: inout WaveformBitmap) {
         let status = picture.clock.status
         guard let deck = side == .playing ? status.now : status.next, let peaks = deck.url.flatMap(self.waveforms.peaks), peaks.level > 0
@@ -213,10 +234,11 @@ final class AutomixWaveformView: AutomixDisplayView {
         let count = Int((to / span).rounded(.up) - first)
         let firstColumn = Int((Double((left - Self.lanes.minX) * bitmap.scale) + first - from / span).rounded())
         let columns = peaks.columns(from: first * span, to: (first + Double(count)) * span, count: count)
-        let middle = Self.laneHeight / 2 + (side == .playing ? self.laneShift : 1 + self.laneShift) * Self.laneStep
-        let alpha = side == .next ? max(0, 1 - 5 * self.laneShift) : 1
+        let (middle, alpha) = self.lane(side)
         // What has been played is dimmer than what comes.
-        let (past, coming) = (self.paint(side, strength: 0.38 * alpha), self.paint(side, strength: alpha))
+        let (past, coming) = (
+            WaveformPaint.shades(of: self.color(side), strength: 0.38 * alpha), WaveformPaint.shades(of: self.color(side), strength: alpha)
+        )
         for index in 0 ..< count {
             let time = (first + Double(index)) * span
             let x = left + CGFloat((time - from) / span) / bitmap.scale
@@ -224,16 +246,10 @@ final class AutomixWaveformView: AutomixDisplayView {
             let gain = picture.gain(side, mixTime: mixTime) * (side == .playing ? self.fadeIn(of: deck, at: time) : 1)
             guard gain > 0 else { continue }
             let heights = columns[index].heights(bassIsCut: picture.bassIsCut(side, mixTime: mixTime))
-            func rows(_ value: Float) -> Range<Int> {
-                let half = CGFloat(Double(value) * gain) * Self.laneHeight / 2
-                let top = Int(((middle - half) * bitmap.scale).rounded())
-                return top ..< max(Int(((middle + half) * bitmap.scale).rounded()), top + 1)
-            }
-            let paint = x < Self.playheadX ? past : coming
-            bitmap.fill(column: firstColumn + index, rows: rows(heights.edge), with: paint.edge)
-            if heights.core > 0 {
-                bitmap.fill(column: firstColumn + index, rows: rows(heights.core), with: paint.core)
-            }
+            bitmap.fill(
+                column: firstColumn + index, with: heights, middle: middle, half: CGFloat(gain) * Self.laneHeight / 2,
+                paint: x < Self.playheadX ? past : coming
+            )
         }
     }
 
@@ -241,17 +257,6 @@ final class AutomixWaveformView: AutomixDisplayView {
     func fadeIn(of deck: AutomixStatus.Deck?, at time: Double) -> Double {
         guard let entry = self.entry, entry.trackID == deck?.trackID, time < min(entry.end, entry.cut) else { return 1 }
         return time < entry.start ? 0 : sin((time - entry.start) / (entry.end - entry.start) * .pi / 2)
-    }
-
-    /// A pale edge, and the bass core that lies over it.
-    private func paint(_ side: Side, strength: CGFloat) -> (edge: UInt32, core: UInt32) {
-        let color = self.color(side)
-        let edge = 0.42 * strength
-        let core = strength + edge * (1 - strength)
-        return (
-            WaveformBitmap.pixel(color.withAlphaComponent(edge)),
-            WaveformBitmap.pixel((color.blended(withFraction: 0.12 * strength / core, of: .white) ?? color).withAlphaComponent(core))
-        )
     }
 
     private func drawSwap(_ picture: AutomixPicture, in context: CGContext) {

@@ -78,6 +78,27 @@ struct AutomixPicture {
         return side == .playing ? cut.outgoing : cut.incoming
     }
 
+    // MARK: - Marks
+
+    /// Where a track's drops and vocals are, as far as it plays and is in view.
+    func marks(_ side: Side) -> (drops: [CGFloat], vocals: [ClosedRange<CGFloat>]) {
+        let status = self.clock.status
+        guard let marks = (side == .playing ? status.now : status.next)?.marks, side == .playing || status.plan != nil,
+              let start = self.clock.fileTime(side, mixTime: 0), let second = self.clock.fileTime(side, mixTime: 1)
+        else { return ([], []) }
+        let left = side == .next ? max(self.x(mixTime: 0), 0) : 0
+        let right = side == .playing && status.plan != nil ? min(self.x(mixTime: self.clock.mixLength), self.width) : self.width
+        guard left < right else { return ([], []) }
+        let x = { (time: Double) in self.x(mixTime: (time - start) / (second - start)) }
+        return (
+            marks.drops.map(x).filter { (left ... right).contains($0) },
+            marks.vocals.compactMap {
+                let (from, to) = (max(x($0.start), left), min(x($0.end), right))
+                return from < to ? from ... to : nil
+            }
+        )
+    }
+
     // MARK: - Beats
 
     /// Beat lines across the view: A's until the mix ends, then B's.
