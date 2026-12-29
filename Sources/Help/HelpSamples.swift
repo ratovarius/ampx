@@ -140,7 +140,7 @@ extension HelpSamples {
         spectrumLevels: [4, 4, 6, 3.3, 4, 2.4, 2.2, 2.5, 1.4, 1, 1, 1, 0.35, 0.3, 0.25, 0.15].map { $0 / 6 },
         spectrumPeaks: [4.6, 5.6, 6, 3.6, 5.6, 3.6, 3.4, 3.6, 2.4, 1.6, 2.6, 1.6, 1.4, 1.4, 1.2, 1.3].map { $0 / 6 },
         volume: 0.762, balance: 0.5, position: 0.286, equalizerOpen: true, playlistOpen: true,
-        shuffleEnabled: false, repeatEnabled: false
+        shuffleEnabled: false, repeatEnabled: false, waveform: HelpSamples.undertow
     )
 
     static let idle: PlayerReferencePresentation = {
@@ -150,7 +150,45 @@ extension HelpSamples {
         idle.spectrumLevels = Array(repeating: 0, count: 16)
         idle.spectrumPeaks = idle.spectrumLevels
         idle.position = 0
+        idle.waveform = nil
         return idle
+    }()
+
+    /// A made-up track with two drops and one vocal part, at 123 BPM.
+    private static let undertow: PlayerWaveform = {
+        struct Part {
+            let beat: Int
+            let kind: RekordboxPhraseKind
+            let bass, mids, highs: Float
+        }
+        let parts = [
+            Part(beat: 1, kind: .intro, bass: 0.75, mids: 0.3, highs: 0.4), Part(beat: 129, kind: .up, bass: 0.45, mids: 0.6, highs: 0.6),
+            Part(beat: 193, kind: .chorus, bass: 1, mids: 0.7, highs: 0.8),
+            Part(beat: 321, kind: .down, bass: 0.15, mids: 0.6, highs: 0.35),
+            Part(beat: 417, kind: .up, bass: 0.4, mids: 0.7, highs: 0.7), Part(beat: 481, kind: .chorus, bass: 1, mids: 0.75, highs: 0.8),
+            Part(beat: 641, kind: .outro, bass: 0.75, mids: 0.25, highs: 0.35),
+        ]
+        let (duration, beat) = (388.0, 60 / 123.0)
+        var whole: [Float] = [], bass: [Float] = [], mids: [Float] = [], highs: [Float] = []
+        for index in 0 ..< Int(duration) * WaveformPeaks.perSecond {
+            let time = Double(index) / Double(WaveformPeaks.perSecond)
+            guard let part = parts.last(where: { Double($0.beat - 1) * beat <= time }) else { continue }
+            // Slow swells keep the picture from looking like blocks.
+            let swell = Float(0.85 + 0.1 * sin(time * 0.9) + 0.05 * sin(time * 2.3))
+            bass.append(part.bass * swell)
+            mids.append(part.mids * Float(0.85 + 0.15 * sin(time * 1.7)))
+            highs.append(part.highs * Float(0.8 + 0.2 * sin(time * 3.1)))
+            whole.append(min(max(bass[index], mids[index], highs[index]) * 1.1, 1))
+        }
+        var waveform = PlayerWaveform()
+        waveform.duration = duration
+        waveform.peaks = WaveformPeaks(values: whole, bass: bass, mids: mids, highs: highs, duration: duration, level: 1)
+        waveform.marks = TrackMarks(
+            grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: 123, meter: "4/4", beat: 1)], duration: duration),
+            phrases: RekordboxPhraseAnalysis(mood: 1, endBeat: 795, phrases: parts.map { RekordboxPhrase(beat: $0.beat, kind: $0.kind) }),
+            vocals: [VocalStretch(start: 160, end: 226)], duration: duration
+        )
+        return waveform
     }()
 
     static let tracks: PlaylistReferencePresentation = {
@@ -203,8 +241,8 @@ extension HelpSamples {
 
     // MARK: - A mix from Night Drive into Skyline
 
-    static let nightDrive = deck("Luna Vale - Night Drive", bpm: 127)
-    static let skyline = deck("Nova Park - Skyline", bpm: 128)
+    static let nightDrive = deck("Luna Vale - Night Drive", bpm: 127, dropBar: 152, vocalBars: 150 ... 167)
+    static let skyline = deck("Nova Park - Skyline", bpm: 128, dropBar: 8, vocalBars: 24 ... 40)
     static let staticBloom = deck("Ferro - Static Bloom", bpm: 130)
 
     /// A bar of Night Drive, in seconds.
@@ -219,11 +257,21 @@ extension HelpSamples {
         )
     }
 
-    private static func deck(_ title: String, bpm: Double) -> AutomixStatus.Deck {
-        AutomixStatus.Deck(
+    private static func deck(
+        _ title: String, bpm: Double, dropBar: Int? = nil, vocalBars: ClosedRange<Int>? = nil
+    ) -> AutomixStatus.Deck {
+        let bar = 240 / bpm
+        var deck = AutomixStatus.Deck(
             trackID: UUID(), url: URL(fileURLWithPath: "/Help/\(Int(bpm)).mp3"), title: title, bpm: bpm, camelot: "8A",
             grid: MixGrid(segments: [RekordboxBeat(start: 0, bpm: bpm, meter: "4/4", beat: 1)], duration: 400), duration: 400
         )
+        if let dropBar {
+            deck.phrases = RekordboxPhraseAnalysis(
+                mood: 1, endBeat: 800, phrases: [.init(beat: 1, kind: .up), .init(beat: dropBar * 4 + 1, kind: .chorus)]
+            )
+        }
+        deck.vocals = vocalBars.map { [VocalStretch(start: Double($0.lowerBound) * bar, end: Double($0.upperBound) * bar)] }
+        return deck
     }
 
     /// Kicks on the beat and hats between them, at the tempo the made-up file is named after.
@@ -232,9 +280,12 @@ extension HelpSamples {
         let phases = (0 ..< 400 * WaveformPeaks.perSecond).map {
             (Double($0) / Double(WaveformPeaks.perSecond) / beat).truncatingRemainder(dividingBy: 1)
         }
+        let hats = phases.map { Float(0.45 * exp(-abs($0 - 0.5) * 12)) }
         return WaveformPeaks(
-            values: phases.map { Float(max(exp(-$0 * 5), 0.45 * exp(-abs($0 - 0.5) * 12))) },
-            bass: phases.map { Float(exp(-$0 * 5) * 0.75) },
+            values: zip(phases, hats).map { max(Float(exp(-$0 * 5)), $1) },
+            bass: phases.map { Float(exp(-$0 * 5)) },
+            mids: phases.map { Float(0.7 * exp(-$0 * 3)) },
+            highs: hats,
             duration: 400, level: 1
         )
     }

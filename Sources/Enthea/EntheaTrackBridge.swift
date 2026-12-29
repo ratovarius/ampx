@@ -5,10 +5,18 @@ import Foundation
 /// Analysis runs off the main actor. Position updates are coalesced (~8 Hz) so they do not
 /// compete with the 60 Hz audio-bin push.
 final class EntheaTrackBridge: @unchecked Sendable {
+    private struct Request: Equatable {
+        let url: URL
+        let sections: [TrackMarks.Section]?
+        let drops: [Double]?
+    }
+
     private let queue = DispatchQueue(label: "com.ampx.enthea.track")
     private weak var evaluator: EntheaJavaScriptEvaluating?
     private var analysisGeneration = 0
-    private var analyzedURL: URL?
+    private var request: Request?
+    /// What the page shows, kept for when it reloads.
+    private var timeline: EntheaTimeline?
     private var lastPositionPush: CFAbsoluteTime = 0
     private var lastSeconds: TimeInterval = -1
     private var lastPaused: Bool?
@@ -33,71 +41,55 @@ final class EntheaTrackBridge: @unchecked Sendable {
 
     /// Cancel in-flight analysis and clear the JS timeline.
     func clearTimeline() {
-        let evaluator: EntheaJavaScriptEvaluating? = self.queue.sync {
+        self.queue.sync {
             self.analysisGeneration += 1
-            self.analyzedURL = nil
-            return self.evaluator
+            self.request = nil
+            self.timeline = nil
+            self.sendTimeline()
         }
-        evaluator?.evaluateJavaScript(
-            "window.winampAudio&&window.winampAudio.setTimeline(null);",
-            completionHandler: nil
-        )
     }
 
-    /// After the WebView reloads, re-push the last analyzed timeline (page state was wiped).
+    /// After the WebView reloads, push the timeline again (page state was wiped).
     func hostDidBecomeReady() {
-        let url: URL? = self.queue.sync {
-            let url = self.analyzedURL
-            self.analyzedURL = nil
-            return url
+        self.queue.sync {
+            if self.timeline != nil {
+                self.sendTimeline()
+            }
         }
-        self.trackDidChange(url: url)
     }
 
-    /// Re-analyze when the playlist track URL changes. No-ops if `url` matches the last analysis.
-    func trackDidChange(url: URL?) {
-        guard let url else {
-            self.clearTimeline()
-            return
-        }
-
-        let start: (generation: Int, evaluator: EntheaJavaScriptEvaluating?)? = self.queue.sync {
-            if self.analyzedURL == url {
-                return nil
-            }
-            self.analyzedURL = url
+    /// Sends rekordbox's sections and drops, or analyzes the file of a track without them. `marks` is nil while they
+    /// are being looked up. Called on every display tick: the same track and marks again do nothing.
+    func trackDidChange(url: URL?, marks: TrackMarks? = .empty, duration: Double = 0) {
+        self.queue.sync {
+            let request = url.map { Request(url: $0, sections: marks?.sections, drops: marks?.drops) }
+            guard request != self.request else { return }
+            self.request = request
             self.analysisGeneration += 1
-            return (self.analysisGeneration, self.evaluator)
+            self.timeline = marks.flatMap { EntheaTimeline(marks: $0, duration: duration) }
+            self.sendTimeline()
+            if let url, marks != nil, self.timeline == nil {
+                self.analyze(url, generation: self.analysisGeneration)
+            }
         }
-        guard let start else { return }
+    }
 
-        start.evaluator?.evaluateJavaScript(
-            "window.winampAudio&&window.winampAudio.setTimeline(null);",
-            completionHandler: nil
-        )
-
-        let generation = start.generation
+    /// On `queue`.
+    private func analyze(_ url: URL, generation: Int) {
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let timeline: EntheaTimeline
-            do {
-                timeline = try EntheaTrackAnalyzer.analyze(url: url)
-            } catch {
-                return
+            guard let timeline = try? EntheaTrackAnalyzer.analyze(url: url) else { return }
+            self?.queue.sync {
+                guard let self, self.analysisGeneration == generation else { return }
+                self.timeline = timeline
+                self.sendTimeline()
             }
-            guard let self else { return }
-            let push: (EntheaJavaScriptEvaluating, String)? = self.queue.sync {
-                guard self.analysisGeneration == generation, self.analyzedURL == url,
-                      let evaluator = self.evaluator,
-                      let json = try? timeline.jsonObjectString()
-                else { return nil }
-                return (evaluator, json)
-            }
-            guard let push else { return }
-            push.0.evaluateJavaScript(
-                "window.winampAudio&&window.winampAudio.setTimeline(\(push.1));",
-                completionHandler: nil
-            )
         }
+    }
+
+    /// On `queue`.
+    private func sendTimeline() {
+        let json = self.timeline.flatMap { try? $0.jsonObjectString() } ?? "null"
+        self.evaluator?.evaluateJavaScript("window.winampAudio&&window.winampAudio.setTimeline(\(json));", completionHandler: nil)
     }
 
     /// Drive `AUDIO.fileEl` clock. Call from the host display timer; internally rate-limits.

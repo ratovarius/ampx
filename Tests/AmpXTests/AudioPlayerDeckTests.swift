@@ -43,6 +43,20 @@ final class AudioPlayerDeckTests: XCTestCase {
         wait(for: [done], timeout: 2)
     }
 
+    /// The Player draws marks on the track's length: never on the last one's.
+    func testANewTrackHasNoLengthUntilItIsOpen() {
+        self.load()
+        XCTAssertGreaterThan(self.player.duration, 0)
+        let again = expectation(description: "again")
+        self.player.loadTrack(Track(title: "Short", artist: "Test", url: self.fixtureURL)) { _ in again.fulfill() }
+        XCTAssertGreaterThan(self.player.duration, 0, "the same file keeps its length")
+        wait(for: [again], timeout: 5)
+        let next = expectation(description: "next")
+        self.player.loadTrack(Track(title: "Next", artist: "Test", url: URL(fileURLWithPath: "/no/such/file.wav"))) { _ in next.fulfill() }
+        XCTAssertEqual(self.player.duration, 0)
+        wait(for: [next], timeout: 5)
+    }
+
     func testLoadResetsBothDecksToUnity() {
         self.player.testing_configureDeck(0, rate: 1.04, fade: 0.3, lowCut: true)
         self.player.testing_configureDeck(1, rate: 0.97, fade: 0.0, lowCut: true)
