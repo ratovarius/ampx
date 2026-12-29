@@ -25,10 +25,6 @@ final class RealFFT: @unchecked Sendable {
         vDSP_destroy_fftsetup(self.setup)
     }
 
-    static func length(atLeast count: Int) -> Int {
-        1 << (Int.bitWidth - (max(count, 2) - 1).leadingZeroBitCount)
-    }
-
     var zero: Spectrum {
         Spectrum(real: [Float](repeating: 0, count: self.length / 2), imaginary: [Float](repeating: 0, count: self.length / 2))
     }
@@ -74,16 +70,25 @@ final class RealFFT: @unchecked Sendable {
     /// Adds `b` times the conjugate of `a` to `sum`: in time, how well `a` fits `b` at each shift.
     func addCorrelation(_ a: Spectrum, _ b: Spectrum, to sum: inout Spectrum) {
         let constant = sum.real[0] + a.real[0] * b.real[0], highest = sum.imaginary[0] + a.imaginary[0] * b.imaginary[0]
-        var a = a, b = b
-        self.withSplit(&a) { a in
-            self.withSplit(&b) { b in
-                self.withSplit(&sum) { sum in
-                    var before = sum
+        self.withSplit(&sum) { sum in
+            Self.withSplit(a) { a in
+                Self.withSplit(b) { b in
+                    var a = a, b = b, before = sum
                     vDSP_zvcma(&a, 1, &b, 1, &before, 1, &sum, 1, vDSP_Length(self.length / 2))
                 }
             }
         }
         sum.real[0] = constant
         sum.imaginary[0] = highest
+    }
+
+    /// Only for reading: vDSP's type has no constant version.
+    private static func withSplit(_ spectrum: Spectrum, _ body: (DSPSplitComplex) -> Void) {
+        spectrum.real.withUnsafeBufferPointer { real in
+            spectrum.imaginary.withUnsafeBufferPointer { imaginary in
+                guard let real = real.baseAddress, let imaginary = imaginary.baseAddress else { return }
+                body(DSPSplitComplex(realp: UnsafeMutablePointer(mutating: real), imagp: UnsafeMutablePointer(mutating: imaginary)))
+            }
+        }
     }
 }

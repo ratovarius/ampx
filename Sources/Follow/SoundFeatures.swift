@@ -57,7 +57,7 @@ struct SoundFeatures: Sendable {
     func shape() -> SoundFeatures {
         guard self.frames > 0 else { return self }
         let means = vDSP.divide(self.bands.dropFirst().reduce(self.bands[0]) { vDSP.add($0, $1) }, Float(self.bands.count))
-        let floor = 0.001 * means.sorted()[means.count / 2] + 1e-12
+        let floor = 0.001 * Self.quantile(0.5, means) + 1e-12
         return SoundFeatures(bands: self.bands.map { band in
             let log = vForce.log(vDSP.add(floor, band))
             return vDSP.subtract(log, Self.movingAverage(log))
@@ -74,11 +74,8 @@ struct SoundFeatures: Sendable {
 
     /// Half the frames and half the bands, for the search through a whole track.
     func coarse() -> SoundFeatures {
-        let halved = self.bands.map { band in
-            vDSP.multiply(0.5, vDSP.add(
-                stride(from: 0, to: band.count - 1, by: 2).map { band[$0] }, stride(from: 1, to: band.count, by: 2).map { band[$0] }
-            ))
-        }
+        let even = self.frames / 2 * 2
+        let halved = self.bands.map { vDSP.downsample($0[..<even], decimationFactor: 2, filter: [0.5, 0.5]) }
         return SoundFeatures(bands: stride(from: 0, to: halved.count, by: 2).map {
             vDSP.multiply(0.5, vDSP.add(halved[$0], halved[$0 + 1]))
         })
@@ -97,6 +94,14 @@ struct SoundFeatures: Sendable {
     /// The sum of the products of all values.
     static func dot(_ a: SoundFeatures, _ b: SoundFeatures) -> Double {
         zip(a.bands, b.bands).reduce(0) { $0 + Double(vDSP.dot($1.0, $1.1)) }
+    }
+
+    /// The value that this share of `values` is under.
+    static func quantile(_ share: Double, _ values: [Float]) -> Float {
+        guard !values.isEmpty else { return 0 }
+        var sorted = values
+        vDSP.sort(&sorted, sortOrder: .ascending)
+        return sorted[min(Int(share * Double(sorted.count)), sorted.count - 1)]
     }
 
     /// Centred, with the values mirrored at both ends.

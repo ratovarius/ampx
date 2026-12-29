@@ -57,7 +57,10 @@ struct SoundTestSong {
         let angle = 2 * Double.pi * frequency
         let wave = vForce.sin(ramp((angle * offset).truncatingRemainder(dividingBy: 2 * .pi), angle / self.sampleRate))
         let envelope = vForce.exp(ramp(-offset / decay + log(amplitude), -1 / decay / self.sampleRate))
-        vDSP.add(sound[range], vDSP.multiply(wave, envelope), result: &sound[range])
+        sound.withUnsafeMutableBufferPointer { sound in
+            var part = UnsafeMutableBufferPointer(rebasing: sound[range])
+            vDSP.add(part, vDSP.multiply(wave, envelope), result: &part)
+        }
     }
 
     static func noise(seconds: Double, seed: UInt64) -> [Float] {
