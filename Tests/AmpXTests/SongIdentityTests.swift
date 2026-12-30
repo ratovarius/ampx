@@ -9,6 +9,8 @@ final class SongIdentityTests: XCTestCase {
         let first = SongIdentity(title: a.title, artist: a.artist), second = SongIdentity(title: b.title, artist: b.artist)
         XCTAssertEqual(first.isSameSong(as: second), expected, "\(a) and \(b)", line: line)
         XCTAssertEqual(second.isSameSong(as: first), expected, "\(b) and \(a)", line: line)
+        XCTAssertEqual(first.isSameSong(title: b.title, artist: b.artist), expected, "\(a) and \(b), quickly", line: line)
+        XCTAssertEqual(second.isSameSong(title: a.title, artist: a.artist), expected, "\(b) and \(a), quickly", line: line)
     }
 
     func testVersionsOfOneSong() {

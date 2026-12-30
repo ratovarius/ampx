@@ -118,8 +118,8 @@ enum MixesWell {
             for (octave, factor) in [(TempoOctave.normal, 1.0), (.half, 2.0), (.double, 0.5)] {
                 let delta = (bpm * factor - tempo) / tempo
                 guard abs(delta) <= self.tempoWindow else { continue }
-                // Last, because it is slow and few rows get here.
-                guard !song.isSameSong(as: SongIdentity(title: row.title, artist: row.artist)) else { break }
+                // Last: few rows get here.
+                guard !song.isSameSong(title: row.title, artist: row.artist) else { break }
                 var match = MixesWellMatch(row: row, key: key, octave: octave, bpmDeltaPercent: delta * 100)
                 // From the start of the track, so the list doesn't change while it plays.
                 match.vocalsClash = features.clashes(
@@ -155,7 +155,7 @@ enum MixesWell {
         let eligible = self.closest(pool.filter {
             $0.id != reference.id && !excluded.contains($0.id) && $0.isAvailable
                 && [.steady, .drifting].contains($0.trackClass)
-                && !song.isSameSong(as: SongIdentity(title: $0.title, artist: $0.artist))
+                && !song.isSameSong(title: $0.title, artist: $0.artist)
         }, to: tempo)
         let compatible = Set(self.matches(reference: reference, tempo: tempo, rows: eligible).matches.map(\.row.id))
         func group(_ row: LibraryRow) -> Int {

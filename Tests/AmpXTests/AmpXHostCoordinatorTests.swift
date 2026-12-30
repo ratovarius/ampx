@@ -35,6 +35,16 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         XCTAssertFalse(key.isActive)
     }
 
+    func testShowInLibraryOpensTheWindow() throws {
+        let coordinator = self.makeCoordinator()
+        coordinator.showAll()
+        coordinator.setCollapsed(.library, true)
+        let playlist = try XCTUnwrap(coordinator.moduleView(for: .playlist)?.content as? PlaylistModuleContent)
+        playlist.onShowInLibrary?(URL(fileURLWithPath: "/Music/a.mp3"))
+        XCTAssertFalse(coordinator.state.closed.contains(.library))
+        XCTAssertFalse(coordinator.state.collapsed.contains(.library))
+    }
+
     private func entheaOpenState() -> AmpXModuleState {
         var state = AmpXModuleState()
         state.reopen(.enthea)
@@ -72,8 +82,8 @@ final class AmpXHostCoordinatorTests: XCTestCase {
 
     func testAutomixWindowOpensDocksAndCloses() throws {
         let hosts = self.makeCoordinator()
-        let automix = AutomixCoordinator(
-            settings: AutomixSettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+        let automix = try AutomixCoordinator(
+            settings: AutomixSettingsStore(defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))),
             playlist: PlaylistManager(
                 audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
                 alertPresenter: SilentPlaylistAlertPresenter()
@@ -337,8 +347,8 @@ extension AmpXHostCoordinator {
 }
 
 /// Coordinator behavior tests must never overwrite the running app's saved layout.
+@MainActor
 extension XCTestCase {
-    @MainActor
     func makeIsolatedLayoutStore() -> AmpXLayoutStore {
         let suite = "AmpXLayoutTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

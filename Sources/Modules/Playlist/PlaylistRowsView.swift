@@ -268,7 +268,7 @@ final class PlaylistRowsView: AmpXControlView {
         let start = min(max(to - above, 0), manager.tracks.count - rows.count)
         manager.moveTracks(at: rows, to: start)
         self.draggedTrackIndex = start + above
-        pressedIndex = self.draggedTrackIndex
+        self.pressedIndex = self.draggedTrackIndex
         needsDisplay = true
     }
 

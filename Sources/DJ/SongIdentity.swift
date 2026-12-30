@@ -4,9 +4,11 @@ import Foundation
 struct SongIdentity: Sendable {
     /// The title's words without brackets, a leading artist or a trailing version; empty when nothing is left.
     private let song: String
+    private let firstWord: String
     private let artist: String
     private let leadingWords: [String]
 
+    private static let folding: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
     private static let versionWords: Set = [
         "mix", "remix", "edit", "version", "rework", "bootleg", "dub", "remaster", "remastered",
     ]
@@ -20,6 +22,7 @@ struct SongIdentity: Sendable {
             parts.removeLast()
         }
         self.song = parts.last?.joined(separator: " ") ?? ""
+        self.firstWord = parts.last?.first ?? ""
         self.artist = artist
         self.leadingWords = parts.dropLast().flatMap(\.self)
     }
@@ -31,6 +34,12 @@ struct SongIdentity: Sendable {
         return long.isEmpty ? names : long
     }
 
+    /// As `isSameSong(as:)`, without reading a title that lacks the song's first word.
+    func isSameSong(title: String, artist: String) -> Bool {
+        guard title.range(of: self.firstWord, options: Self.folding) != nil else { return false }
+        return self.isSameSong(as: SongIdentity(title: title, artist: artist))
+    }
+
     func isSameSong(as other: SongIdentity) -> Bool {
         guard !self.song.isEmpty, self.song == other.song else { return false }
         let artists = self.artists, others = other.artists
@@ -39,7 +48,10 @@ struct SongIdentity: Sendable {
 
     private static func folded(_ text: String) -> String {
         // Folding is slow and most titles are ASCII.
-        text.utf8.allSatisfy { $0 < 128 } ? text.lowercased() : text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            return text.lowercased()
+        }
+        return text.folding(options: self.folding, locale: nil)
     }
 
     private static func withoutBrackets(_ text: String) -> String {
