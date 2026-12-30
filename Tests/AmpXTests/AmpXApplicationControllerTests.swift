@@ -140,7 +140,10 @@ final class AmpXApplicationControllerTests: XCTestCase {
     }
 
     func testStartOpensLaunchFiles() async throws {
-        let harness = self.makeController()
+        let harness = try self.makeController(playlistManager: PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            bookmarkStore: self.isolatedBookmarkStore(), alertPresenter: SilentPlaylistAlertPresenter()
+        ))
         let file = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("launch.mp3")
         FileManager.default.createFile(atPath: file.path, contents: Data([0x00]))
         harness.application.start(opening: [file])

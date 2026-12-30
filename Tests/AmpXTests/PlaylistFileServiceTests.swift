@@ -14,13 +14,13 @@ final class PlaylistFileServiceTests: XCTestCase {
         try? FileManager.default.removeItem(at: self.tempDirectory)
     }
 
-    func testCollectAudioFilesFindsSupportedExtensions() {
+    func testCollectAudioFilesFindsSupportedExtensions() throws {
         let wavURL = self.tempDirectory.appendingPathComponent("one.wav")
         let txtURL = self.tempDirectory.appendingPathComponent("notes.txt")
         FileManager.default.createFile(atPath: wavURL.path, contents: Data())
         FileManager.default.createFile(atPath: txtURL.path, contents: Data())
 
-        let store = SecurityScopedBookmarkStore()
+        let store = try self.isolatedBookmarkStore()
         let service = PlaylistFileService(bookmarkStore: store)
         let files = service.collectAudioFiles(in: self.tempDirectory)
 
@@ -35,7 +35,7 @@ final class PlaylistFileServiceTests: XCTestCase {
         FileManager.default.createFile(atPath: rootTrack.path, contents: Data())
         FileManager.default.createFile(atPath: nestedTrack.path, contents: Data())
 
-        let store = SecurityScopedBookmarkStore()
+        let store = try self.isolatedBookmarkStore()
         let service = PlaylistFileService(bookmarkStore: store)
         let files = service.collectAudioFiles(in: self.tempDirectory).map(\.lastPathComponent).sorted()
 
@@ -48,7 +48,7 @@ final class PlaylistFileServiceTests: XCTestCase {
         let link = self.tempDirectory.appendingPathComponent("linked.wav")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
 
-        let store = SecurityScopedBookmarkStore()
+        let store = try self.isolatedBookmarkStore()
         let service = PlaylistFileService(bookmarkStore: store)
         let resolved = service.resolvedLocalURL(link)
 
@@ -72,7 +72,7 @@ final class PlaylistFileServiceTests: XCTestCase {
         """
         try content.write(to: playlistURL, atomically: true, encoding: .utf8)
 
-        let store = SecurityScopedBookmarkStore()
+        let store = try self.isolatedBookmarkStore()
         store.saveBookmark(for: self.tempDirectory)
         let service = PlaylistFileService(bookmarkStore: store)
 
@@ -93,7 +93,7 @@ final class PlaylistFileServiceTests: XCTestCase {
         let localURL = self.tempDirectory.appendingPathComponent("local.wav")
         FileManager.default.createFile(atPath: localURL.path, contents: Data())
 
-        let store = SecurityScopedBookmarkStore()
+        let store = try self.isolatedBookmarkStore()
         store.saveBookmark(for: self.tempDirectory)
         let service = PlaylistFileService(bookmarkStore: store)
 
