@@ -60,10 +60,14 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     var makeRowMenu: ((LibraryRow) -> NSMenu)?
     /// Called as a drag starts, with the rows being dragged (to register their roots' bookmarks).
     var onDragBegan: (([LibraryRow]) -> Void)?
+    /// Replaces the drag session in tests.
+    var startDrag: (([LibraryRow], CGPoint, NSEvent) -> Void)?
 
     private let scrollbar: AmpXScrollbar
     private(set) var scrollOffset: CGFloat = 0
     private var dragStart: (point: CGPoint, index: Int)?
+    /// A press on a selected row, which changes the selection only if no drag follows.
+    private var clickOnRelease: (y: CGFloat, modifiers: NSEvent.ModifierFlags)?
     /// Header key the current click started on; releasing over it sorts.
     private var trackedColumn: LibraryColumn?
     /// The tracked key while the pointer is over it, painted pressed.
@@ -373,8 +377,13 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
         }
         let rowY = point.y - self.rowsViewport.minY
         let flags = event.modifierFlags.intersection([.shift, .command])
-        self.handleRowClick(atY: rowY, modifiers: flags, clickCount: event.clickCount)
-        if let index = self.rowIndex(atRowY: rowY) {
+        let index = self.rowIndex(atRowY: rowY)
+        if let index, event.clickCount == 1, !flags.contains(.shift), self.selection.ids.contains(self.rows[index].id) {
+            self.clickOnRelease = (rowY, flags)
+        } else {
+            self.handleRowClick(atY: rowY, modifiers: flags, clickCount: event.clickCount)
+        }
+        if let index {
             self.dragStart = (point, index)
         }
     }
@@ -391,10 +400,15 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
               hypot(point.x - start.point.x, point.y - start.point.y) > Self.libraryDragThreshold
         else { return }
         self.dragStart = nil
+        self.clickOnRelease = nil
         let dragged = self.draggedRows(fromRowAt: start.index)
         guard !dragged.isEmpty else { return }
         self.onDragBegan?(dragged)
-        beginDrag(of: dragged, at: point, event: event, source: self)
+        if let startDrag = self.startDrag {
+            startDrag(dragged, point, event)
+        } else {
+            beginDrag(of: dragged, at: point, event: event, source: self)
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -407,7 +421,11 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
             return
         }
         let sort = self.pressedColumn?.sortColumn
+        let click = self.clickOnRelease
         self.cancelInteraction()
+        if let click {
+            self.handleRowClick(atY: click.y, modifiers: click.modifiers, clickCount: 1)
+        }
         if let sort {
             self.onSortClick?(sort)
         }
@@ -416,6 +434,7 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     override func cancelInteraction() {
         self.starPointer.cancel()
         self.dragStart = nil
+        self.clickOnRelease = nil
         self.trackedColumn = nil
         self.pressedColumn = nil
     }

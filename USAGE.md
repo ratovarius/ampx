@@ -47,6 +47,7 @@ Shows all the music in the folders you choose, to search and filter. Open it wit
 
 - Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
+- Drag a track to a place in the playlist. Dragging a selected track takes the whole selection.
 - **MIXES WELL** lists tracks that fit the playing or selected one by key and tempo. With rekordbox data, those that sound most alike come first. An orange `VOCALS` means both would sing at the same time during the mix. Double-click a match to add it to the end of the playlist, or drag it to a place there. Tracks already in the playlist and other versions of the same song are left out.
 
 ## Ratings
