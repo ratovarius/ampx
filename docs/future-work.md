@@ -1,15 +1,14 @@
 # Future work
 
-Deferred ideas that are intentionally out of the current delivery path. Prefer linking a
-superpowers plan/spec when one exists.
+Deferred ideas that are intentionally out of the current delivery path. The specs and plans named
+here by date are not in this repository.
 
 ---
 
 ## ENTHEA: optional further Metal port (former Stage / Task 10)
 
 **Status:** skip unless explicitly requested.  
-**Spec / plan:** `docs/superpowers/specs/2026-08-02-enthea-visualizer-design.md`,
-`docs/superpowers/plans/2026-08-02-enthea-visualizer.md` (Task 10).
+**Spec / plan:** ENTHEA visualizer, 2026-08-02 (Task 10).
 
 ### What it is
 
@@ -47,7 +46,7 @@ fullscreen / mini Metal stack and ENTHEA’s GLSL as reference.
 ## Smart playlists (DJ mode)
 
 **Status:** taken out of DJ mode on 2026-10-28; not designed.  
-**Spec:** `docs/superpowers/specs/2026-09-11-dj-mode-design.md` (Revision 1, § Smart playlists) has the
+**Spec:** DJ mode design, 2026-09-11 (Revision 1, § Smart playlists) has the
 original sketch.
 
 ### What it is
@@ -75,7 +74,7 @@ lossless), *Needs replacing* (< 192 kbps), *Energy bands* (118–124 … 138+ BP
 ## Cue UI (DJ mode)
 
 **Status:** deferred on 2026-10-28 until cues are set by hand in rekordbox.  
-**Spec:** `docs/superpowers/specs/2026-09-11-dj-mode-design.md` (Revision 2, § Cues).
+**Spec:** DJ mode design, 2026-09-11 (Revision 2, § Cues).
 
 DJ mode Revision 2 stores every hot cue and memory cue from the rekordbox export but shows none: today the
 export only has rekordbox's automatic hot cue A at the first downbeat. When hand-set cues exist, add marks
@@ -86,7 +85,7 @@ on the seek bar and jumps to hot cues 1–8 from the keyboard.
 ## Native BPM and key detection (DJ mode)
 
 **Status:** dropped from DJ mode Revision 2 on 2026-10-28; every DJ track has rekordbox BPM and key.  
-**Spec:** `docs/superpowers/specs/2026-09-11-dj-mode-design.md` (Revision 1, § Native analyser) has the
+**Spec:** DJ mode design, 2026-09-11 (Revision 1, § Native analyser) has the
 original sketch: spectral-flux onsets with autocorrelation for tempo, chroma against Krumhansl–Schmuckler
 profiles for key.
 
@@ -97,7 +96,7 @@ Worth reviving only for libraries without a rekordbox export.
 ## Mix-point scan (DJ mode)
 
 **Status:** moved out of DJ mode on 2026-10-29 (it was Delivery 2 of Revision 2); designed, not built.  
-**Spec:** `docs/superpowers/specs/2026-09-11-dj-mode-design.md` (Revision 2, § Mix points).
+**Spec:** DJ mode design, 2026-09-11 (Revision 2, § Mix points).
 
 ### What it is
 
