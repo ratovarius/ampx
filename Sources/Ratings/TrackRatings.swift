@@ -64,6 +64,12 @@ final class TrackRatings {
         return self.pending[key]?.stars ?? self.library?[key]?.stars ?? self.outsideStars[key] ?? 0
     }
 
+    /// False until the library has been read.
+    func isInLibrary(_ url: URL?) -> Bool {
+        guard let url, url.isFileURL else { return false }
+        return self.library?[self.key(url)] != nil
+    }
+
     /// 0 clears the rating.
     func rate(_ stars: Int, urls: [URL]) {
         let files = Dictionary(urls.filter(\.isFileURL).map { (self.key($0), $0) }, uniquingKeysWith: { first, _ in first })

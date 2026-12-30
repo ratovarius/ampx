@@ -695,6 +695,32 @@ final class LibraryModuleContent: AmpXModuleContent {
         await self.model?.enqueue(append: append, clickedID: nil)
     }
 
+    /// Selects the file's track and scrolls to it, without the filters when they hide it.
+    func show(_ url: URL) async {
+        let path = Self.path(url)
+        guard let model = self.model, let id = await model.allRows().first(where: { Self.path($0.url) == path })?.id else { return }
+        await model.waitForRefresh()
+        if !model.rows.contains(where: { $0.id == id }) {
+            self.filter.clear()
+            self.applyFilter()
+            await model.waitForRefresh()
+        }
+        // The window may have closed meanwhile.
+        guard model === self.model else { return }
+        self.reportView.isHidden = true
+        self.tagSummaryView.isHidden = true
+        if self.table.rows != model.rows {
+            self.rowsChanged(model.rows)
+        }
+        layoutSubtreeIfNeeded()
+        var selection = self.table.selection
+        selection.click(id, order: [])
+        self.table.selection = selection
+        self.selectionChanged(selection)
+        self.table.scrollToFocused()
+        window?.makeFirstResponder(self.table)
+    }
+
     func focusSearch() {
         window?.makeFirstResponder(self.toolbar.search)
     }

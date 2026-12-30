@@ -359,6 +359,8 @@ final class PlaylistRowsView: AmpXControlView {
     /// Replaces the Trash confirmation alert; tests use it to avoid a modal.
     var confirmDiskRemoval: (([URL]) -> Bool)?
     var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
+    /// nil leaves Show in Library out of the menu.
+    var onShowInLibrary: ((URL) -> Void)?
 
     /// Right-clicking an unselected row selects it first, like Finder and Winamp.
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -386,6 +388,10 @@ final class PlaylistRowsView: AmpXControlView {
         add("Play", #selector(self.playFromMenu(_:)), key: AmpXMenuCatalog.Key.enter)
         add("Get Info", #selector(self.getInfoFromMenu(_:)), key: "3", .option)
         add("Show in Finder", #selector(self.showInFinderFromMenu(_:)))
+        if self.onShowInLibrary != nil {
+            add("Show in Library", #selector(self.showInLibraryFromMenu(_:)))
+            menu.items.last?.isEnabled = self.ratings?.isInLibrary(manager.tracks[index].url) ?? false
+        }
         if let ratings {
             let urls = self.selectedOrRow(index).map { manager.tracks[$0] }.filter(self.canRate).compactMap(\.url)
             let stars = Set(urls.map { ratings.stars(for: $0) })
@@ -423,6 +429,11 @@ final class PlaylistRowsView: AmpXControlView {
     @objc private func showInFinderFromMenu(_ sender: NSMenuItem) {
         guard let index = menuTrackIndex(sender), let url = self.manager?.tracks[index].url else { return }
         self.revealInFinder([url])
+    }
+
+    @objc private func showInLibraryFromMenu(_ sender: NSMenuItem) {
+        guard let index = menuTrackIndex(sender), let url = self.manager?.tracks[index].url else { return }
+        self.onShowInLibrary?(url)
     }
 
     /// Removes every selected row; the right-clicked row is always part of the selection.

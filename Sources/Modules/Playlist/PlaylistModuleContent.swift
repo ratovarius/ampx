@@ -50,6 +50,11 @@ final class PlaylistModuleContent: AmpXModuleContent {
         set { self.resizeHandle.onResize = newValue }
     }
 
+    var onShowInLibrary: ((URL) -> Void)? {
+        get { self.rowsView.onShowInLibrary }
+        set { self.rowsView.onShowInLibrary = newValue }
+    }
+
     var canScrollVertically: Bool {
         self.scrollbar.contentLength > self.scrollbar.viewportLength
     }

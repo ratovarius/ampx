@@ -36,7 +36,8 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 ## Playlist
 
 - Double-click or `Return` plays a track. Click, `⇧`-click and `⌘`-click to select.
-- Drag a track to move it. Dragging a selected track moves the whole selection.
+- Drag a track to move it. Dragging a selected track moves the whole selection. Hold it at the top or bottom edge to scroll; this also works for files and Library tracks dragged in.
+- Right-click a track → **Show in Library** opens the library at that track. It clears the library's filters if they hide it.
 - Footer menus: **ADD**, **REM** (remove/crop/clear), **SEL**, **MISC** (sort, reverse, randomize, get info), **LIST OPTS** (new/save/load playlist).
 - Drag the bottom-right corner to resize.
 
@@ -46,7 +47,7 @@ Shows all the music in the folders you choose, to search and filter. Open it wit
 
 - Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
-- **MIXES WELL** lists tracks that fit the playing or selected one by key and tempo. With rekordbox data, those that sound most alike come first. An orange `VOCALS` means both would sing at the same time during the mix.
+- **MIXES WELL** lists tracks that fit the playing or selected one by key and tempo. With rekordbox data, those that sound most alike come first. An orange `VOCALS` means both would sing at the same time during the mix. Double-click a match to add it to the end of the playlist, or drag it to a place there. Tracks already in the playlist and other versions of the same song are left out.
 
 ## Ratings
 
@@ -210,7 +211,7 @@ With the playlist focused:
 | `⌘⇧1` / `⌘⇧2` / `⌘⇧3` | Sort by title / file name / path |
 | `⌘R` / `⌘⇧R` | Reverse / randomize |
 
-Right-click a playlist row for Play, Get Info, Show in Finder, Remove from Playlist and Move to Trash.
+Right-click a playlist row for Play, Get Info, Show in Finder, Show in Library, Remove from Playlist and Move to Trash.
 
 ## Troubleshooting
 
