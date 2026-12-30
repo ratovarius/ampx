@@ -109,9 +109,11 @@ final class LibraryTrackTableViewTests: XCTestCase {
         )
     }
 
-    private func event(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1, in table: LibraryTrackTableView) throws -> NSEvent {
+    private func event(
+        _ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1, flags: NSEvent.ModifierFlags = [], in table: LibraryTrackTableView
+    ) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: table.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0,
+            with: type, location: table.convert(point, to: nil), modifierFlags: flags, timestamp: 0, windowNumber: 0,
             context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
         ))
     }
@@ -334,6 +336,42 @@ final class LibraryTrackTableViewTests: XCTestCase {
         XCTAssertEqual(activated, table.rows[1].id)
         table.handleRowClick(atY: 22 * 50, modifiers: [], clickCount: 2)
         XCTAssertEqual(activated, table.rows[1].id, "a click below the last row does nothing")
+    }
+
+    func testDraggingASelectedRowCarriesTheWholeSelection() throws {
+        let table = self.makeTable(rows: 5)
+        var dragged: [[LibraryRow]] = []
+        table.startDrag = { rows, _, _ in dragged.append(rows) }
+        func mouse(_ type: NSEvent.EventType, row: Int, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            let y = LibraryTrackTableView.headerHeight + 22 * (CGFloat(row) + 0.5)
+            return try self.event(type, CGPoint(x: 20, y: y), flags: flags, in: table)
+        }
+        func click(row: Int, _ flags: NSEvent.ModifierFlags = []) throws {
+            try table.mouseDown(with: mouse(.leftMouseDown, row: row, flags))
+            try table.mouseUp(with: mouse(.leftMouseUp, row: row, flags))
+        }
+        let ids = table.rows.map(\.id)
+        try click(row: 0)
+        try click(row: 1, .command)
+        try click(row: 3, .command)
+        let selected: Set = [ids[0], ids[1], ids[3]]
+
+        for flags in [NSEvent.ModifierFlags(), .command] {
+            try table.mouseDown(with: mouse(.leftMouseDown, row: 1, flags))
+            try table.mouseDragged(with: mouse(.leftMouseDragged, row: 2, flags))
+            XCTAssertEqual(dragged.popLast()?.map(\.id), [ids[0], ids[1], ids[3]])
+            try table.mouseUp(with: mouse(.leftMouseUp, row: 2, flags))
+            XCTAssertEqual(table.selection.ids, selected, "a drag keeps the selection")
+        }
+
+        try click(row: 1, .command)
+        XCTAssertEqual(table.selection.ids, [ids[0], ids[3]])
+        try click(row: 3)
+        XCTAssertEqual(table.selection.ids, [ids[3]], "a click without a drag selects one row")
+
+        try table.mouseDown(with: mouse(.leftMouseDown, row: 4))
+        try table.mouseDragged(with: mouse(.leftMouseDragged, row: 2))
+        XCTAssertEqual(dragged.popLast()?.map(\.id), [ids[4]])
     }
 
     func testDragPasteboardHasAvailableURLsOnly() {

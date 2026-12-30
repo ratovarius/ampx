@@ -95,6 +95,11 @@ final class LibraryModuleContent: AmpXModuleContent {
     var onRekordboxAnalysisGranted: (() -> Void)?
     /// Every library row, for MIXES WELL; refreshed whenever the model publishes rows.
     private var libraryRows: [LibraryRow] = []
+    /// The library rows by path. String equality ignores whether accents are composed.
+    private var rowIDs: [String: UUID] = [:]
+    /// Library rows that are in the Playlist, which MIXES WELL leaves out.
+    private var queuedIDs: Set<UUID> = []
+    private var playlistObservation: AnyCancellable?
     /// The matches for the current reference and tempo; a new request drops the one before.
     private var matchesTask: Task<Void, Never>?
 
@@ -197,6 +202,9 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         self.playerObservation = audioPlayer?.$currentTrack.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateSidebarReference() }
+        }
+        self.playlistObservation = playlist?.$tracks.receive(on: DispatchQueue.main).sink { [weak self] tracks in
+            self?.updateQueued(tracks)
         }
         setAccessibilityRole(.group)
         setAccessibilityLabel("Library")
@@ -301,9 +309,28 @@ final class LibraryModuleContent: AmpXModuleContent {
     private func refreshLibraryRows() {
         self.startTask { content in
             guard let rows = await content.model?.allRows() else { return }
-            content.libraryRows = rows
+            if rows != content.libraryRows {
+                content.libraryRows = rows
+                content.rowIDs = Dictionary(rows.map { (Self.path($0.url), $0.id) }, uniquingKeysWith: { first, _ in first })
+            }
+            content.queuedIDs = content.libraryIDs(of: content.playlist?.tracks ?? [])
             content.updateSidebarReference()
         }
+    }
+
+    private func updateQueued(_ tracks: [Track]) {
+        let ids = self.libraryIDs(of: tracks)
+        guard ids != self.queuedIDs else { return }
+        self.queuedIDs = ids
+        self.updateSidebarReference()
+    }
+
+    private func libraryIDs(of tracks: [Track]) -> Set<UUID> {
+        Set(tracks.compactMap { $0.url.flatMap { self.rowIDs[Self.path($0)] } })
+    }
+
+    private static func path(_ url: URL) -> String {
+        url.standardizedFileURL.path
     }
 
     /// The footer shows scan progress only while a run is going.
@@ -345,8 +372,9 @@ final class LibraryModuleContent: AmpXModuleContent {
             return
         }
         let settings = self.automix?.settings.settings ?? AutomixSettings()
-        self.matchesTask = Task { [weak self, libraryRows] in
-            let matches = await model.matches(reference: row, tempo: tempo, rows: libraryRows, settings: settings)
+        let rows = self.libraryRows.filter { !self.queuedIDs.contains($0.id) }
+        self.matchesTask = Task { [weak self] in
+            let matches = await model.matches(reference: row, tempo: tempo, rows: rows, settings: settings)
             guard !Task.isCancelled else { return }
             self?.sidebar.updateMatches(matches)
         }
@@ -566,6 +594,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         self.table.makeRowMenu = { [weak self] row in self?.rowMenu(for: row) ?? NSMenu() }
         self.table.onDragBegan = { [weak self] rows in self?.registerRoots(of: rows) }
+        self.sidebar.onDragBegan = { [weak self] row in self?.registerRoots(of: [row]) }
         self.sidebar.onQueue = { [weak self] row in self?.startTask { await $0.model?.append([row]) } }
         self.sidebar.onModeChange = { [weak self] followsSelection in
             guard let self else { return }
@@ -664,6 +693,36 @@ final class LibraryModuleContent: AmpXModuleContent {
 
     func enqueueSelection(append: Bool) async {
         await self.model?.enqueue(append: append, clickedID: nil)
+    }
+
+    /// Selects the file's track and scrolls to it, without the filters when they hide it.
+    func show(_ url: URL) async {
+        if self.model == nil, let state = self.controller?.state {
+            // A window that just opened counts as visible only a moment later.
+            self.controllerStateChanged(state)
+        }
+        let path = Self.path(url)
+        guard let model = self.model, let id = await model.allRows().first(where: { Self.path($0.url) == path })?.id else { return }
+        await model.waitForRefresh()
+        if !model.rows.contains(where: { $0.id == id }) {
+            self.filter.clear()
+            self.applyFilter()
+            await model.waitForRefresh()
+        }
+        // The window may have closed meanwhile.
+        guard model === self.model else { return }
+        self.reportView.isHidden = true
+        self.tagSummaryView.isHidden = true
+        if self.table.rows != model.rows {
+            self.rowsChanged(model.rows)
+        }
+        layoutSubtreeIfNeeded()
+        var selection = self.table.selection
+        selection.click(id, order: [])
+        self.table.selection = selection
+        self.selectionChanged(selection)
+        self.table.scrollToFocused()
+        window?.makeFirstResponder(self.table)
     }
 
     func focusSearch() {

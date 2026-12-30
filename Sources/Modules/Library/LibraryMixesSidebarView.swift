@@ -2,8 +2,9 @@ import AppKit
 
 /// MIXES WELL sidebar (Library Module spec § MIXES WELL in L2; DJ mode spec Revision 2 § MIXES WELL): the
 /// PLAYING | SELECTED switch persists, the reference display follows it, and the list shows the tracks that mix well,
-/// then a CHANGE CHAPTER group for half- and double-tempo matches. ADD TO PLAYLIST appends the selected match.
-final class LibraryMixesSidebarView: AmpXDrawingView {
+/// then a CHANGE CHAPTER group for half- and double-tempo matches. ADD TO PLAYLIST appends the selected match; a match
+/// can also be dragged there.
+final class LibraryMixesSidebarView: AmpXDrawingView, NSDraggingSource {
     static let width: CGFloat = 230
     static let chapterHeading = "CHANGE CHAPTER"
 
@@ -12,6 +13,9 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     let queueButton: AmpXButton
     var onModeChange: ((Bool) -> Void)?
     var onQueue: ((LibraryRow) -> Void)?
+    var onDragBegan: ((LibraryRow) -> Void)?
+    /// Replaces the drag session in tests.
+    var startDrag: ((LibraryRow, CGPoint, NSEvent) -> Void)?
 
     var followsSelection = false {
         didSet {
@@ -39,6 +43,8 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
     private var entries: [Entry] = []
     private let scrollbar: AmpXScrollbar
     private var scrollOffset: CGFloat = 0
+    /// The match under a single press, until it is dragged or released.
+    private var pressed: (row: LibraryRow, point: CGPoint)?
 
     private static let titleHeight: CGFloat = 22
     private static let modeHeight: CGFloat = 28
@@ -221,6 +227,7 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        self.pressed = nil
         guard let (entry, _) = self.entry(at: point), case let .match(match) = entry else {
             super.mouseDown(with: event)
             return
@@ -228,7 +235,31 @@ final class LibraryMixesSidebarView: AmpXDrawingView {
         self.selectedMatchID = match.row.id
         if event.clickCount == 2 {
             self.onQueue?(match.row)
+        } else if event.clickCount == 1 {
+            self.pressed = (match.row, point)
         }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let pressed = self.pressed,
+              hypot(point.x - pressed.point.x, point.y - pressed.point.y) > Self.libraryDragThreshold
+        else { return }
+        self.pressed = nil
+        self.onDragBegan?(pressed.row)
+        if let startDrag = self.startDrag {
+            startDrag(pressed.row, point, event)
+        } else {
+            beginDrag(of: [pressed.row], at: point, event: event, source: self)
+        }
+    }
+
+    override func mouseUp(with _: NSEvent) {
+        self.pressed = nil
+    }
+
+    func draggingSession(_: NSDraggingSession, sourceOperationMaskFor _: NSDraggingContext) -> NSDragOperation {
+        .copy
     }
 
     override func layout() {

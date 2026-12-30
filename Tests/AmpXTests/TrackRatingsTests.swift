@@ -103,6 +103,46 @@ final class TrackRatingsTests: XCTestCase {
         XCTAssertEqual(outsideRatings, [:])
     }
 
+    /// Between the Playlist and the Library spec § Show in Library.
+    func testShowInLibraryIsOnForLibraryFilesOnly() async throws {
+        let first = self.makeController()
+        let url = try await self.libraryFile(first)
+        await first.stop()
+        let controller = self.makeController()
+        let ratings = TrackRatings(controller: controller, outside: self.outside())
+        XCTAssertFalse(ratings.isInLibrary(url), "not open yet")
+        await controller.startIfConfigured()
+        for _ in 0 ..< 200 where !ratings.isInLibrary(url) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(ratings.isInLibrary(url))
+        let other = self.directory.appendingPathComponent("Downloads/a.m4a")
+        for outside in [other, URL(string: "https://example.com/a.m4a"), nil] {
+            XCTAssertFalse(ratings.isInLibrary(outside))
+        }
+
+        let playlist = PlaylistManager(
+            audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        playlist.tracks = [Track(title: "In", artist: "", url: url), Track(title: "Out", artist: "", url: other)]
+        let rows = PlaylistRowsView(skin: ClassicModernSkin())
+        rows.manager = playlist
+        rows.ratings = ratings
+        var shown: [URL] = []
+        rows.onShowInLibrary = { shown.append($0) }
+        func item(_ row: Int) throws -> (NSMenu, Int) {
+            let menu = try XCTUnwrap(rows.contextMenu(forTrackAt: row))
+            return (menu, menu.indexOfItem(withTitle: "Show in Library"))
+        }
+        let (menu, index) = try item(0)
+        XCTAssertEqual(menu.item(at: index)?.isEnabled, true)
+        menu.performActionForItem(at: index)
+        XCTAssertEqual(shown, [url])
+        let (otherMenu, otherIndex) = try item(1)
+        XCTAssertEqual(otherMenu.item(at: otherIndex)?.isEnabled, false)
+    }
+
     func testClickBeforeLibraryOpensLandsOnTheRow() async throws {
         let first = self.makeController()
         let url = try await self.libraryFile(first)

@@ -45,6 +45,9 @@ final class PlaylistRowsView: AmpXControlView {
     private var pressedIndex: Int?
     private var draggedTrackIndex: Int?
     private var dragStartPoint: NSPoint?
+    /// Where a drag was last seen; the scroll repeats it while the pointer stands still.
+    private var dragPoint: NSPoint?
+    private var dragScroll: Task<Void, Never>?
 
     override init(skin: any AmpXSkin) {
         super.init(skin: skin)
@@ -245,8 +248,16 @@ final class PlaylistRowsView: AmpXControlView {
             }
         }
 
+        guard self.draggedTrackIndex != nil else { return }
+        self.moveDraggedRows(to: point)
+        self.scrollWhileHeld(at: point)
+    }
+
+    /// A pointer beyond the rows counts as at their edge.
+    private func moveDraggedRows(to point: NSPoint) {
+        let inside = NSPoint(x: point.x, y: min(max(point.y, 0), bounds.height - 1))
         guard let from = draggedTrackIndex,
-              let to = trackIndex(at: point),
+              let to = trackIndex(at: inside),
               from != to,
               let manager, manager.tracks.indices.contains(from)
         else { return }
@@ -257,8 +268,51 @@ final class PlaylistRowsView: AmpXControlView {
         let start = min(max(to - above, 0), manager.tracks.count - rows.count)
         manager.moveTracks(at: rows, to: start)
         self.draggedTrackIndex = start + above
-        pressedIndex = self.draggedTrackIndex
+        self.pressedIndex = self.draggedTrackIndex
         needsDisplay = true
+    }
+
+    // MARK: - Scrolling during a drag
+
+    /// Rows are being moved, or files are held over them.
+    var isDragging: Bool {
+        self.draggedTrackIndex != nil || self.dropIndex != nil
+    }
+
+    private func scrollWhileHeld(at point: NSPoint) {
+        self.dragPoint = point
+        guard self.dragScroll == nil, self.dragScrollOffset(after: 1) != nil else { return }
+        self.dragScroll = Task { [weak self] in
+            var last = ContinuousClock.now
+            while self?.dragScrollOffset(after: 1) != nil {
+                try? await Task.sleep(for: .seconds(1) / 60)
+                let now = ContinuousClock.now
+                self?.scrollDrag(by: min((now - last) / .seconds(1), 0.1))
+                last = now
+            }
+            self?.dragScroll = nil
+        }
+    }
+
+    /// nil when the drag ended or the rows can't scroll any further its way.
+    private func dragScrollOffset(after seconds: Double) -> CGFloat? {
+        guard self.isDragging, let point = self.dragPoint else { return nil }
+        let speed = PlaylistRowLayout.dragScrollSpeed(y: point.y, viewport: bounds.height)
+        let offset = AmpXControlMath.clampedScrollOffset(
+            self.scrollOffset + speed * seconds, contentLength: self.contentLength, viewportLength: bounds.height
+        )
+        return offset == self.scrollOffset ? nil : offset
+    }
+
+    func scrollDrag(by seconds: Double) {
+        guard let offset = self.dragScrollOffset(after: seconds), let point = self.dragPoint else { return }
+        self.scrollOffset = offset
+        self.onScrollOffsetChange?(offset)
+        if self.draggedTrackIndex != nil {
+            self.moveDraggedRows(to: point)
+        } else {
+            self.dropIndex = self.dropIndex(at: point)
+        }
     }
 
     private func draggedRows(from index: Int) -> IndexSet {
@@ -305,6 +359,8 @@ final class PlaylistRowsView: AmpXControlView {
     /// Replaces the Trash confirmation alert; tests use it to avoid a modal.
     var confirmDiskRemoval: (([URL]) -> Bool)?
     var revealInFinder: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
+    /// nil leaves Show in Library out of the menu.
+    var onShowInLibrary: ((URL) -> Void)?
 
     /// Right-clicking an unselected row selects it first, like Finder and Winamp.
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -332,6 +388,10 @@ final class PlaylistRowsView: AmpXControlView {
         add("Play", #selector(self.playFromMenu(_:)), key: AmpXMenuCatalog.Key.enter)
         add("Get Info", #selector(self.getInfoFromMenu(_:)), key: "3", .option)
         add("Show in Finder", #selector(self.showInFinderFromMenu(_:)))
+        if self.onShowInLibrary != nil {
+            add("Show in Library", #selector(self.showInLibraryFromMenu(_:)))
+            menu.items.last?.isEnabled = self.ratings?.isInLibrary(manager.tracks[index].url) ?? false
+        }
         if let ratings {
             let urls = self.selectedOrRow(index).map { manager.tracks[$0] }.filter(self.canRate).compactMap(\.url)
             let stars = Set(urls.map { ratings.stars(for: $0) })
@@ -369,6 +429,11 @@ final class PlaylistRowsView: AmpXControlView {
     @objc private func showInFinderFromMenu(_ sender: NSMenuItem) {
         guard let index = menuTrackIndex(sender), let url = self.manager?.tracks[index].url else { return }
         self.revealInFinder([url])
+    }
+
+    @objc private func showInLibraryFromMenu(_ sender: NSMenuItem) {
+        guard let index = menuTrackIndex(sender), let url = self.manager?.tracks[index].url else { return }
+        self.onShowInLibrary?(url)
     }
 
     /// Removes every selected row; the right-clicked row is always part of the selection.
@@ -418,7 +483,9 @@ final class PlaylistRowsView: AmpXControlView {
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard !AmpXModuleView.files(in: sender).isEmpty else { return [] }
-        self.dropIndex = self.dropIndex(at: convert(sender.draggingLocation, from: nil))
+        let point = convert(sender.draggingLocation, from: nil)
+        self.dropIndex = self.dropIndex(at: point)
+        self.scrollWhileHeld(at: point)
         return .copy
     }
 

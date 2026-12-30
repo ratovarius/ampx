@@ -49,6 +49,15 @@ final class PlaylistRowContextMenuTests: XCTestCase {
         XCTAssertNil(rows.contextMenu(forTrackAt: 1))
     }
 
+    func testShowInLibraryIsBelowShowInFinder() throws {
+        let rows = self.makeRows()
+        rows.onShowInLibrary = { _ in }
+        self.manager.addTracks(self.tracks("A"))
+        let menu = try XCTUnwrap(rows.contextMenu(forTrackAt: 0))
+        XCTAssertEqual(menu.items.prefix(5).map(\.title), ["Play", "Get Info", "Show in Finder", "Show in Library", ""])
+        XCTAssertFalse(menu.items[3].isEnabled, "nothing says it is in the library")
+    }
+
     func testRightClickOnUnselectedRowSelectsOnlyThatRow() throws {
         let rows = self.makeRows()
         let tracks = self.tracks("A", "B", "C")

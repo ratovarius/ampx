@@ -75,6 +75,23 @@ final class PlaylistNowPlayingTests: XCTestCase {
         XCTAssertEqual(content.scrollOffset, centered, accuracy: 0.001)
     }
 
+    /// Between the Playlist and the Library spec § Scroll during a drag: the drop stays in view.
+    func testAddingAboveThePlayingTrackKeepsTheScrollPosition() throws {
+        let (manager, content) = self.makePlaylist(trackCount: 30)
+        self.waitForDelivery(of: manager.$currentIndex, where: { $0 == 20 }) {
+            manager.currentIndex = 20
+        }
+        XCTAssertGreaterThan(content.scrollOffset, 0)
+        let scrollbar = try XCTUnwrap(content.subviews.compactMap { $0 as? AmpXScrollbar }.first)
+        scrollbar.onScroll?(0)
+        XCTAssertEqual(content.scrollOffset, 0)
+        self.waitForDelivery(of: manager.$currentIndex, where: { $0 == 21 }) {
+            manager.tracks.insert(Track(title: "Dropped", artist: ""), at: 2)
+            manager.currentIndex = 21
+        }
+        XCTAssertEqual(content.scrollOffset, 0)
+    }
+
     private func makePlaylist(trackCount: Int) -> (PlaylistManager, PlaylistModuleContent) {
         let manager = PlaylistManager(
             audioPlayer: MockAudioPlayer(),

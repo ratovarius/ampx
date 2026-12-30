@@ -649,6 +649,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)
         }
+        content.onShowInLibrary = { [weak self] url in
+            guard let library = self?.reveal(.library)?.content as? LibraryModuleContent else { return }
+            Task { await library.show(url) }
+        }
         return content
     }
 

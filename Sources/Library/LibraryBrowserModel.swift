@@ -181,9 +181,12 @@ final class LibraryBrowserModel: ObservableObject {
         self.subscriptions.removeAll()
     }
 
-    /// Test hook: waits for the latest refresh to finish or be dropped.
+    /// Waits until the latest refresh has finished or was dropped.
     func waitForRefresh() async {
-        await self.refreshTask?.value
+        while let task = self.refreshTask {
+            await task.value
+            guard task != self.refreshTask else { return }
+        }
     }
 
     private func apply(_ result: LibraryResult) {
