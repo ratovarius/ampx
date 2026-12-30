@@ -147,6 +147,14 @@ enum AmpXMetrics {
         CGRect(x: x, y: y - self.headerHeight, width: width, height: 25)
     }
 
+    // MARK: - Rekordbox (content coordinates; the mockup's are the window's, a header higher)
+
+    static let rekordboxFollowKey = CGRect(x: 20, y: 38 - headerHeight, width: 78, height: 24)
+    static let rekordboxLightsKey = CGRect(x: 102, y: 38 - headerHeight, width: 78, height: 24)
+    static let rekordboxInput = CGPoint(x: 469, y: 54 - headerHeight)
+    static let rekordboxTrack = CGRect(x: 20, y: 70 - headerHeight, width: 450, height: 119)
+    static let rekordboxStatus = CGRect(x: 20, y: 198 - headerHeight, width: 450, height: 45)
+
     // MARK: - Equalizer keys
 
     static let eqOnToggle = CGRect(x: 17, y: 9, width: 56, height: 28)

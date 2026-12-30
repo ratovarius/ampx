@@ -64,7 +64,7 @@ final class AmpXAccessibilityTests: XCTestCase {
             moduleID: .player,
             content: PlayerModuleContent(
                 skin: skin,
-                audioPlayer: AudioPlayer(installRemoteCommands: false),
+                audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
                 playlistManager: PlaylistManager(
                     audioPlayer: MockAudioPlayer(),
                     restoreBookmarks: false,

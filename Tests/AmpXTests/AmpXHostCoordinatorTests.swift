@@ -102,6 +102,28 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         XCTAssertFalse(automix.isShown)
     }
 
+    // MARK: - Rekordbox
+
+    func testRekordboxWindowOpensDocksAndCloses() throws {
+        let hosts = self.makeCoordinator()
+        hosts.showAll()
+        XCTAssertNil(hosts.window(for: .rekordbox))
+
+        hosts.reopenModule(.rekordbox)
+        XCTAssertEqual(hosts.window(for: .rekordbox)?.isVisible, true)
+        XCTAssertEqual(
+            AmpXSnapGeometry.connected(from: .player, frames: hosts.openFrames()), [.player, .equalizer, .playlist, .rekordbox]
+        )
+
+        let top = try self.frame(hosts, .rekordbox).maxY
+        hosts.setCollapsed(.rekordbox, true)
+        XCTAssertEqual(try self.frame(hosts, .rekordbox).maxY, top)
+        XCTAssertNotNil(hosts.moduleView(for: .rekordbox)?.compactContent)
+
+        hosts.closeModule(.rekordbox)
+        XCTAssertEqual(hosts.window(for: .rekordbox)?.isVisible, false)
+    }
+
     // MARK: - Close / reopen
 
     func testCloseEqualizerLeavesGap() throws {

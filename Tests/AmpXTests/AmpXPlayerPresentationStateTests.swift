@@ -22,7 +22,7 @@ final class AmpXPlayerPresentationStateTests: XCTestCase {
         let state = AmpXPlayerPresentationState(store: store)
         let player = PlayerModuleContent(
             skin: ClassicModernSkin(),
-            audioPlayer: AudioPlayer(installRemoteCommands: false),
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             playlistManager: PlaylistManager(
                 audioPlayer: MockAudioPlayer(),
                 restoreBookmarks: false,

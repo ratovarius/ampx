@@ -4,7 +4,7 @@ import AppKit
 final class HelpDJsView: HelpChapterView {
     static let cards = [
         CGRect(x: 0, y: 0, width: 380, height: 288), CGRect(x: 390, y: 0, width: 380, height: 288),
-        CGRect(x: 0, y: 298, width: 770, height: 288),
+        CGRect(x: 0, y: 298, width: 380, height: 288), CGRect(x: 390, y: 298, width: 380, height: 288),
     ]
 
     let showFoldersKey: AmpXButton
@@ -37,6 +37,14 @@ final class HelpDJsView: HelpChapterView {
             "Automix ▸ Rehearse Transitions plays only the mixes: 30 seconds before, the blend, and 15 seconds after. It turns Automix on.",
             "Mark each one with G for good or R to practise. You can then go through only the ones to practise.",
         ], keys: [self.rehearsalKeysKey])
+        self.addCard(3, "Lights that follow rekordbox", [
+            "While you play from rekordbox, AmpX listens, finds the track and runs your lights from its beats and sections.",
+            "In a mix the lights keep their look until one track is clear.",
+        ], steps: [
+            "Choose Playback ▸ Follow rekordbox, and let AmpX record when macOS asks.",
+            "Choose Playback ▸ Lights.",
+            "Choose View ▸ Rekordbox to see the track, and what the lights do.",
+        ], keys: [])
         self.configureKeys()
     }
 

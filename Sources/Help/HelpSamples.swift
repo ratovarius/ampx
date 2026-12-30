@@ -16,14 +16,14 @@ final class HelpSamples {
         self.playlistManager = playlistManager
     }
 
-    /// A window of its own each time, so one picture never changes another. `.enthea` has no sample.
+    /// A window of its own each time, so one picture never changes another. `.enthea` and `.rekordbox` have no sample.
     func module(_ id: AmpXModuleID) -> AmpXModuleView {
         let content: AmpXModuleContent = switch id {
         case .equalizer: self.equalizer()
         case .playlist: self.playlist()
         case .library: self.library()
         case .automix: self.automix()
-        case .player, .enthea: self.player()
+        case .player, .enthea, .rekordbox: self.player()
         }
         return self.window(id, showing: content)
     }
@@ -40,7 +40,7 @@ final class HelpSamples {
         case .playlist: CGSize(width: 490, height: 305)
         case .library: CGSize(width: 980, height: 458)
         case .automix: CGSize(width: 490, height: 255)
-        case .player, .equalizer, .enthea: CGSize(width: 490, height: 224)
+        case .player, .equalizer, .enthea, .rekordbox: CGSize(width: 490, height: 224)
         }
     }
 

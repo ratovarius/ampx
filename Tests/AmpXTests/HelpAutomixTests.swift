@@ -11,7 +11,7 @@ final class HelpAutomixTests: XCTestCase {
     private var running = 0
 
     override func setUp() async throws {
-        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let playlist = PlaylistManager(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()

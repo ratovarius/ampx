@@ -89,7 +89,7 @@ final class AmpXCompactPlaylistTests: XCTestCase {
 
     func testObservedSummaryFollowsLoadedTrackAndDoesNotReuseOldDecodedDuration() async {
         let manager = self.makeManager()
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let first = Track(title: "First", artist: "Artist", duration: 100)
         let second = Track(title: "Second", artist: "Artist", duration: 200)
         manager.addTracks([first, second])

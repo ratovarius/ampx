@@ -14,6 +14,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     private(set) var automix: AutomixCoordinator?
     /// Playback ▸ Lights; created with the playback bindings.
     var lights: LightsController?
+    /// Playback ▸ Follow rekordbox; created with the playback bindings, but not under test.
+    var rekordbox: RekordboxFollower?
     /// Plays only the Playlist's transitions while on (Automix ▸ Rehearse Transitions).
     var rehearsal: RehearsalCoordinator?
     private var rehearsalCaptionCancellable: AnyCancellable?
@@ -77,19 +79,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// `applicationWillTerminate`, so the library's tokens and saves must be settled first. Returns after
     /// `timeout` even if the engine is still stopping, so a stuck scan never blocks Quit.
     func shutDownLibrary(timeout: Duration = .seconds(3)) async {
-        let gate = ShutdownGate()
-        await withCheckedContinuation { continuation in
-            gate.continuation = continuation
-            Task { @MainActor in
-                await self.hosts.ratings?.finish()
-                await self.libraryController?.stop()
-                gate.open()
-            }
-            Task { @MainActor in
-                try? await Task.sleep(for: timeout)
-                gate.open()
-            }
-        }
+        await wait(for: Task {
+            await self.hosts.ratings?.finish()
+            await self.libraryController?.stop()
+        }, atMost: timeout)
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -103,7 +96,8 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             menuItem.state = self.playlistManager.repeatEnabled ? .on : .off
             return true
         case #selector(self.toggleAutomix(_:)), #selector(self.chooseAutomixBlend(_:)), #selector(self.chooseAutomixTransition(_:)),
-             #selector(self.toggleAutomixContinuation(_:)), #selector(self.toggleLights(_:)):
+             #selector(self.toggleAutomixContinuation(_:)), #selector(self.toggleLights(_:)),
+             #selector(self.toggleFollowRekordbox(_:)):
             menuItem.state = self.automixMenuState(menuItem) ? .on : .off
             return true
         case #selector(self.toggleRehearseTransitions(_:)):
@@ -127,6 +121,9 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             return true
         case #selector(self.toggleAutomixWindow(_:)):
             menuItem.state = self.hosts.state.closed.contains(.automix) ? .off : .on
+            return true
+        case #selector(self.toggleRekordboxWindow(_:)):
+            menuItem.state = self.hosts.state.closed.contains(.rekordbox) ? .off : .on
             return true
         case #selector(self.toggleVisualizer(_:)):
             menuItem.state = self.hosts.state.closed.contains(.enthea) ? .off : .on
@@ -276,6 +273,10 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         self.lights?.toggle()
     }
 
+    @objc func toggleFollowRekordbox(_: Any?) {
+        self.rekordbox?.toggle()
+    }
+
     @objc func chooseAutomixTransition(_ sender: Any?) {
         guard let value = Self.chosen(sender, as: String.self).flatMap(TransitionStyle.init(rawValue:)) else { return }
         self.automixSettings.settings.transition = value
@@ -294,13 +295,14 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
         (sender as? NSMenuItem)?.representedObject as? T
     }
 
-    /// Whether an Automix menu item, or Lights, is checked for the current settings.
+    /// Whether an Automix menu item, Lights or Follow rekordbox is checked for the current settings.
     private func automixMenuState(_ item: NSMenuItem) -> Bool {
         let settings = self.automixSettings.settings
         let value = item.representedObject
         switch item.action {
         case #selector(self.toggleAutomix(_:)): return settings.enabled
         case #selector(self.toggleLights(_:)): return self.lights?.isOn == true
+        case #selector(self.toggleFollowRekordbox(_:)): return self.rekordbox?.isOn == true
         case #selector(self.chooseAutomixTransition(_:)): return value as? String == settings.transition.rawValue
         case #selector(self.chooseAutomixBlend(_:)): return value as? Int == settings.blendBars
         case #selector(self.toggleAutomixContinuation(_:)): return settings.continueWithMixesWell
@@ -329,6 +331,11 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     /// The window only: Automix ▸ Automix On turns Automix itself on.
     @objc func toggleAutomixWindow(_: Any?) {
         self.toggleModule(.automix)
+    }
+
+    /// The window only: Playback ▸ Follow rekordbox starts and stops the listening.
+    @objc func toggleRekordboxWindow(_: Any?) {
+        self.toggleModule(.rekordbox)
     }
 
     // MARK: - Window
@@ -432,7 +439,12 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
             }
         }
         if let automix = self.automix {
-            self.lights = LightsController(defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix)
+            self.rekordbox = Self.isRunningUnderTest ? nil : .live(defaults: self.lightsDefaults)
+            let lights = LightsController(
+                defaults: self.lightsDefaults, player: self.audioPlayer, automix: automix, rekordbox: self.rekordbox
+            )
+            self.lights = lights
+            self.hosts.rekordbox = self.rekordbox.map { ($0, lights) }
             self.hosts.automixLink = LibraryAutomixLink(
                 settings: self.automixSettings,
                 effectiveTempo: { [weak automix] in automix?.effectiveTempo },
@@ -510,17 +522,6 @@ final class AmpXApplicationController: NSObject, NSMenuItemValidation {
     private static var isRunningUnderTest: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
             || NSClassFromString("XCTestCase") != nil
-    }
-}
-
-/// Resumes `shutDownLibrary` once, whichever of the engine stop and the timeout comes first.
-@MainActor
-private final class ShutdownGate {
-    var continuation: CheckedContinuation<Void, Never>?
-
-    func open() {
-        self.continuation?.resume()
-        self.continuation = nil
     }
 }
 

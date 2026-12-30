@@ -216,6 +216,11 @@ enum AmpXMenuBuilder {
             target: application
         )
         menu.addItem(
+            titled: AmpXMenuCatalog.PlaybackItem.followRekordbox.rawValue,
+            action: #selector(AmpXApplicationController.toggleFollowRekordbox(_:)),
+            target: application
+        )
+        menu.addItem(
             titled: AmpXMenuCatalog.PlaybackItem.normalizeVolume.rawValue,
             action: #selector(AmpXApplicationController.toggleVolumeNormalization(_:)),
             target: application
@@ -327,6 +332,11 @@ enum AmpXMenuBuilder {
         menu.addItem(
             titled: AmpXMenuCatalog.ViewPanel.automix.rawValue,
             action: #selector(AmpXApplicationController.toggleAutomixWindow(_:)),
+            target: application
+        )
+        menu.addItem(
+            titled: AmpXMenuCatalog.ViewPanel.rekordbox.rawValue,
+            action: #selector(AmpXApplicationController.toggleRekordboxWindow(_:)),
             target: application
         )
         if application.hosts.isEntheaEnabled {

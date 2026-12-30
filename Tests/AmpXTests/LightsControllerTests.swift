@@ -1,6 +1,7 @@
 @testable import AmpX
 import AVFoundation
 import os
+import QuartzCore
 import XCTest
 
 /// Lights spec § Goals: one setting, off by default and remembered, that follows the player.
@@ -30,9 +31,11 @@ final class LightsControllerTests: XCTestCase {
         )
     }
 
-    private func makeLights() -> LightsController {
+    private func makeLights(_ rekordbox: RekordboxFollower? = nil, settling: Double = 0) -> LightsController {
         let outputs = self.outputs
-        return LightsController(defaults: self.defaults, player: self.player, automix: self.automix) {
+        return LightsController(
+            defaults: self.defaults, player: self.player, automix: self.automix, rekordbox: rekordbox, settling: settling
+        ) {
             let output = FakeLightsOutput()
             outputs.withLock { $0.append(output) }
             return output
@@ -43,8 +46,8 @@ final class LightsControllerTests: XCTestCase {
         self.outputs.withLock { $0 }
     }
 
-    private func wait(_ what: String, line: UInt = #line, until condition: () -> Bool) async {
-        for _ in 0 ..< 400 where !condition() {
+    private func wait(_ what: String, seconds: Int = 4, line: UInt = #line, until condition: () -> Bool) async {
+        for _ in 0 ..< 100 * seconds where !condition() {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertTrue(condition(), what, line: line)
@@ -158,6 +161,125 @@ final class LightsControllerTests: XCTestCase {
             await lights.shutDown()
             player.stop()
         }
+    }
+
+    /// rekordbox plays a song that is a drop from its first beat.
+    private func followRekordbox() async throws -> (RekordboxFollower, FakeRekordboxInput) {
+        let fixture = try RekordboxFollowFixture()
+        self.addTeardownBlock { fixture.remove() }
+        let song = SoundTestSong(seed: 31, seconds: 60)
+        let file = try fixture.file("song", song.play(seconds: 60))
+        try fixture.analyse(file, title: "Song")
+        let input = FakeRekordboxInput(time: { CACurrentMediaTime() })
+        input.set { $0.files = [file] }
+        input.play(song.play(seconds: 60))
+        let follower = try RekordboxFollower(
+            defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), input: input, lookup: fixture.lookup
+        )
+        self.addTeardownBlock { @MainActor in await follower.shutDown() }
+        follower.toggle()
+        return (follower, input)
+    }
+
+    /// Lightkey misses what comes right after the source appears.
+    func testTheFirstLookWaitsUntilLightkeyListens() async throws {
+        let (follower, _) = try await self.followRekordbox()
+        let lights = self.makeLights(follower, settling: 0.4)
+        lights.toggle()
+        await self.wait("the source") { !self.made.isEmpty }
+        let output = try XCTUnwrap(self.made.first)
+        let made = CACurrentMediaTime()
+        await self.wait("a look") { !output.kinds.isEmpty }
+        let first = try XCTUnwrap(output.state.withLock { $0.sent.first?.at })
+        XCTAssertGreaterThan(first - made, 0.3)
+        await lights.shutDown()
+    }
+
+    func testTheLightsFollowRekordboxUntilItQuits() async throws {
+        let (follower, input) = try await self.followRekordbox()
+        let lights = self.makeLights(follower)
+        lights.toggle()
+        await self.wait("Home while it searches") { self.made.first?.kinds.contains(.noteOn(61)) == true }
+        let output = try XCTUnwrap(self.made.first)
+        await self.wait("the beat and the drop", seconds: 12) {
+            Set(output.kinds).isSuperset(of: [.start, .clock, .noteOn(60), .noteOn(64)])
+        }
+        XCTAssertEqual(follower.status.phase, .following)
+
+        input.set { $0.version = nil }
+        await self.wait("released") { output.kinds.last { $0 == .noteOn(64) || $0 == .noteOff(64) } == .noteOff(64) }
+        XCTAssertTrue(output.kinds.contains(.stop))
+        for note in Set(output.kinds.compactMap { if case let .noteOn(note) = $0 { note } else { nil } }) {
+            XCTAssertEqual(output.kinds.last { $0 == .noteOn(note) || $0 == .noteOff(note) }, .noteOff(note))
+        }
+        await lights.shutDown()
+    }
+
+    private func play(_ track: Track) async throws -> AudioPlayer {
+        let player = try XCTUnwrap(self.player)
+        self.addTeardownBlock { @MainActor in player.stop() }
+        await withCheckedContinuation { done in player.loadTrack(track) { _ in done.resume() } }
+        player.play()
+        await self.wait("playing") { player.isPlaying }
+        await self.automix.tick()
+        return player
+    }
+
+    /// The last of a note's messages.
+    private func isOff(_ note: UInt8, _ output: FakeLightsOutput) -> Bool {
+        output.kinds.last { $0 == .noteOn(note) || $0 == .noteOff(note) } != .noteOn(note)
+    }
+
+    func testRekordboxsLookEndsWithItWhileThePlayerIsPaused() async throws {
+        let player = try await self.play(self.silence(seconds: 30))
+        player.pause()
+        await self.wait("paused") { player.isPaused }
+        let (follower, input) = try await self.followRekordbox()
+        let lights = self.makeLights(follower)
+        lights.toggle()
+        await self.wait("rekordbox's drop", seconds: 12) { self.made.first?.kinds.contains(.noteOn(64)) == true }
+        let output = try XCTUnwrap(self.made.first)
+        input.set { $0.version = nil }
+        await self.wait("closed") { follower.status.phase == .closed }
+        await self.wait("dark") { self.isOff(64, output) && self.isOff(60, output) && self.isOff(73, output) }
+        await lights.shutDown()
+    }
+
+    func testAmpXsLookEndsWithItWhileRekordboxIsPaused() async throws {
+        let (follower, input) = try await self.followRekordbox()
+        await self.wait("rekordbox's place", seconds: 12) { follower.status.phase == .following }
+        input.play([])
+        await self.wait("rekordbox paused") { follower.status.phase == .paused && follower.status.now != nil }
+        let lights = self.makeLights(follower)
+        lights.toggle()
+        let player = try await self.play(self.silence(seconds: 30, genre: "Psy-Trance"))
+        await self.wait("AmpX's own track") { self.made.first?.kinds.contains(.noteOn(71)) == true }
+        let output = try XCTUnwrap(self.made.first)
+        player.stop()
+        await self.wait("dark") { self.isOff(71, output) && self.isOff(64, output) && self.isOff(73, output) }
+        await lights.shutDown()
+    }
+
+    func testAmpXsOwnTrackWins() async throws {
+        let (follower, _) = try await self.followRekordbox()
+        let lights = self.makeLights(follower)
+        lights.toggle()
+        let track = try self.silence(seconds: 30, genre: "Psy-Trance")
+        let player = try XCTUnwrap(self.player)
+        self.addTeardownBlock { @MainActor in player.stop() }
+        await withCheckedContinuation { done in player.loadTrack(track) { _ in done.resume() } }
+        player.play()
+        await self.wait("playing") { player.isPlaying }
+        await self.automix.tick()
+        await self.wait("AmpX's own track") { self.made.first?.kinds.contains(.noteOn(71)) == true }
+        await self.wait("rekordbox's place", seconds: 12) { follower.status.phase == .following }
+        let output = try XCTUnwrap(self.made.first)
+        XCTAssertFalse(output.kinds.contains(.noteOff(71)), "still AmpX's")
+        player.pause()
+        await self.wait("rekordbox's track") { output.kinds.contains(.noteOff(71)) }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(output.kinds.last { $0 == .noteOn(64) || $0 == .noteOff(64) }, .noteOn(64))
+        await lights.shutDown()
     }
 
     /// The real player, its clock and the coordinator, through play, pause, resume and quit.

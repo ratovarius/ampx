@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class AmpXCompactPlayerTests: XCTestCase {
     func testTransportLightsFollowPlayPauseAndStop() throws {
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let playlist = CompactPlaylistSpy(
             audioPlayer: MockAudioPlayer(),
             restoreBookmarks: false,

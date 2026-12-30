@@ -14,13 +14,17 @@ actor LightsPump {
         self.queue.asUnownedSerialExecutor()
     }
 
+    /// Lightkey misses what comes right after the source appears, and a look is only sent once.
+    private let settling: Double
+    private var readyAt = 0.0
     private let makeOutput: @Sendable () throws -> any LightsOutput
     private var output: (any LightsOutput)?
     private var timeline = LightsTimeline()
     private var moment: LightsMoment?
     private var timer: (any DispatchSourceTimer)?
 
-    init(makeOutput: @escaping @Sendable () throws -> any LightsOutput) {
+    init(settling: Double = 0, makeOutput: @escaping @Sendable () throws -> any LightsOutput) {
+        self.settling = settling
         self.makeOutput = makeOutput
     }
 
@@ -30,6 +34,7 @@ actor LightsPump {
         if on, self.output == nil {
             do {
                 self.output = try self.makeOutput()
+                self.readyAt = CACurrentMediaTime() + self.settling
             } catch {
                 lightsLogger.error("No MIDI source: \(String(describing: error), privacy: .public)")
             }
@@ -70,7 +75,7 @@ actor LightsPump {
     }
 
     private func step() {
-        guard let output = self.output, let moment = self.moment else { return }
+        guard let output = self.output, let moment = self.moment, CACurrentMediaTime() >= self.readyAt else { return }
         let messages = self.timeline.advance(to: CACurrentMediaTime(), moment)
         if !messages.isEmpty {
             output.send(messages)

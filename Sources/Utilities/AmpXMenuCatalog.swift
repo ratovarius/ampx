@@ -25,6 +25,7 @@ enum AmpXMenuCatalog {
         case shuffle = "Shuffle"
         case `repeat` = "Repeat"
         case lights = "Lights"
+        case followRekordbox = "Follow rekordbox"
         case normalizeVolume = "Normalize Volume (ReplayGain)"
     }
 
@@ -63,6 +64,7 @@ enum AmpXMenuCatalog {
         case playlist = "Playlist"
         case library = "Library"
         case automix = "Automix"
+        case rekordbox = "Rekordbox"
         case visualizer = "Visualizer"
     }
 

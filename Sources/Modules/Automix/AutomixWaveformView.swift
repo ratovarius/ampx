@@ -398,14 +398,6 @@ final class AutomixWaveformView: AutomixDisplayView {
     }
 
     private func fitted(_ title: String?) -> String {
-        func width(_ text: String) -> CGFloat {
-            AmpXLabel(text: text, color: self.skin.green, fontSize: 11).measuredSize(skin: self.skin).width
-        }
-        guard let title, width(title) > Self.titleWidth else { return title ?? "" }
-        var text = title
-        while !text.isEmpty, width(text + "…") > Self.titleWidth {
-            text.removeLast()
-        }
-        return text.trimmingCharacters(in: .whitespaces) + "…"
+        AmpXLabel(text: title ?? "", color: self.skin.green, fontSize: 11).fitted(to: Self.titleWidth, skin: self.skin).text
     }
 }

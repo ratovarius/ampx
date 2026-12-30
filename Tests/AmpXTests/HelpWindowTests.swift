@@ -13,7 +13,7 @@ final class HelpWindowTests: XCTestCase {
     private var terminations = 0
 
     override func setUp() async throws {
-        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player = AudioPlayer(installRemoteCommands: false, startEngine: false)
         self.playlistPlayer = MockAudioPlayer()
         self.playlist = HelpSpyPlaylist(
             audioPlayer: self.playlistPlayer, restoreBookmarks: false, restorePlaylist: false,

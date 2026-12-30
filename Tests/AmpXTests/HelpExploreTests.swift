@@ -12,7 +12,7 @@ final class HelpExploreTests: XCTestCase {
     private var window: NSWindow!
 
     override func setUp() async throws {
-        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player = AudioPlayer(installRemoteCommands: false, startEngine: false)
         self.playlist = PlaylistManager(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()

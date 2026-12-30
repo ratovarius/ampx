@@ -36,6 +36,12 @@ struct HelpAnswer {
             question: "Automix says VOCALS OVERLAP",
             answer: "Both tracks sing during the mix, and there was no better place for it. Try fewer bars or another track."
         ),
+        HelpAnswer(
+            question: "The Rekordbox window finds no track",
+            answer: "Turn on Playback ▸ Follow rekordbox and play a file that rekordbox has analyzed. Streamed tracks and files over "
+                + "30 minutes can’t be followed. If AmpX hears nothing, allow it to record system audio in System Settings ▸ "
+                + "Privacy & Security. If it can’t read the tracks, choose FOLDERS ▸ Allow Access to rekordbox Analysis… in the Library."
+        ),
     ]
 
     /// Automix's orange messages, by the words they have in common.

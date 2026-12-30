@@ -188,7 +188,8 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let menu = AmpXMenuBuilder.makePlayerMenu(application: application)
         let titles = menu.items.map(\.title)
         let start = try XCTUnwrap(titles.firstIndex(of: "Equalizer"))
-        let windows = ["Equalizer", "Playlist", "Library", "Automix"] + (application.hosts.isEntheaEnabled ? ["Visualizer"] : [])
+        let visualizer = application.hosts.isEntheaEnabled ? ["Visualizer"] : []
+        let windows = ["Equalizer", "Playlist", "Library", "Automix", "Rekordbox"] + visualizer
         XCTAssertEqual(Array(titles[start...]), windows + ["", "AmpX Help", "Keyboard Shortcuts", "", "Quit AmpX"])
         let library = try XCTUnwrap(menu.item(withTitle: "Library"))
         XCTAssertTrue(application.validateMenuItem(library))
@@ -269,6 +270,30 @@ final class AmpXMenuBuilderTests: XCTestCase {
         XCTAssertEqual(automix.state, .on)
         XCTAssertFalse(application.hosts.state.closed.contains(.automix))
         XCTAssertFalse(application.automixSettings.settings.enabled, "showing the window leaves Automix off")
+    }
+
+    func testViewMenuRekordboxToggle() throws {
+        let application = self.makeApplication()
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let rekordbox = try XCTUnwrap(view.item(withTitle: "Rekordbox"))
+        XCTAssertEqual(view.index(of: rekordbox), view.indexOfItem(withTitle: "Automix") + 1)
+        view.update()
+        XCTAssertEqual(rekordbox.state, .off)
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let follower = RekordboxFollower(
+            defaults: defaults, input: FakeRekordboxInput(time: { 0 }),
+            lookup: RekordboxTrackLookup(folder: { nil }, database: { _ in nil })
+        )
+        application.rekordbox = follower
+        for (state, isClosed) in [(NSControl.StateValue.on, false), (.off, true)] {
+            application.toggleRekordboxWindow(nil)
+            view.update()
+            XCTAssertEqual(rekordbox.state, state)
+            XCTAssertEqual(application.hosts.state.closed.contains(.rekordbox), isClosed)
+            XCTAssertFalse(follower.isOn, "showing the window leaves Follow as it was")
+        }
     }
 
     func testViewMenuLibraryToggleAndShortcut() throws {
@@ -380,13 +405,33 @@ final class AmpXMenuBuilderTests: XCTestCase {
         let menu = AmpXMenuBuilder.makeMainMenu(application: application)
         let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
         let item = try XCTUnwrap(playback.item(withTitle: "Lights"))
-        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Normalize Volume (ReplayGain)") - 1)
+        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Follow rekordbox") - 1)
         playback.update()
         XCTAssertEqual(item.state, .off)
         application.toggleLights(nil)
         playback.update()
         XCTAssertTrue(lights.isOn)
         XCTAssertEqual(item.state, .on)
+    }
+
+    func testFollowRekordboxTogglesAndShowsItsState() async throws {
+        let application = self.makeApplication()
+        let follower = try RekordboxFollower(
+            defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), input: FakeRekordboxInput(time: { 0 }),
+            lookup: RekordboxTrackLookup(folder: { nil }, database: { _ in nil })
+        )
+        application.rekordbox = follower
+        let menu = AmpXMenuBuilder.makeMainMenu(application: application)
+        let playback = try XCTUnwrap(menu.item(withTitle: "Playback")?.submenu)
+        let item = try XCTUnwrap(playback.item(withTitle: "Follow rekordbox"))
+        XCTAssertEqual(playback.index(of: item), playback.indexOfItem(withTitle: "Normalize Volume (ReplayGain)") - 1)
+        playback.update()
+        XCTAssertEqual(item.state, .off)
+        application.toggleFollowRekordbox(nil)
+        playback.update()
+        XCTAssertTrue(follower.isOn)
+        XCTAssertEqual(item.state, .on)
+        await follower.shutDown()
     }
 
     func testAutomixOptionsGroupsAndDefaultsChecked() throws {

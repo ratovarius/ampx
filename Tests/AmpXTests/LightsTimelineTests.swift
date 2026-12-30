@@ -180,6 +180,70 @@ final class LightsTimelineTests: LightsTimelineTestCase {
         }
     }
 
+    /// Lightkey stops the dots and the pattern while 73 and 74 are held.
+    func testAPauseHoldsStillUntilItPlaysOn() {
+        for (sections, notes) in [
+            ([(1, .up)], [UInt8(73)]),
+            ([(1, .chorus), (5, .up), (9, .chorus)], [73, 74]),
+        ] as [([(Int, RekordboxPhraseKind)], [UInt8])] {
+            self.timeline = LightsTimeline()
+            let deck = self.phrased(sections)
+            let playing = self.run(4 ..< 10) { self.playing(deck, at: $0, host: $0) }
+            let paused = self.run(10 ..< 12) { self.still(.paused, host: $0) }
+            let resumed = self.run(12 ..< 13) { self.playing(deck, at: $0 - 2, host: $0) }
+            for note in [UInt8(73), 74] {
+                let isHeld = notes.contains(note)
+                XCTAssertTrue(self.hosts(.noteOn(note), playing).isEmpty)
+                XCTAssertEqual(self.hosts(.noteOn(note), paused).count, isHeld ? 1 : 0, "\(note)")
+                XCTAssertTrue(self.hosts(.noteOff(note), paused).isEmpty)
+                XCTAssertEqual(self.hosts(.noteOff(note), resumed).count, isHeld ? 1 : 0, "\(note)")
+            }
+            XCTAssertEqual(self.hosts(.noteOn(73), paused).first ?? 0, 10, accuracy: 0.03)
+            XCTAssertEqual(self.hosts(.noteOff(73), resumed).first ?? 0, 12, accuracy: 0.03)
+        }
+    }
+
+    /// Lightkey's steps go on from where Stop froze them, so after a pause or a seek the look starts over on the beat.
+    func testTheLookStartsOverOnTheFirstBeatAfterAStart() throws {
+        let deck = self.phrased([(1, .chorus)])
+        let afters: [(Double) -> LightsMoment] = [
+            { $0 < 12 ? self.still(.paused, host: $0) : self.playing(deck, at: $0 - 2, host: $0) },
+            { self.playing(deck, at: $0 + 20.7, host: $0) },
+        ]
+        for after in afters {
+            self.timeline = LightsTimeline()
+            _ = self.run(4 ..< 10.3) { self.playing(deck, at: $0, host: $0) }
+            let messages = self.run(10.3 ..< 18, after)
+            let start = try XCTUnwrap(messages.firstIndex { $0.kind == .start })
+            XCTAssertEqual(messages[(start + 1)...].prefix(3).map(\.kind), [.clock, .noteOff(64), .noteOn(64)])
+            XCTAssertEqual(Set(messages[(start + 1)...].prefix(3).map(\.host)).count, 1)
+            XCTAssertEqual(self.hosts(.noteOn(64), messages).count, 1)
+        }
+    }
+
+    /// Its note came while the beat stood still, so its steps don't start on the beat either.
+    func testADropFoundBeforeTheBeatStartsOverWithIt() throws {
+        let deck = self.phrased([(1, .verse), (17, .chorus)])
+        _ = self.run(1 ..< 5) { self.playing(deck, at: $0, host: $0) }
+        _ = self.run(5 ..< 6) { self.still(.paused, host: $0) }
+        let messages = self.run(6 ..< 9) { self.playing(deck, at: $0 + 4.3, host: $0) }
+        XCTAssertEqual(self.hosts(.noteOn(64), messages).first ?? 0, 6, accuracy: 0.03)
+        let start = try XCTUnwrap(messages.firstIndex { $0.kind == .start })
+        XCTAssertEqual(messages[(start + 1)...].prefix(3).map(\.kind), [.clock, .noteOff(64), .noteOn(64)])
+        XCTAssertEqual(self.hosts(.noteOn(64), messages).count, 2)
+    }
+
+    func testAPauseWithoutALookHoldsNothing() {
+        XCTAssertEqual(self.run(0 ..< 2) { self.still(.paused, host: $0) }, [])
+    }
+
+    func testReleaseEndsThePauseNotes() {
+        let deck = self.phrased([(1, .up)])
+        _ = self.run(4 ..< 10) { self.playing(deck, at: $0, host: $0) }
+        _ = self.run(10 ..< 11) { self.still(.paused, host: $0) }
+        XCTAssertEqual(self.hosts(.noteOff(73), self.timeline.release(at: 11)).count, 1)
+    }
+
     func testNoGridSendsNoClock() {
         let deck = self.deck([(0, 120)])
         var bare = self.deck([(0, 120)])

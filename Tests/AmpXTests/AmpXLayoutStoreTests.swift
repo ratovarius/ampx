@@ -169,13 +169,13 @@ final class AmpXLayoutStoreTests: XCTestCase {
         XCTAssertEqual(player.minX, 200)
         XCTAssertEqual(player.maxY, 900)
         XCTAssertEqual(loaded.state.collapsed, [.equalizer])
-        XCTAssertEqual(loaded.state.closed, [.library, .automix], "V1 predates both windows, which stay closed")
+        XCTAssertEqual(loaded.state.closed, [.library, .automix, .rekordbox], "V1 predates these windows, which stay closed")
         XCTAssertEqual(loaded.playlistViewportHeight, 240)
         XCTAssertEqual(loaded.playlistWidth, 600)
         XCTAssertEqual(loaded.frames[.equalizer]?.maxY, player.minY)
     }
 
-    func testLayoutBeforeAutomixKeepsItClosed() {
+    func testLayoutBeforeAutomixAndRekordboxKeepsThemClosed() {
         let (defaults, name) = self.isolatedDefaults()
         defer { cleanup(name) }
 
@@ -184,7 +184,7 @@ final class AmpXLayoutStoreTests: XCTestCase {
          "frames": {}, "playlistViewportHeight": 180, "playlistWidth": 490}
         """
         defaults.set(Data(json.utf8), forKey: AmpXLayoutStore.storageKey)
-        XCTAssertEqual(self.store(defaults).load().state.closed, [.automix])
+        XCTAssertEqual(self.store(defaults).load().state.closed, [.automix, .rekordbox])
     }
 
     /// The stack was docked on a display that is gone, and Automix's first frame would dock below it.
@@ -210,17 +210,19 @@ final class AmpXLayoutStoreTests: XCTestCase {
         }
     }
 
-    func testAutomixOpenRoundTrips() {
+    func testAutomixAndRekordboxOpenRoundTrip() {
         let (defaults, name) = self.isolatedDefaults()
         defer { cleanup(name) }
 
-        for open in [true, false] {
-            var layout = AmpXLayoutStore.defaultLayout(for: self.screen)
-            if open {
-                layout.state.reopen(.automix)
+        for id in [AmpXModuleID.automix, .rekordbox] {
+            for open in [true, false] {
+                var layout = AmpXLayoutStore.defaultLayout(for: self.screen)
+                if open {
+                    layout.state.reopen(id)
+                }
+                self.store(defaults).save(layout)
+                XCTAssertEqual(self.store(defaults).load().state, layout.state, "\(id)")
             }
-            self.store(defaults).save(layout)
-            XCTAssertEqual(self.store(defaults).load().state.closed.contains(.automix), !open)
         }
     }
 
@@ -243,7 +245,7 @@ final class AmpXLayoutStoreTests: XCTestCase {
         defaults.set(Data(json.utf8), forKey: AmpXLayoutStore.storageKey)
 
         let loaded = self.store(defaults).load()
-        XCTAssertEqual(loaded.state.closed, [.equalizer, .library, .automix])
+        XCTAssertEqual(loaded.state.closed, [.equalizer, .library, .automix, .rekordbox])
         XCTAssertTrue(loaded.state.collapsed.isEmpty)
         XCTAssertEqual(Set(loaded.frames.keys), Set(AmpXModuleID.allCases))
     }

@@ -12,6 +12,7 @@ struct LibraryEngineConfiguration: Sendable {
         LibraryStoreDependencies(startupFlag: $0)
     }
 
+    var exportDelay: Duration = .seconds(1)
     var watcherLatency: TimeInterval = 2
     var indexTiming: LibraryIndexTiming = .live
     /// rekordbox's analysis folder for phrase import, opened per run. None by default: only the app passes the
@@ -68,6 +69,7 @@ actor LibraryEngine {
         rekordbox: RekordboxSync,
         phraseSync: RekordboxPhraseSync,
         tagWriter: TagWriteService,
+        exportDelay: Duration,
         ratingSync: RekordboxRatingSync?,
         mixFeatures: MixFeatureIndex,
         bookmarkStore: SecurityScopedBookmarkStore
@@ -75,7 +77,7 @@ actor LibraryEngine {
         self.rekordbox = rekordbox
         self.ratingSync = ratingSync
         self.mixFeatures = mixFeatures
-        self.rekordboxExporter = RekordboxExporter(store: store) { await ratingSync?.state().isActive ?? false }
+        self.rekordboxExporter = RekordboxExporter(store: store, delay: exportDelay) { await ratingSync?.state().isActive ?? false }
         self.phraseSync = phraseSync
         self.tagWriter = tagWriter
         self.store = store
@@ -135,6 +137,7 @@ actor LibraryEngine {
                 store: store, scanner: scanner, fileSystem: configuration.fileSystem, source: configuration.analysisSource
             ),
             tagWriter: TagWriteService(store: store, scanner: scanner, settings: configuration.tagWriteSettings),
+            exportDelay: configuration.exportDelay,
             ratingSync: ratingSync,
             mixFeatures: MixFeatureIndex(container: container, changes: store.changes()),
             bookmarkStore: configuration.bookmarkStore

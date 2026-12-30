@@ -12,7 +12,7 @@ final class HelpSamplesTests: XCTestCase {
     private let ids: [AmpXModuleID] = [.player, .equalizer, .playlist, .library, .automix]
 
     override func setUp() async throws {
-        self.player = AudioPlayer(installRemoteCommands: false)
+        self.player = AudioPlayer(installRemoteCommands: false, startEngine: false)
         self.playlist = HelpSpyPlaylist(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
             alertPresenter: SilentPlaylistAlertPresenter()

@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class AmpXCompactReviewRegressionTests: XCTestCase {
     func testRemainingTimerWaitsForNewTracksDecodedDuration() {
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let timer = TimeDisplayView(skin: ClassicModernSkin())
         timer.audioPlayer = audio
         timer.style = .compact
@@ -73,7 +73,7 @@ final class AmpXCompactReviewRegressionTests: XCTestCase {
     private func makeCoordinator() -> AmpXHostCoordinator {
         let coordinator = AmpXHostCoordinator(
             state: AmpXModuleState(), skin: ClassicModernSkin(), layoutStore: makeIsolatedLayoutStore(),
-            audioPlayer: AudioPlayer(installRemoteCommands: false),
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             playlistManager: PlaylistManager(
                 audioPlayer: MockAudioPlayer(),
                 restoreBookmarks: false,

@@ -125,7 +125,7 @@ final class PlaylistRowContextMenuTests: XCTestCase {
 
     func testFooterMenusShowTheirShortcuts() throws {
         let footer = PlaylistFooterView(
-            skin: ClassicModernSkin(), manager: self.manager, audioPlayer: AudioPlayer(installRemoteCommands: false),
+            skin: ClassicModernSkin(), manager: self.manager, audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             keyboardAdapter: self.adapter
         )
         let expected: [(String, [String], [String])] = [
@@ -151,7 +151,7 @@ final class PlaylistRowContextMenuTests: XCTestCase {
 
     func testEditSelectAllReachesThePlaylist() {
         let content = PlaylistModuleContent(
-            skin: ClassicModernSkin(), manager: self.manager, audioPlayer: AudioPlayer(installRemoteCommands: false)
+            skin: ClassicModernSkin(), manager: self.manager, audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false)
         )
         self.manager.addTracks(self.tracks("A", "B"))
         content.setEffectivelyVisible(true)

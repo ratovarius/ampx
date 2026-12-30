@@ -32,14 +32,26 @@ final class LibraryRetryPropertyTests: XCTestCase {
     private static let originalIDs = (0 ..< 3).map { UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", $0 + 1))! }
 
     func testInterruptedRetryMatchesUninterruptedForAllSmallInventories() {
+        let cases = self.checkRetries()
+        XCTAssertGreaterThan(cases, 10000)
+    }
+
+    func testRetryWithMixedInventories() {
+        let cases = self.checkRetries([[0, 0, 0], [1, 0, 2], [0, 3, 4], [4, 2, 1]])
+        XCTAssertGreaterThan(cases, 16)
+    }
+
+    private func checkRetries(_ choices: [[Int]]? = nil) -> Int {
         // Per path: a row is absent, or one of two stats × {F1, nil}; a file is absent, or one of two stats × {F1, F2}.
         let rowOptions: [(LibraryStat, Data?)?] = [nil] + Self.stats.flatMap { stat in [(stat, Self.prints[0]), (stat, nil)] }
         let fileOptions: [File?] = [nil] + Self.stats.flatMap { stat in Self.prints.map { File(stat: stat, fingerprint: $0) } }
         var cases = 0
         var mismatches: [String] = []
 
-        for rowChoice in Self.product(rowOptions.count, 3) {
-            for fileChoice in Self.product(fileOptions.count, 3) {
+        let rowsToCheck = choices ?? Self.product(rowOptions.count, Self.paths.count)
+        let filesToCheck = choices ?? Self.product(fileOptions.count, Self.paths.count)
+        for rowChoice in rowsToCheck {
+            for fileChoice in filesToCheck {
                 var rows: [UUID: Row] = [:]
                 var files: [String: File] = [:]
                 for (index, path) in Self.paths.enumerated() {
@@ -67,8 +79,10 @@ final class LibraryRetryPropertyTests: XCTestCase {
             }
         }
         XCTAssertTrue(mismatches.isEmpty, "\(mismatches)")
-        XCTAssertGreaterThan(cases, 10000)
-        self.emitGate("retry-cases", ["cases": cases, "mismatches": mismatches.count])
+        if choices == nil {
+            self.emitGate("retry-cases", ["cases": cases, "mismatches": mismatches.count])
+        }
+        return cases
     }
 
     // MARK: - Model

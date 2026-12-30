@@ -20,7 +20,7 @@ final class PlaylistEmptyViewTests: XCTestCase {
     private var audio: AudioPlayer!
 
     override func setUp() async throws {
-        self.audio = AudioPlayer(installRemoteCommands: false)
+        self.audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
     }
 
     override func tearDown() async throws {

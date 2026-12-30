@@ -70,7 +70,8 @@ final class AmpXLayoutStore {
     }
 
     fileprivate static func normalizedLayout(from dto: AmpXLayoutV2DTO, screen: NSScreen) -> AmpXSavedLayout {
-        let opened: [AmpXModuleID] = (dto.libraryOpen == true ? [.library] : []) + (dto.automixOpen == true ? [.automix] : [])
+        let opened = [(AmpXModuleID.library, dto.libraryOpen), (.automix, dto.automixOpen), (.rekordbox, dto.rekordboxOpen)]
+            .filter { $0.1 == true }.map(\.0)
         let state = self.normalizedState(collapsed: dto.collapsed, closed: dto.closed, opened: opened)
         let (viewport, width) = self.boundedPlaylistSize(
             viewportHeight: self.validatedPlaylistViewportHeight(dto.playlistViewportHeight),
@@ -142,13 +143,13 @@ final class AmpXLayoutStore {
         )
     }
 
-    /// Payloads written before the Library or Automix existed don't say they were open: they stay closed.
+    /// Payloads written before these windows existed don't say they were open: they stay closed.
     private static func normalizedState(collapsed: [String], closed: [String], opened: [AmpXModuleID]) -> AmpXModuleState {
         var state = AmpXModuleState()
         state.collapsed = self.normalizedIDSet(collapsed)
         state.closed = self.normalizedIDSet(closed)
         state.closed.remove(.player)
-        for id in [AmpXModuleID.library, .automix] {
+        for id in [AmpXModuleID.library, .automix, .rekordbox] {
             if opened.contains(id) {
                 state.closed.remove(id)
             } else {
@@ -200,13 +201,13 @@ final class AmpXLayoutStore {
     /// Moves each docked cluster onto the visible frame with one translation, so windows saved on
     /// a larger or disconnected display reopen still docked. A cluster bigger than the visible
     /// frame falls back to clamping each window on its own.
-    /// A closed Library or Automix window, often still where it was first placed, must not make its cluster too big for the
+    /// A closed Library, Automix or Rekordbox window, often still where it was first placed, must not make its cluster too big for the
     /// screen: it follows the cluster and is clamped alone.
     static func clampedClustersToVisibleFrame(
         _ frames: [AmpXModuleID: CGRect], closed: Set<AmpXModuleID>, screen: NSScreen
     ) -> [AmpXModuleID: CGRect] {
         let visible = screen.visibleFrame
-        let followers = closed.intersection([.library, .automix])
+        let followers = closed.intersection([.library, .automix, .rekordbox])
         var remaining = frames.filter { !followers.contains($0.key) }
         var clamped: [AmpXModuleID: CGRect] = [:]
         for id in AmpXModuleID.allCases where remaining[id] != nil {
@@ -299,6 +300,8 @@ private struct AmpXLayoutV2DTO: Codable {
     let libraryHeight: Double?
     /// Absent in payloads written before the Automix window existed.
     let automixOpen: Bool?
+    /// Absent in payloads written before the Rekordbox window existed.
+    let rekordboxOpen: Bool?
 
     init(layout: AmpXSavedLayout) {
         self.version = 2
@@ -312,6 +315,7 @@ private struct AmpXLayoutV2DTO: Codable {
         self.libraryWidth = Double(layout.librarySize.width)
         self.libraryHeight = Double(layout.librarySize.height)
         self.automixOpen = !layout.state.closed.contains(.automix)
+        self.rekordboxOpen = !layout.state.closed.contains(.rekordbox)
     }
 }
 

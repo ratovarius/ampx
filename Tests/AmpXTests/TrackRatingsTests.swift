@@ -31,6 +31,8 @@ final class TrackRatingsTests: XCTestCase {
             startupFlag: self.flag, bookmarkStore: SecurityScopedBookmarkStore(userDefaults: T.isolatedDefaults(self))
         )
         configuration.storeURL = self.directory.appendingPathComponent("Store/Library.store")
+        configuration.exportDelay = .milliseconds(10)
+        configuration.indexTiming.throttle = .zero
         configuration.loadMetadata = FakeMetadataLoader().load
         configuration.storeDependencies = { flag in
             var dependencies = LibraryStoreDependencies(startupFlag: flag)

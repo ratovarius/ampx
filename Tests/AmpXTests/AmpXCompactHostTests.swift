@@ -211,7 +211,7 @@ final class AmpXCompactHostTests: XCTestCase {
     func makeCoordinator() -> AmpXHostCoordinator {
         let coordinator = AmpXHostCoordinator(
             state: AmpXModuleState(), skin: ClassicModernSkin(), layoutStore: makeIsolatedLayoutStore(),
-            audioPlayer: AudioPlayer(installRemoteCommands: false),
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             playlistManager: PlaylistManager(
                 audioPlayer: MockAudioPlayer(),
                 restoreBookmarks: false,

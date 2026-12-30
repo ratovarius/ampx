@@ -4,7 +4,7 @@ import XCTest
 
 extension AmpXReferenceRenderingTests {
     func testCompactPlaylistCapturesAtAllScalesAndWidths() throws {
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let manager = PlaylistManager(
             audioPlayer: MockAudioPlayer(),
             restoreBookmarks: false,
@@ -28,7 +28,7 @@ extension AmpXReferenceRenderingTests {
     }
 
     func testCompactEqualizerCapturesAtAllScales() throws {
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let equalizer = EqualizerCompactContent(skin: ClassicModernSkin(), audioPlayer: audio)
         equalizer.frame = CGRect(x: 0, y: 0, width: 490, height: AmpXCompactMetrics.equalizerHeight)
         equalizer.volumeSlider.displayValueOverride = 0.7
@@ -45,7 +45,7 @@ extension AmpXReferenceRenderingTests {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let state = AmpXPlayerPresentationState(store: .init(defaults: defaults))
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let playlist = PlaylistManager(
             audioPlayer: MockAudioPlayer(),
             restoreBookmarks: false,

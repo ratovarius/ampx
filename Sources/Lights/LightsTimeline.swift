@@ -21,6 +21,10 @@ struct LightsMoment: Equatable, Sendable {
     /// Nil while a new track is looked up or the player's clock is not known yet.
     let clock: MixClock?
     let host: Double
+    /// The place is a guess, so the look must not change and nothing may strobe. The beat goes on.
+    var holds = false
+    /// From then on nobody knows whether it still plays.
+    var goodUntil = Double.infinity
 
     /// The host time at which the live track reaches `fileTime`.
     fileprivate func host(at fileTime: Double, _ clock: MixClock) -> Double {
@@ -97,9 +101,12 @@ struct LightsTimeline: Sendable {
     private var bassSwap = BassSwap.none
     /// The short notes that are on, and when they end.
     private var ending: [(note: UInt8, host: Double)] = []
+    /// Held in a pause: Stop only halts what Lightkey moves, not what the heads turn by themselves.
+    private var pauseNotes: [UInt8] = []
     private var stoppedAt: Double?
     private var lastSent = -Double.infinity
     private var transport = LightsMoment.Transport.stopped
+    private var holds = false
 
     /// Nothing more to send until another moment comes: stopped and released, or paused.
     var isIdle: Bool {
@@ -108,10 +115,14 @@ struct LightsTimeline: Sendable {
 
     /// Everything due up to `host + lookahead` and not sent yet, in time order.
     mutating func advance(to host: Double, _ moment: LightsMoment) -> [LightsMessage] {
+        let isOld = moment.transport == .playing && host >= moment.goodUntil
+        let moment = isOld ? LightsMoment(transport: .paused, clock: nil, host: host) : moment
         var messages: [LightsMessage] = []
         let limit = host + Self.lookahead
         self.transport = moment.transport
+        self.holds = moment.holds
         self.play(moment, at: host, until: limit, &messages)
+        self.holdStill(moment.transport == .paused, at: host, &messages)
         if moment.transport == .stopped {
             let stoppedAt = self.stoppedAt ?? host
             self.stoppedAt = stoppedAt
@@ -130,6 +141,7 @@ struct LightsTimeline: Sendable {
         var messages: [LightsMessage] = []
         self.transport = .stopped
         self.stop(at: host, &messages)
+        self.holdStill(false, at: host, &messages)
         self.goDark(at: host, &messages)
         for note in self.ending {
             self.append(.noteOff(note.note), at: host, &messages)
@@ -182,6 +194,7 @@ struct LightsTimeline: Sendable {
             let due = moment.host(at: grid.time(ofTick: run.nextTick), clock)
             guard due <= limit else { break }
             let isBarLine = grid.isBarLine(run.nextTick)
+            let isNew = run.clocksSinceStart == nil
             let starts = isBarLine && run.clocksSinceStart.map { !$0.isMultiple(of: Self.ticksPerBar) } ?? true
             if starts {
                 self.send(.start, at: due - Self.startLead, &messages)
@@ -193,6 +206,9 @@ struct LightsTimeline: Sendable {
                 self.swapBass(at: due, &messages)
             }
             let changed = run.switchTick == nil && self.showSection(at: run.nextTick, clock.status, live, grid, due, &messages)
+            if isNew, !changed {
+                self.restartDrop(at: due, &messages)
+            }
             if starts || changed && isBarLine {
                 self.sendShort(LightsNote.downbeat, at: due, &messages)
             }
@@ -244,9 +260,14 @@ struct LightsTimeline: Sendable {
 
     // MARK: - Messages
 
-    /// The new notes go on before the old ones go off. True when the look changed.
+    /// The new notes go on before the old ones go off. A hold keeps the look. True when the look changed.
     @discardableResult
     private mutating func show(_ scene: LightsScene, at host: Double, _ messages: inout [LightsMessage]) -> Bool {
+        var scene = scene
+        if self.holds {
+            scene = self.scene ?? scene
+            scene.accent = nil
+        }
         guard scene != self.scene else { return false }
         let old = self.scene
         for note in scene.notes where old?.notes.contains(note) != true {
@@ -257,6 +278,14 @@ struct LightsTimeline: Sendable {
         }
         self.scene = scene
         return scene.look != old?.look
+    }
+
+    /// Lightkey's steps go on from where they stood before Start, and a drop's swings only land on the beat from step 1.
+    /// The other looks don't depend on it, and fade in, which would show.
+    private mutating func restartDrop(at host: Double, _ messages: inout [LightsMessage]) {
+        guard let look = self.scene?.look, look == .drop || look == .dropB else { return }
+        self.send(.noteOff(look.rawValue), at: host, &messages)
+        self.send(.noteOn(look.rawValue), at: host, &messages)
     }
 
     private var isDark: Bool {
@@ -284,6 +313,21 @@ struct LightsTimeline: Sendable {
             self.show(scene, at: host, &messages)
         }
         self.send(.stop, at: host, &messages)
+    }
+
+    private mutating func holdStill(_ isPaused: Bool, at host: Double, _ messages: inout [LightsMessage]) {
+        let old = self.pauseNotes
+        self.pauseNotes = switch isPaused ? self.scene?.look : nil {
+        case nil: []
+        case .dropB: [LightsNote.paused, LightsNote.pausedDropB]
+        default: [LightsNote.paused]
+        }
+        for note in self.pauseNotes where !old.contains(note) {
+            self.send(.noteOn(note), at: host, &messages)
+        }
+        for note in old where !self.pauseNotes.contains(note) {
+            self.send(.noteOff(note), at: host, &messages)
+        }
     }
 
     private mutating func sendShort(_ note: UInt8, at host: Double, _ messages: inout [LightsMessage]) {

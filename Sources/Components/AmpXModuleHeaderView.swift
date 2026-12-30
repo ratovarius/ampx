@@ -166,6 +166,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
         case .enthea: TitlePlacement(brandInkX: nil, titleInkX: 243.5, baseline: 21, ruleGapBefore: 19.5, ruleGapAfter: 16.5)
         case .library: TitlePlacement(brandInkX: nil, titleInkX: 244.5, baseline: 21, ruleGapBefore: 18.5, ruleGapAfter: 16)
         case .automix: TitlePlacement(brandInkX: 172, titleInkX: 240, baseline: 21, ruleGapBefore: 16, ruleGapAfter: 37)
+        case .rekordbox: TitlePlacement(brandInkX: 174, titleInkX: 238, baseline: 21, ruleGapBefore: 16, ruleGapAfter: 20)
         }
     }
 
@@ -177,6 +178,7 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
         case .enthea: "ENTHEA"
         case .library: "LIBRARY"
         case .automix: "AUTOMIX"
+        case .rekordbox: "REKORDBOX"
         }
         return title.map {
             AmpXLabel(text: $0, color: skin.text, fontSize: 14.5 * self.scale, weight: .regular, tracking: 0.25 * self.scale)
@@ -337,6 +339,8 @@ final class AmpXModuleHeaderView: AmpXDrawingView, NSViewToolTipOwner {
             "Library"
         case .automix:
             "Automix"
+        case .rekordbox:
+            "Rekordbox"
         }
     }
 
