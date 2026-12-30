@@ -28,6 +28,7 @@ class AudioPlayer: NSObject, ObservableObject {
             if self.isPlaying { self.isPaused = false } else { self.clockAnchor = nil }
         }
     }
+
     /// Playback position lives on a dedicated observable so its ~10 Hz updates re-render
     /// only the time readouts that observe `playbackClock`, not every view that observes
     /// the player. `currentTime` forwards to it so existing call sites are unchanged.

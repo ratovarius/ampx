@@ -778,13 +778,11 @@ final class LibraryModuleContentTests: XCTestCase {
         XCTAssertNil(content.model)
         XCTAssertNotNil(controller.engine)
     }
-
 }
 
 // MARK: - rekordbox
 
 extension LibraryModuleContentTests {
-
     private func rekordboxContent() async -> (LibraryModuleContent, AsyncStream<RekordboxSyncState>.Continuation, LibraryRootSnapshot) {
         let root = LibraryRootSnapshot(
             id: UUID(), url: URL(fileURLWithPath: "/Music/DJ", isDirectory: true), displayPath: "/Music/DJ",

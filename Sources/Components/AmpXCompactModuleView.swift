@@ -20,7 +20,7 @@ class AmpXCompactModuleView: AmpXModuleContent {
     }
 
     var protectedRects: [CGRect] {
-        [self.chromeLayout.expand, self.chromeLayout.close] + [self.chromeLayout.minimize].compactMap { $0 }
+        [self.chromeLayout.expand, self.chromeLayout.close] + [self.chromeLayout.minimize].compactMap(\.self)
     }
 
     init(moduleID: AmpXModuleID, skin: any AmpXSkin) {
@@ -31,7 +31,7 @@ class AmpXCompactModuleView: AmpXModuleContent {
         super.init(skin: skin)
         self.setAccessibilityRole(.group)
         self.setAccessibilityLabel("\(moduleID.rawValue.capitalized) compact")
-        for button in [self.expandButton, self.closeButton] + [self.minimizeButton].compactMap({ $0 }) {
+        for button in [self.expandButton, self.closeButton] + [self.minimizeButton].compactMap(\.self) {
             button.confinesHitTestingToBounds = true
             button.focusRingInset = 1
             self.addSubview(button)
@@ -132,8 +132,7 @@ class AmpXCompactModuleView: AmpXModuleContent {
 
     override func mouseDown(with event: NSEvent) {
         let point = self.convert(event.locationInWindow, from: nil)
-        guard self.bounds.contains(point) else { return }
-        guard !self.protectedRects.contains(where: { $0.contains(point) }) else { return }
+        guard self.bounds.contains(point), !self.protectedRects.contains(where: { $0.contains(point) }) else { return }
         if event.clickCount == 2 {
             self.cancelInteraction()
             self.onExpand?()

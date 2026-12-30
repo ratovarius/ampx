@@ -24,17 +24,17 @@ final class LibraryTagSummaryViewTests: XCTestCase {
         XCTAssertEqual(view.cancelButton.label, "CANCEL")
     }
 
-    func testButtonsAndEscape() {
+    func testButtonsAndEscape() throws {
         let view = LibraryTagSummaryView(skin: ClassicModernSkin())
         var events: [String] = []
         view.onWrite = { events.append("write") }
         view.onCancel = { events.append("cancel") }
         view.writeButton.action?()
         view.cancelButton.action?()
-        let escape = NSEvent.keyEvent(
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
             characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53
-        )!
+        ))
         XCTAssertTrue(view.handleKey(escape))
         XCTAssertEqual(events, ["write", "cancel", "cancel"])
     }

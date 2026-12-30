@@ -182,8 +182,13 @@ enum MixesWell {
     private static func ranked(_ matches: [MixesWellMatch], closeness: (UUID) -> Float?) -> [MixesWellMatch] {
         // Sorts small keys: moving whole rows around takes most of the time.
         let keys = matches.enumerated().map { index, match in
-            (index: index, closeness: closeness(match.row.id) ?? -.infinity, key: match.key.rank,
-             tempo: abs(match.bpmDeltaPercent), title: match.row.title)
+            (
+                index: index,
+                closeness: closeness(match.row.id) ?? -.infinity,
+                key: match.key.rank,
+                tempo: abs(match.bpmDeltaPercent),
+                title: match.row.title
+            )
         }
         return keys.sorted { lhs, rhs in
             if lhs.closeness != rhs.closeness {

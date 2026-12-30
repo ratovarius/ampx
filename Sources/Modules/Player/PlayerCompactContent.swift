@@ -83,7 +83,7 @@ final class PlayerCompactContent: AmpXCompactModuleView {
 
     override func focusableControls() -> [NSView] {
         ([self.spectrumWell, self.timeDisplay] + self.transportButtons
-            + [self.minimizeButton, self.expandButton, self.closeButton].compactMap { $0 })
+            + [self.minimizeButton, self.expandButton, self.closeButton].compactMap(\.self))
             .filter { !$0.isHidden && $0.acceptsFirstResponder }
             .sorted { $0.frame.minX < $1.frame.minX }
     }

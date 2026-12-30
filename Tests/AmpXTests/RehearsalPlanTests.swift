@@ -3,8 +3,13 @@ import XCTest
 
 /// Rehearse Transitions spec § Design: lead-in, resume point and the caption.
 final class RehearsalPlanTests: XCTestCase {
-    private func plan(_ kind: MixPlan.Kind = .beatmatched(rate: 1, transition: .crossfade), out: Double = 200, in incoming: Double = 10,
-                      length: Double = 32, bars: Int = 32) -> MixPlan {
+    private func plan(
+        _ kind: MixPlan.Kind = .beatmatched(rate: 1, transition: .crossfade),
+        out: Double = 200,
+        in incoming: Double = 10,
+        length: Double = 32,
+        bars: Int = 32
+    ) -> MixPlan {
         MixPlan(kind: kind, outgoingStart: out, incomingStart: incoming, length: length, blendBars: bars, switchTime: out + length / 2)
     }
 

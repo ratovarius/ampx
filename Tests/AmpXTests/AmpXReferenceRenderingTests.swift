@@ -497,8 +497,8 @@ extension AmpXReferenceRenderingTests {
         XCTAssertEqual(frames.curve.minX - frames.auto.maxX, frames.presets.minX - frames.curve.maxX)
         let centers = [AmpXMetrics.eqPreampCenterX] + AmpXMetrics.eqBandCenterX
         for (item, center) in zip(EqualizerModuleContent.sliderLabelLayout(), centers) {
-            let label = AmpXLabel(text: item.text, color: skin.text, fontSize: 12.5, weight: .regular)
-            XCTAssertEqual(item.rect.minX + label.inkBounds(skin: skin).midX, center, accuracy: 0.25)
+            let label = AmpXLabel(text: item.text, color: self.skin.text, fontSize: 12.5, weight: .regular)
+            XCTAssertEqual(item.rect.minX + label.inkBounds(skin: self.skin).midX, center, accuracy: 0.25)
         }
     }
 }

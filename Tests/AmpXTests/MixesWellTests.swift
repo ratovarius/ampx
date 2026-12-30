@@ -186,7 +186,7 @@ final class MixesWellTests: XCTestCase {
 
     /// Closeness to `reference` as given; tracks without a number have no sound.
     private func features(_ reference: LibraryRow, _ closeness: [(LibraryRow, Float)]) -> MixFeatureSet {
-        // Each one gets its opposite too, so the mean of both numbers is 0 and their spread the same.
+        /// Each one gets its opposite too, so the mean of both numbers is 0 and their spread the same.
         func pair(_ angle: Float) -> [[Float]] {
             [[cos(angle), sin(angle)], [-cos(angle), -sin(angle)], [-sin(angle), cos(angle)], [sin(angle), -cos(angle)]]
         }

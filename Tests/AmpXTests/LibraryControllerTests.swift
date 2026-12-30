@@ -116,7 +116,7 @@ final class LibraryControllerTests: XCTestCase {
 
     // MARK: - rekordbox export
 
-    func testExportIsUnknownUntilTheLibraryAnswers() async throws {
+    func testExportIsUnknownUntilTheLibraryAnswers() async {
         let controller = self.makeController()
         XCTAssertNil(controller.hasRekordboxData)
         await controller.startIfConfigured()

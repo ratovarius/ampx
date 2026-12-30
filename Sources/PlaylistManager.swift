@@ -884,7 +884,7 @@ class PlaylistManager: ObservableObject {
         }
 
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap { $0 }
+        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap(\.self)
         panel.nameFieldStringValue = "playlist.m3u"
         panel.title = "Save Playlist As"
         panel.message = "Choose a name and location for your playlist"
@@ -903,7 +903,7 @@ class PlaylistManager: ObservableObject {
     func exportForRekordbox() {
         guard !self.tracks.isEmpty else { return }
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "m3u8")].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: "m3u8")].compactMap(\.self)
         panel.nameFieldStringValue = RekordboxPlaylistExport.defaultFileName(playlistName: nil, date: Date())
         panel.title = "Export Playlist for rekordbox"
         panel.canCreateDirectories = true
@@ -913,7 +913,10 @@ class PlaylistManager: ObservableObject {
             try RekordboxPlaylistExport.content(for: self.tracks).write(to: url, atomically: true, encoding: .utf8)
         } catch {
             playlistLogger.error("Failed to export playlist: \(error.localizedDescription, privacy: .public)")
-            self.showFileActionError(title: "Could Not Export Playlist", message: "Could not export the playlist. Check the folder permissions and try again.")
+            self.showFileActionError(
+                title: "Could Not Export Playlist",
+                message: "Could not export the playlist. Check the folder permissions and try again."
+            )
         }
     }
 
@@ -922,7 +925,7 @@ class PlaylistManager: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap { $0 }
+        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap(\.self)
         panel.title = "Load Playlist"
         panel.message = "Choose an M3U playlist to load"
 

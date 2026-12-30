@@ -39,7 +39,11 @@ final class PlaylistModuleContent: AmpXModuleContent {
             self.rowsView.reference = self.referencePresentation
             self.footerView.reference = self.referencePresentation
             self.updatePlaybackIndicator()
-            self.updateEmptyView(tracks: self.manager.tracks, isRestoring: self.manager.isRestoringState, isAdding: self.manager.isAddingTracks)
+            self.updateEmptyView(
+                tracks: self.manager.tracks,
+                isRestoring: self.manager.isRestoringState,
+                isAdding: self.manager.isAddingTracks
+            )
         }
     }
 

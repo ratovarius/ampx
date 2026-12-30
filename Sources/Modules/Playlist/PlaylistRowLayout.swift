@@ -109,7 +109,12 @@ enum PlaylistRowLayout {
     /// Rehearse Transitions' mark on the incoming track, just left of where `AUTO` sits (which never moves).
     @MainActor
     static func pairMarkRect(in row: CGRect, hasStars: Bool = false) -> CGRect {
-        CGRect(x: self.autoTagRect(in: row, hasStars: hasStars).minX - 2 - self.pairMarkWidth, y: row.minY, width: self.pairMarkWidth, height: row.height)
+        CGRect(
+            x: self.autoTagRect(in: row, hasStars: hasStars).minX - 2 - self.pairMarkWidth,
+            y: row.minY,
+            width: self.pairMarkWidth,
+            height: row.height
+        )
     }
 
     static func pairMarkGlyph(_ mark: PairMark?) -> String? {

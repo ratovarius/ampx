@@ -1,5 +1,5 @@
-import Combine
 @testable import AmpX
+import Combine
 import XCTest
 
 @MainActor
@@ -81,9 +81,15 @@ final class RehearsalCoordinatorTests: XCTestCase {
     }
 
     private func plan(_ outgoing: Track, _ incoming: Track) async throws -> MixPlan {
-        let out = await self.library.track(url: try XCTUnwrap(outgoing.url), duration: 375).track
-        let into = await self.library.track(url: try XCTUnwrap(incoming.url), duration: 375).track
-        return try XCTUnwrap(MixPoints.plan(outgoing: out, incoming: into, outgoingRate: 1, outgoingPosition: 0, settings: self.settings.settings))
+        let out = try await self.library.track(url: XCTUnwrap(outgoing.url), duration: 375).track
+        let into = try await self.library.track(url: XCTUnwrap(incoming.url), duration: 375).track
+        return try XCTUnwrap(MixPoints.plan(
+            outgoing: out,
+            incoming: into,
+            outgoingRate: 1,
+            outgoingPosition: 0,
+            settings: self.settings.settings
+        ))
     }
 
     /// The blend finishes: Automix switches the live deck to `track`, which plays from `fileTime`.

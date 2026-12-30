@@ -36,7 +36,7 @@ final class AmpXLayoutStoreTests: XCTestCase {
             let data = try XCTUnwrap(defaults.data(forKey: key))
             var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
             legacy.removeValue(forKey: "stackGeometryVersion")
-            defaults.set(try JSONSerialization.data(withJSONObject: legacy), forKey: key)
+            try defaults.set(JSONSerialization.data(withJSONObject: legacy), forKey: key)
             let expected = dx == 0 && gap == 2 ? original : layout
             let restored = store.load()
             XCTAssertEqual(restored.frames[.equalizer], expected.frames[.equalizer])

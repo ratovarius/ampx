@@ -188,9 +188,8 @@ final class AmpXMiniVisualizerRenderer {
     ) {
         guard view.device?.registryID == self.device.registryID,
               view.colorPixelFormat == .bgra8Unorm, view.sampleCount == 1,
-              view.drawableSize.width > 0, view.drawableSize.height > 0
-        else { return }
-        guard let slot = self.acquireSlot() else { return }
+              view.drawableSize.width > 0, view.drawableSize.height > 0,
+              let slot = self.acquireSlot() else { return }
         autoreleasepool {
             var submitted = false
             defer {

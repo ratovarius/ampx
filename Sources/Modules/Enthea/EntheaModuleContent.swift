@@ -324,8 +324,7 @@ final class EntheaModuleContent: AmpXModuleContent {
     }
 
     override func draw(_: NSRect) {
-        guard !self.isTheater() else { return }
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard !self.isTheater(), let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
         let strip = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: Self.controlStripHeight)
         skin.displayWell(strip, in: context, backingScale: backingScale)

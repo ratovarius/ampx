@@ -3,7 +3,9 @@ import XCTest
 
 /// DJ mode spec Revision 2 § Audio graph: B starts where A's mix-out downbeat is heard.
 final class DeckSyncTests: XCTestCase {
-    private func start(now: Double, target: Double = 60, rateA: Double = 1, rateB: Double = 1, incomingStart: Double = 0) -> DeckSync.Start {
+    private func start(now: Double, target: Double = 60, rateA: Double = 1, rateB: Double = 1, incomingStart: Double = 0) -> DeckSync
+        .Start
+    {
         DeckSync.start(outgoingNow: now, outgoingTarget: target, outgoingRate: rateA, incomingRate: rateB, incomingStart: incomingStart)
     }
 

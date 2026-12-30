@@ -360,7 +360,10 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         XCTAssertEqual(track.rating, 4)
         XCTAssertEqual(track.ratingSource, .user)
         XCTAssertEqual(track.rekordboxRating, 4)
-        XCTAssertEqual([track.beatGrid, track.phrases, track.phrasesStamp, track.rekordboxEntry], [Data([1]), Data([2]), Data([3]), Data([4])])
+        XCTAssertEqual(
+            [track.beatGrid, track.phrases, track.phrasesStamp, track.rekordboxEntry],
+            [Data([1]), Data([2]), Data([3]), Data([4])]
+        )
         XCTAssertEqual([track.vocals, track.vocalsStamp, track.sound, track.soundStamp], [nil, nil, nil, nil])
         XCTAssertNil(track.rekordboxGain)
         XCTAssertNil(track.rekordboxPeak)

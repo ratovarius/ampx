@@ -103,8 +103,8 @@ final class AmpXModuleView: NSView {
     }
 
     override func draw(_: NSRect) {
-        guard self.presentation == .normal, !(self.isContentCollapsed && self.compactContent != nil) else { return }
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard self.presentation == .normal, !(self.isContentCollapsed && self.compactContent != nil),
+              let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
         self.skin.panelFrame(
             bounds,

@@ -36,8 +36,8 @@ final class AudioGraphDeckTests: XCTestCase {
         let engine = AVAudioEngine()
         let graph = AudioGraph.twoDeck(engine: engine)
         graph.build(effects: [])
-        XCTAssertTrue(graph.tapPoint === (try XCTUnwrap(graph.deckSum)))
-        XCTAssertTrue(self.feeds(engine, from: try XCTUnwrap(graph.deckSum), into: engine.mainMixerNode))
+        XCTAssertTrue(try graph.tapPoint === XCTUnwrap(graph.deckSum))
+        XCTAssertTrue(try self.feeds(engine, from: XCTUnwrap(graph.deckSum), into: engine.mainMixerNode))
     }
 
     func testSourceFollowsLiveDeck() {
