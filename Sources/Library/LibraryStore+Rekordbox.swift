@@ -313,8 +313,8 @@ extension LibraryStore {
     }
 }
 
-extension LibraryTrack {
-    fileprivate var level: RekordboxLevel? {
+private extension LibraryTrack {
+    var level: RekordboxLevel? {
         get { self.rekordboxGain.flatMap { gain in self.rekordboxPeak.map { RekordboxLevel(gain: gain, peak: $0) } } }
         set { (self.rekordboxGain, self.rekordboxPeak) = (newValue?.gain, newValue?.peak) }
     }

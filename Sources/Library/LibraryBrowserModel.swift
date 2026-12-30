@@ -106,8 +106,8 @@ final class LibraryBrowserModel: ObservableObject {
         let run = self.services.query
         self.refreshTask?.cancel()
         self.refreshTask = Task { [weak self] in
-            guard let result = try? await run(query, generation) else { return }
-            guard let self, !Task.isCancelled, result.generation == self.generation else { return }
+            guard let result = try? await run(query, generation), let self, !Task.isCancelled,
+                  result.generation == self.generation else { return }
             self.apply(result)
         }
     }

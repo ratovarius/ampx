@@ -158,7 +158,8 @@ enum MixPoints {
         let choices = [{ moved(16) }] + shorter.map { bars in { shortened(bars) } } + [32, 48, 64].map { bars in { moved(bars) } }
         for choice in choices {
             if let other = choice(), other.outgoingStart >= outgoingPosition,
-               !VocalClash.isClash(other, outgoing: a, incoming: b, outgoingRate: outgoingRate) {
+               !VocalClash.isClash(other, outgoing: a, incoming: b, outgoingRate: outgoingRate)
+            {
                 return other
             }
         }

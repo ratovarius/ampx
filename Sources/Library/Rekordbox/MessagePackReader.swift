@@ -28,10 +28,6 @@ struct MessagePackReader {
         return reader.next(depth: 0)
     }
 
-    private init(bytes: [UInt8]) {
-        self.bytes = bytes
-    }
-
     private mutating func next(depth: Int) -> MessagePackValue? {
         guard depth <= Self.maxDepth, let type = self.integer(1) else { return nil }
         switch type {

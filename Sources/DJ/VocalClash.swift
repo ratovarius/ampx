@@ -22,7 +22,7 @@ enum VocalClash {
     static func seconds(_ plan: MixPlan, outgoing: AutomixTrack, incoming: AutomixTrack, outgoingRate: Double) -> Double {
         guard case let .beatmatched(rate, _) = plan.kind, let outgoingVocals = outgoing.vocals, let incomingVocals = incoming.vocals
         else { return 0 }
-        /// The incoming track's time on the outgoing one's.
+        // The incoming track's time on the outgoing one's.
         func placed(_ time: Double) -> Double {
             plan.outgoingStart + (time - plan.incomingStart) * outgoingRate / rate
         }

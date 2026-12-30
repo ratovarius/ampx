@@ -17,11 +17,17 @@ enum RehearsalPlan {
         plan.incomingStart + (plan.length + self.tail) * incomingRate
     }
 
+    /// One track of the pair, as the caption shows it.
+    struct Side {
+        let track: Track
+        let key: String?
+        let bpm: Double?
+    }
+
     /// `3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Bass Swap 32 bars`; parts without data
     /// are left out, and a track without a grid shows the mix-out as a time.
     static func caption(
-        index: Int, count: Int, a: Track, b: Track, plan: MixPlan,
-        aGrid: MixGrid?, aKey: String?, bKey: String?, aBPM: Double?, bBPM: Double?
+        index: Int, count: Int, a: Side, b: Side, plan: MixPlan, aGrid: MixGrid?
     ) -> String {
         var parts: [String] = []
         if let aGrid {
@@ -30,11 +36,11 @@ enum RehearsalPlan {
             let seconds = Int(plan.outgoingStart.rounded(.down))
             parts.append(String(format: "out %d:%02d", seconds / 60, seconds % 60))
         }
-        if let aKey, let bKey {
+        if let aKey = a.key, let bKey = b.key {
             let relation = MixesWell.keyRelation(aKey, bKey).map { " (\($0.tag))" } ?? ""
             parts.append("\(aKey) → \(bKey)\(relation)")
         }
-        if let aBPM, let bBPM, aBPM > 0 {
+        if let aBPM = a.bpm, let bBPM = b.bpm, aBPM > 0 {
             parts.append(String(format: "%.1f → %.1f (%+.1f%%)", aBPM, bBPM, (bBPM / aBPM - 1) * 100))
         }
         switch plan.kind {
@@ -43,6 +49,6 @@ enum RehearsalPlan {
         case let .beatmatched(_, transition):
             parts.append("\(AmpXMenuCatalog.AutomixOption.title(transition)) \(plan.blendBars) bars")
         }
-        return "\(index)/\(count)  \(a.title) → \(b.title)  " + parts.joined(separator: " · ")
+        return "\(index)/\(count)  \(a.track.title) → \(b.track.title)  " + parts.joined(separator: " · ")
     }
 }

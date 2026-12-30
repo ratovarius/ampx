@@ -67,7 +67,8 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         func read(_ url: URL) async throws -> Data {
             try self.lock.withLock {
                 self.reads[url.pathExtension, default: 0] += 1
-                guard !self.unreadable.contains(url.pathExtension), let file = self.files[url.path] else { throw CocoaError(.fileNoSuchFile) }
+                guard !self.unreadable.contains(url.pathExtension),
+                      let file = self.files[url.path] else { throw CocoaError(.fileNoSuchFile) }
                 return file.data
             }
         }
@@ -323,7 +324,7 @@ final class RekordboxPhraseSyncTests: XCTestCase {
         _ = try self.seed("a.mp3")
         self.analysis.add(folder: "P01/0001", trackPath: "?/a.mp3", ext: self.ext(836))
         let rekordbox = RekordboxSync(store: self.h.store, scanner: self.h.scanner, fileSystem: self.h.fileSystem)
-        let sync = self.sync!
+        let sync = try XCTUnwrap(self.sync)
         await rekordbox.setOnImported { await sync.requestRun() }
         await rekordbox.start()
         await self.h.fileSystem.setTopLevel(

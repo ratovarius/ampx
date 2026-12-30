@@ -349,8 +349,7 @@ final class LibraryWiringTests: XCTestCase {
         guard await self.awaitStep("first open and add folder", {
             let engine = try? await first.ensureEngine()
             _ = try? await engine?.addRoot(url: folder)
-        }) else { return }
-        guard await self.awaitStep("first stop", { await first.stop() }) else { return }
+        }), await self.awaitStep("first stop", { await first.stop() }) else { return }
 
         let controller = self.makeController()
         let application = self.makeApplication(controller: controller)

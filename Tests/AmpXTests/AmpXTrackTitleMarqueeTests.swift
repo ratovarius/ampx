@@ -122,7 +122,8 @@ final class AmpXTrackTitleMarqueeTests: XCTestCase {
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false, alertPresenter: SilentPlaylistAlertPresenter()
         )
         let content = PlayerModuleContent(
-            skin: ClassicModernSkin(), audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false), playlistManager: manager, onToggleModule: { _ in }
+            skin: ClassicModernSkin(), audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false), playlistManager: manager,
+            onToggleModule: { _ in }
         )
         content.rehearsalCaption = "1/2  A → B  out bar 177"
         XCTAssertEqual(content.trackTitleView.title, "1/2  A → B  out bar 177")

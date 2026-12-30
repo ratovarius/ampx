@@ -78,7 +78,7 @@ final class LibraryToolbarView: AmpXDrawingView {
     /// Keeps text that already means `value` (e.g. "128.0" for 128); replaces anything else, including a
     /// dropped out-of-range number.
     private static func show(_ value: Double?, in field: AmpXTextInput) {
-        if let current = Self.bpm(field), current == value {
+        if let current = bpm(field), current == value {
             return
         }
         if value == nil, field.committedText.isEmpty {

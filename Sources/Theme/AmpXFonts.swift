@@ -70,17 +70,13 @@ enum AmpXFonts {
 
     private static func facePostScriptName(for filename: String, bundle: Bundle) -> String? {
         guard let url = bundle.url(
-            forResource: filename.replacingOccurrences(of: ".ttf", with: ""),
-            withExtension: "ttf",
-            subdirectory: "Fonts"
-        )
-            ?? bundle.url(forResource: filename.replacingOccurrences(of: ".ttf", with: ""), withExtension: "ttf")
-        else {
-            return nil
-        }
-
-        guard let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
-              let descriptor = descriptors.first
+                  forResource: filename.replacingOccurrences(of: ".ttf", with: ""),
+                  withExtension: "ttf",
+                  subdirectory: "Fonts"
+              )
+            ?? bundle.url(forResource: filename.replacingOccurrences(of: ".ttf", with: ""), withExtension: "ttf"),
+            let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
+            let descriptor = descriptors.first
         else {
             return nil
         }

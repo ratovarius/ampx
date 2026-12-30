@@ -220,7 +220,10 @@ final class MixFeaturesTests: XCTestCase {
                 reference.id: self.singing(stretch), singer.id: self.singing(0 ... 60), silent.id: self.singing(300 ... 370),
             ])
             let result = MixesWell.matches(reference: reference, tempo: 128, rows: [singer, silent, unknown], features: features)
-            XCTAssertEqual(result.matches.filter(\.vocalsClash).map { $0.tags.last }, result.matches.filter(\.vocalsClash).map { _ in "VOCALS" })
+            XCTAssertEqual(
+                result.matches.filter(\.vocalsClash).map(\.tags.last),
+                result.matches.filter(\.vocalsClash).map { _ in "VOCALS" }
+            )
             return result.matches.filter { $0.tags.contains("VOCALS") }.map(\.row.title)
         }
         XCTAssertEqual(clashing(0 ... 375), ["singer"])

@@ -196,7 +196,8 @@ enum TrackMetadataLoader {
     private static func duration(of asset: AVURLAsset) async -> (TimeInterval, Bool) {
         // AVURLAsset can estimate variable-bitrate Opus duration incorrectly. Match playback's frame count.
         if self.codec(for: asset.url) == "opus", let file = try? AVAudioFile(forReading: asset.url),
-           file.length > 0, file.fileFormat.sampleRate > 0 {
+           file.length > 0, file.fileFormat.sampleRate > 0
+        {
             return (Double(file.length) / file.fileFormat.sampleRate, false)
         }
         do {

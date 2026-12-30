@@ -74,13 +74,13 @@ final class AudioPlayerTransitionTests: XCTestCase {
     private func settle() {
         let queue = expectation(description: "queue")
         self.player.testing_afterAudioQueueFlush { queue.fulfill() }
-        wait(for: [queue], timeout: 2)
+        self.wait(for: [queue], timeout: 2)
         let main = expectation(description: "main")
         Task { @MainActor in
             await Task.yield()
             main.fulfill()
         }
-        wait(for: [main], timeout: 2)
+        self.wait(for: [main], timeout: 2)
     }
 
     private func snapshot() -> [AudioPlayer.DeckSnapshot] {
@@ -90,14 +90,14 @@ final class AudioPlayerTransitionTests: XCTestCase {
             box.value = decks
             done.fulfill()
         }
-        wait(for: [done], timeout: 2)
+        self.wait(for: [done], timeout: 2)
         return box.value
     }
 
     private func startA() {
         let loaded = expectation(description: "load")
         self.player.loadTrack(self.trackA) { _ in loaded.fulfill() }
-        wait(for: [loaded], timeout: 5)
+        self.wait(for: [loaded], timeout: 5)
         self.player.play()
         self.settle()
     }
@@ -120,7 +120,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
             box.value = ok
             done.fulfill()
         }
-        wait(for: [done], timeout: 5)
+        self.wait(for: [done], timeout: 5)
         return (token, box.value)
     }
 
@@ -226,7 +226,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
     private func wait(_ seconds: Double) {
         let done = expectation(description: "wait")
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { done.fulfill() }
-        wait(for: [done], timeout: seconds + 2)
+        self.wait(for: [done], timeout: seconds + 2)
     }
 
     /// Final review: the two players pause and resume in different render cycles, 12 to 21 ms apart. Measured on the
@@ -235,8 +235,16 @@ final class AudioPlayerTransitionTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        self.trackA = try Track(title: "A", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30))
-        self.trackB = try Track(title: "B", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30))
+        self.trackA = try Track(
+            title: "A",
+            artist: "T",
+            url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30)
+        )
+        self.trackB = try Track(
+            title: "B",
+            artist: "T",
+            url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30)
+        )
         let plan = MixPlan(
             kind: .beatmatched(rate: 1.024, transition: .bassSwap),
             outgoingStart: 0.9375, incomingStart: 0, length: 4, blendBars: 16, switchTime: 3
@@ -268,8 +276,16 @@ final class AudioPlayerTransitionTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         self.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        self.trackA = try Track(title: "A", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30))
-        self.trackB = try Track(title: "B", artist: "T", url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30))
+        self.trackA = try Track(
+            title: "A",
+            artist: "T",
+            url: ClickTrack.write(directory.appendingPathComponent("a.caf"), bpm: 128, seconds: 30)
+        )
+        self.trackB = try Track(
+            title: "B",
+            artist: "T",
+            url: ClickTrack.write(directory.appendingPathComponent("b.caf"), bpm: 125, seconds: 30)
+        )
         func track(_ bpm: Double) -> AutomixTrack {
             AutomixTrack(duration: 30, trackClass: .steady, grid: self.grid(bpm), phrases: nil)
         }
@@ -381,7 +397,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
         self.arm()
         let loaded = expectation(description: "load")
         self.player.loadTrack(self.trackA) { _ in loaded.fulfill() }
-        wait(for: [loaded], timeout: 5)
+        self.wait(for: [loaded], timeout: 5)
         self.settle()
         XCTAssertFalse(self.snapshot().contains(where: \.isPlaying))
         XCTAssertEqual(self.cancellations, 1)
@@ -419,7 +435,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
         let manual = Track(title: "Manual", artist: "T", url: self.trackA.url)
         let loaded = expectation(description: "load")
         self.player.loadTrack(manual) { _ in loaded.fulfill() }
-        wait(for: [loaded], timeout: 5)
+        self.wait(for: [loaded], timeout: 5)
         self.settle()
         XCTAssertTrue(self.changes.isEmpty)
         XCTAssertEqual(self.player.currentTrack?.id, manual.id)
@@ -668,7 +684,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
         let subscription = self.player.$currentReplayGain.dropFirst().first().sink { _ in tagsRead.fulfill() }
         defer { subscription.cancel() }
         self.startA()
-        wait(for: [tagsRead], timeout: 5)
+        self.wait(for: [tagsRead], timeout: 5)
         self.player.testing_setReplayGain(ReplayGain(trackGainDB: -6), deck: 0)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertEqual(self.volumes()[0], 1)
@@ -700,7 +716,7 @@ final class AudioPlayerTransitionTests: XCTestCase {
         let loaded = expectation(description: "load")
         self.player.loadTrack(self.trackA)
         self.player.loadTrack(self.trackB) { _ in loaded.fulfill() }
-        wait(for: [loaded], timeout: 5)
+        self.wait(for: [loaded], timeout: 5)
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         XCTAssertEqual(self.volumes()[0], 1.5 * self.lowered, accuracy: 1e-3)
     }

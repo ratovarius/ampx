@@ -28,7 +28,7 @@ final class RekordboxAnalysisAccessTests: XCTestCase {
 
     func testGrantRejectsFolderWithoutAnalysis() throws {
         let access = RekordboxAnalysisAccess(defaults: T.isolatedDefaults(self), bookmarks: T.plainBookmarks)
-        XCTAssertThrowsError(try access.grant(try self.rekordboxFolder(withAnalysis: false))) { error in
+        XCTAssertThrowsError(try access.grant(self.rekordboxFolder(withAnalysis: false))) { error in
             XCTAssertEqual(error as? RekordboxAccessError, .notAnAnalysisFolder)
         }
         XCTAssertFalse(access.isGranted)

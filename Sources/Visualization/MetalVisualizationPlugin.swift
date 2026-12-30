@@ -111,8 +111,7 @@ final class MetalPipelineProvider {
     }
 
     func ensureOffscreenTextures(width: Int, height: Int) {
-        guard width > 0, height > 0 else { return }
-        guard width != self.offscreenWidth || height != self.offscreenHeight else { return }
+        guard width > 0, height > 0, width != self.offscreenWidth || height != self.offscreenHeight else { return }
 
         self.offscreenWidth = width
         self.offscreenHeight = height

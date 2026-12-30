@@ -173,11 +173,16 @@ final class RehearsalCoordinator: ObservableObject {
         self.deck.setLiveRate(1)
         self.deck.seek(to: RehearsalPlan.leadInStart(plan))
         self.caption = RehearsalPlan.caption(
-            index: index + 1, count: max(self.playlist.tracks.count - 1, 1), a: live, b: incoming, plan: plan,
-            aGrid: outgoingData.track.grid,
-            aKey: outgoingData.row?.camelotKey, bKey: incomingData.row?.camelotKey,
-            aBPM: outgoingData.track.grid?.localBPM(at: plan.outgoingStart) ?? outgoingData.row?.bpm,
-            bBPM: incomingData.track.grid?.localBPM(at: plan.incomingStart) ?? incomingData.row?.bpm
+            index: index + 1, count: max(self.playlist.tracks.count - 1, 1),
+            a: RehearsalPlan.Side(
+                track: live, key: outgoingData.row?.camelotKey,
+                bpm: outgoingData.track.grid?.localBPM(at: plan.outgoingStart) ?? outgoingData.row?.bpm
+            ),
+            b: RehearsalPlan.Side(
+                track: incoming, key: incomingData.row?.camelotKey,
+                bpm: incomingData.track.grid?.localBPM(at: plan.incomingStart) ?? incomingData.row?.bpm
+            ),
+            plan: plan, aGrid: outgoingData.track.grid
         )
     }
 

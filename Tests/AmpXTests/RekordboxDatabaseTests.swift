@@ -154,9 +154,16 @@ final class RekordboxDatabaseTests: XCTestCase {
 
     func testUnexpectedLevelIsNoData() throws {
         XCTAssertNil(try self.level([]))
-        for halves in ["0, 0, 16128, 0", "32704, 0, 16128, 0", "16320, 70000, 16128, 0", "16320, -1, 16128, 0", "16320, null, 16128, 0",
-                       "16320, 0, 0, 0", "16320, 0, 16800, 0", "16900, 0, 16128, 0"]
-        {
+        for halves in [
+            "0, 0, 16128, 0",
+            "32704, 0, 16128, 0",
+            "16320, 70000, 16128, 0",
+            "16320, -1, 16128, 0",
+            "16320, null, 16128, 0",
+            "16320, 0, 0, 0",
+            "16320, 0, 16800, 0",
+            "16900, 0, 16128, 0",
+        ] {
             XCTAssertNil(try self.level([halves + ", 0"]), halves)
         }
         XCTAssertNil(try self.level(["16320, 0, 16128, 0, 0", "16256, 0, 16128, 0, 0"]), "two levels for one track")
