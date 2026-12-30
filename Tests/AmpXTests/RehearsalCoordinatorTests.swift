@@ -93,9 +93,9 @@ final class RehearsalCoordinatorTests: XCTestCase {
     }
 
     /// The blend finishes: Automix switches the live deck to `track`, which plays from `fileTime`.
-    private func blend(to track: Track, at fileTime: Double) async {
+    private func blend(to track: Track, at fileTime: Double) async throws {
         self.switches.send(track)
-        self.playlist.advanceToIncoming(index: try! XCTUnwrap(self.playlist.tracks.firstIndex(of: track)))
+        try self.playlist.advanceToIncoming(index: XCTUnwrap(self.playlist.tracks.firstIndex(of: track)))
         self.deck.currentTrack = track
         self.deck.fileTime = fileTime
         await self.rehearsal.tick()
@@ -119,7 +119,7 @@ final class RehearsalCoordinatorTests: XCTestCase {
         self.rehearsal.start()
         await self.rehearsal.tick()
         let ab = try await self.plan(self.a, self.b)
-        await self.blend(to: self.b, at: ab.incomingStart + ab.length / 2)
+        try await self.blend(to: self.b, at: ab.incomingStart + ab.length / 2)
         XCTAssertEqual(self.deck.seeks.count, 1)
         let resume = RehearsalPlan.resumeJump(ab, incomingRate: 1)
         self.deck.fileTime = resume - 0.1
@@ -138,7 +138,7 @@ final class RehearsalCoordinatorTests: XCTestCase {
         self.rehearsal.start()
         await self.rehearsal.tick()
         let ab = try await self.plan(self.a, self.b)
-        await self.blend(to: self.b, at: ab.incomingStart + ab.length)
+        try await self.blend(to: self.b, at: ab.incomingStart + ab.length)
         self.deck.rate = 1.05
         self.deck.fileTime = 300
         await self.rehearsal.tick()
@@ -154,7 +154,7 @@ final class RehearsalCoordinatorTests: XCTestCase {
         self.rehearsal.start()
         await self.rehearsal.tick()
         let ab = try await self.plan(self.a, self.b)
-        await self.blend(to: self.b, at: ab.incomingStart + ab.length)
+        try await self.blend(to: self.b, at: ab.incomingStart + ab.length)
         self.deck.fileTime = RehearsalPlan.resumeJump(ab, incomingRate: 1)
         await self.rehearsal.tick()
         XCTAssertEqual(self.deck.stopCount, 1)
@@ -242,7 +242,7 @@ final class RehearsalCoordinatorTests: XCTestCase {
         self.rehearsal.mark(.practise)
         XCTAssertEqual(self.playlist.pairMark(forIncoming: self.b), .practise)
         let ab = try await self.plan(self.a, self.b)
-        await self.blend(to: self.b, at: ab.incomingStart + ab.length)
+        try await self.blend(to: self.b, at: ab.incomingStart + ab.length)
         self.rehearsal.mark(.good)
         XCTAssertEqual(self.playlist.pairMark(forIncoming: self.b), .good)
     }

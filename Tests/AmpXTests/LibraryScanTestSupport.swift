@@ -189,9 +189,12 @@ final class FakeMetadataLoader: @unchecked Sendable {
 
     var load: LibraryMetadataLoading {
         { url in
-            let (call, fails, interrupt, handler) = self.lock.withLock { () -> (Int, Bool, Bool, (@Sendable (Int) async -> Void)?) in
+            let (call, handler) = self.lock.withLock {
                 self.calls += 1
-                return (self.calls, self.failing.contains(url.lastPathComponent), self.interruptAt == self.calls, self.onCall)
+                return (self.calls, self.onCall)
+            }
+            let (fails, interrupt) = self.lock.withLock {
+                (self.failing.contains(url.lastPathComponent), self.interruptAt == call)
             }
             if interrupt {
                 withUnsafeCurrentTask { $0?.cancel() }

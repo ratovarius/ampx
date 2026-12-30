@@ -516,51 +516,6 @@ class PlaylistManager: ObservableObject {
         return wrap && !self.tracks.isEmpty ? 0 : nil
     }
 
-    // MARK: - Automix
-
-    /// The index `advanceAfterTrackFinished` would play, without changing anything. Nil after the last track with
-    /// Repeat off, and at the end of a shuffle order (Repeat then reshuffles at random).
-    func nextTrackIndex() -> Int? {
-        guard !self.tracks.isEmpty else { return nil }
-        guard self.shuffleEnabled else { return self.sequentialNextIndex(wrap: self.repeatEnabled) }
-        let position = self.shuffleCurrentIndex + 1
-        return position < self.shuffledIndices.count ? self.shuffledIndices[position] : nil
-    }
-
-    /// Appends the continuation's pick, marked `AUTO`. With Shuffle on it goes right after the current position in
-    /// the shuffle order, so it plays next and the played part of the order is kept (no reshuffle).
-    func appendAutoTrack(_ track: Track) {
-        self.tracks.append(track)
-        self.autoTrackIDs.insert(track.id)
-        if self.shuffleEnabled {
-            if self.shuffledIndices.isEmpty {
-                self.generateShuffledIndices()
-            } else {
-                self.shuffledIndices.insert(self.tracks.count - 1, at: min(self.shuffleCurrentIndex + 1, self.shuffledIndices.count))
-            }
-        }
-        self.persistState()
-    }
-
-    /// The Automix transport switch: `index` is now playing, already loaded on the incoming deck.
-    func advanceToIncoming(index: Int) {
-        guard index >= 0, index < self.tracks.count else { return }
-        self.playRequestGeneration += 1
-        self.currentIndex = index
-        if self.shuffleEnabled, let position = self.shuffledIndices.firstIndex(of: index) {
-            self.shuffleCurrentIndex = position
-        }
-        self.persistState()
-    }
-
-    private func recordRemovedAuto(_ removed: [Track]) {
-        for track in removed where self.autoTrackIDs.remove(track.id) != nil {
-            if let url = track.url {
-                self.removedAutoURLs.insert(url)
-            }
-        }
-    }
-
     private func generateShuffledIndices() {
         // Generate a shuffled list of indices, ensuring current track is first
         var indices = Array(0 ..< self.tracks.count)
@@ -990,6 +945,53 @@ class PlaylistManager: ObservableObject {
                     self.insertTracks(tracks, before: nextID)
                 }
                 self.importsInProgress -= 1
+            }
+        }
+    }
+}
+
+// MARK: - Automix
+
+extension PlaylistManager {
+    /// The index `advanceAfterTrackFinished` would play, without changing anything. Nil after the last track with
+    /// Repeat off, and at the end of a shuffle order (Repeat then reshuffles at random).
+    func nextTrackIndex() -> Int? {
+        guard !self.tracks.isEmpty else { return nil }
+        guard self.shuffleEnabled else { return self.sequentialNextIndex(wrap: self.repeatEnabled) }
+        let position = self.shuffleCurrentIndex + 1
+        return position < self.shuffledIndices.count ? self.shuffledIndices[position] : nil
+    }
+
+    /// Appends the continuation's pick, marked `AUTO`. With Shuffle on it goes right after the current position in
+    /// the shuffle order, so it plays next and the played part of the order is kept (no reshuffle).
+    func appendAutoTrack(_ track: Track) {
+        self.tracks.append(track)
+        self.autoTrackIDs.insert(track.id)
+        if self.shuffleEnabled {
+            if self.shuffledIndices.isEmpty {
+                self.generateShuffledIndices()
+            } else {
+                self.shuffledIndices.insert(self.tracks.count - 1, at: min(self.shuffleCurrentIndex + 1, self.shuffledIndices.count))
+            }
+        }
+        self.persistState()
+    }
+
+    /// The Automix transport switch: `index` is now playing, already loaded on the incoming deck.
+    func advanceToIncoming(index: Int) {
+        guard index >= 0, index < self.tracks.count else { return }
+        self.playRequestGeneration += 1
+        self.currentIndex = index
+        if self.shuffleEnabled, let position = self.shuffledIndices.firstIndex(of: index) {
+            self.shuffleCurrentIndex = position
+        }
+        self.persistState()
+    }
+
+    private func recordRemovedAuto(_ removed: [Track]) {
+        for track in removed where self.autoTrackIDs.remove(track.id) != nil {
+            if let url = track.url {
+                self.removedAutoURLs.insert(url)
             }
         }
     }

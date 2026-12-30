@@ -26,9 +26,9 @@ final class RehearsalPlanTests: XCTestCase {
         let grid = try XCTUnwrap(MixGrid(segments: [RekordboxBeat(start: 0, bpm: 124, meter: "4/4", beat: 1)], duration: 400))
         let caption = RehearsalPlan.caption(
             index: 3, count: 19,
-            a: Track(title: "A", artist: "X"), b: Track(title: "B", artist: "Y"),
-            plan: self.plan(.beatmatched(rate: 1, transition: .bassSwap), out: 216.8),
-            aGrid: grid, aKey: "8A", bKey: "9A", aBPM: 124, bBPM: 125.5
+            a: .init(track: Track(title: "A", artist: "X"), key: "8A", bpm: 124),
+            b: .init(track: Track(title: "B", artist: "Y"), key: "9A", bpm: 125.5),
+            plan: self.plan(.beatmatched(rate: 1, transition: .bassSwap), out: 216.8), aGrid: grid
         )
         XCTAssertEqual(caption, "3/19  A → B  out bar 113 · 8A → 9A (+1) · 124.0 → 125.5 (+1.2%) · Bass Swap 32 bars")
     }
@@ -36,9 +36,9 @@ final class RehearsalPlanTests: XCTestCase {
     func testCrossfadeCaptionWithoutData() {
         let caption = RehearsalPlan.caption(
             index: 1, count: 2,
-            a: Track(title: "A", artist: "X"), b: Track(title: "B", artist: "Y"),
-            plan: self.plan(.crossfade, out: 194, length: 6, bars: 0),
-            aGrid: nil, aKey: nil, bKey: nil, aBPM: nil, bBPM: nil
+            a: .init(track: Track(title: "A", artist: "X"), key: nil, bpm: nil),
+            b: .init(track: Track(title: "B", artist: "Y"), key: nil, bpm: nil),
+            plan: self.plan(.crossfade, out: 194, length: 6, bars: 0), aGrid: nil
         )
         XCTAssertEqual(caption, "1/2  A → B  out 3:14 · Crossfade 6 s")
     }

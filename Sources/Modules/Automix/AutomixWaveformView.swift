@@ -27,12 +27,19 @@ final class AutomixWaveformView: AutomixDisplayView {
     /// 1 when a mix has just ended and its next track still sits in the lower lane, 0 once that has moved up.
     private(set) var laneShift: CGFloat = 0
     /// How the playing track came in, for the fade behind the playhead.
-    private var entry: (trackID: UUID, start: Double, end: Double, cut: Double)?
+    private var entry: Entry?
     private var glide: (from: Double, start: TimeInterval)?
     private var laneMoveStart: TimeInterval?
     private var isVisible = false
     private var titles: [Side: String] = [:]
     private(set) var drawn: Drawn?
+
+    private struct Entry {
+        let trackID: UUID
+        let start: Double
+        let end: Double
+        let cut: Double
+    }
 
     /// What the picture on screen was drawn from.
     struct Drawn: Equatable {
@@ -133,9 +140,9 @@ final class AutomixWaveformView: AutomixDisplayView {
                 self.laneMoveStart = time
                 let start = last.status.plan?.incomingStart ?? 0
                 // Next or a seek can end the mix early: from there on the track plays at full level.
-                self.entry = (
-                    next.trackID, start, last.fileTime(.next, mixTime: last.mixLength) ?? start,
-                    last.fileTime(.next, mixTime: last.mixTime) ?? start
+                self.entry = Entry(
+                    trackID: next.trackID, start: start, end: last.fileTime(.next, mixTime: last.mixLength) ?? start,
+                    cut: last.fileTime(.next, mixTime: last.mixTime) ?? start
                 )
             }
             // The zoom follows the approaching mix by itself; a jump is a new plan, a seek or the end of a mix.

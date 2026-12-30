@@ -26,16 +26,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         XCTAssertEqual(root.lastCompletedScanAt, Date(timeIntervalSince1970: 200))
 
         let track = try XCTUnwrap(try context.fetch(FetchDescriptor<LibraryTrack>()).first)
-        self.assertTrackFields(
-            id: track.id, rootID: track.rootID, relativePath: track.relativePath,
-            schemaVersion: track.schemaVersion, title: track.title, artist: track.artist, album: track.album,
-            albumArtist: track.albumArtist, genre: track.genre, year: track.year, trackNumber: track.trackNumber,
-            duration: track.duration, fileSize: track.fileSize, contentModifiedAt: track.contentModifiedAt,
-            contentFingerprint: track.contentFingerprint, bitrate: track.bitrate, bitrateIsDerived: track.bitrateIsDerived,
-            sampleRate: track.sampleRate, channels: track.channels, codec: track.codec, bpm: track.bpm,
-            musicalKey: track.musicalKey, comment: track.comment, dateAdded: track.dateAdded,
-            lastPlayedAt: track.lastPlayedAt, playCount: track.playCount, rating: track.rating, isMissing: track.isMissing
-        )
+        self.assertTrackFields(track)
         XCTAssertEqual(track.schemaVersion, 6)
     }
 
@@ -162,16 +153,7 @@ final class LibrarySchemaMigrationTests: XCTestCase {
             let track = try XCTUnwrap(tracks.first)
             XCTAssertEqual(track.schemaVersion, 7)
             XCTAssertNil(track.testOnlyField)
-            self.assertTrackFields(
-                id: track.id, rootID: track.rootID, relativePath: track.relativePath,
-                schemaVersion: 1, title: track.title, artist: track.artist, album: track.album,
-                albumArtist: track.albumArtist, genre: track.genre, year: track.year, trackNumber: track.trackNumber,
-                duration: track.duration, fileSize: track.fileSize, contentModifiedAt: track.contentModifiedAt,
-                contentFingerprint: track.contentFingerprint, bitrate: track.bitrate, bitrateIsDerived: track.bitrateIsDerived,
-                sampleRate: track.sampleRate, channels: track.channels, codec: track.codec, bpm: track.bpm,
-                musicalKey: track.musicalKey, comment: track.comment, dateAdded: track.dateAdded,
-                lastPlayedAt: track.lastPlayedAt, playCount: track.playCount, rating: track.rating, isMissing: track.isMissing
-            )
+            self.assertTrackFields(track)
             XCTAssertEqual(try context.fetchCount(FetchDescriptor<LibraryTestSchemaV7.LibraryRoot>()), 1)
         }
     }
@@ -413,40 +395,67 @@ final class LibrarySchemaMigrationTests: XCTestCase {
         return track
     }
 
-    private func assertTrackFields(
-        id: UUID, rootID: UUID, relativePath: String, schemaVersion _: Int, title: String, artist: String,
-        album: String, albumArtist: String, genre: String?, year: Int?, trackNumber: Int?, duration: Double,
-        fileSize: Int64, contentModifiedAt: Date, contentFingerprint: Data?, bitrate: Int, bitrateIsDerived: Bool,
-        sampleRate: Int, channels: Int, codec: String, bpm: Double?, musicalKey: String?, comment: String?,
-        dateAdded: Date, lastPlayedAt: Date?, playCount: Int, rating: Int, isMissing: Bool,
-        file: StaticString = #filePath, line: UInt = #line
-    ) {
-        XCTAssertEqual(id, self.trackID, file: file, line: line)
-        XCTAssertEqual(rootID, self.rootID, file: file, line: line)
-        XCTAssertEqual(relativePath, "Techno/a.mp3", file: file, line: line)
-        XCTAssertEqual(title, "Song", file: file, line: line)
-        XCTAssertEqual(artist, "Artist", file: file, line: line)
-        XCTAssertEqual(album, "Album", file: file, line: line)
-        XCTAssertEqual(albumArtist, "Album Artist", file: file, line: line)
-        XCTAssertEqual(genre, "Techno", file: file, line: line)
-        XCTAssertEqual(year, 2024, file: file, line: line)
-        XCTAssertEqual(trackNumber, 3, file: file, line: line)
-        XCTAssertEqual(duration, 200.5, file: file, line: line)
-        XCTAssertEqual(fileSize, 12345, file: file, line: line)
-        XCTAssertEqual(contentModifiedAt, Date(timeIntervalSince1970: 300), file: file, line: line)
-        XCTAssertEqual(contentFingerprint, Data([9, 9]), file: file, line: line)
-        XCTAssertEqual(bitrate, 320_000, file: file, line: line)
-        XCTAssertTrue(bitrateIsDerived, file: file, line: line)
-        XCTAssertEqual(sampleRate, 44100, file: file, line: line)
-        XCTAssertEqual(channels, 2, file: file, line: line)
-        XCTAssertEqual(codec, "mp3", file: file, line: line)
-        XCTAssertEqual(bpm, 130, file: file, line: line)
-        XCTAssertEqual(musicalKey, "Am", file: file, line: line)
-        XCTAssertEqual(comment, "Comment", file: file, line: line)
-        XCTAssertEqual(dateAdded, Date(timeIntervalSince1970: 400), file: file, line: line)
-        XCTAssertEqual(lastPlayedAt, Date(timeIntervalSince1970: 500), file: file, line: line)
-        XCTAssertEqual(playCount, 7, file: file, line: line)
-        XCTAssertEqual(rating, 4, file: file, line: line)
-        XCTAssertTrue(isMissing, file: file, line: line)
+    private func assertTrackFields(_ track: some TrackFields, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(track.id, self.trackID, file: file, line: line)
+        XCTAssertEqual(track.rootID, self.rootID, file: file, line: line)
+        XCTAssertEqual(track.relativePath, "Techno/a.mp3", file: file, line: line)
+        XCTAssertEqual(track.title, "Song", file: file, line: line)
+        XCTAssertEqual(track.artist, "Artist", file: file, line: line)
+        XCTAssertEqual(track.album, "Album", file: file, line: line)
+        XCTAssertEqual(track.albumArtist, "Album Artist", file: file, line: line)
+        XCTAssertEqual(track.genre, "Techno", file: file, line: line)
+        XCTAssertEqual(track.year, 2024, file: file, line: line)
+        XCTAssertEqual(track.trackNumber, 3, file: file, line: line)
+        XCTAssertEqual(track.duration, 200.5, file: file, line: line)
+        XCTAssertEqual(track.fileSize, 12345, file: file, line: line)
+        XCTAssertEqual(track.contentModifiedAt, Date(timeIntervalSince1970: 300), file: file, line: line)
+        XCTAssertEqual(track.contentFingerprint, Data([9, 9]), file: file, line: line)
+        XCTAssertEqual(track.bitrate, 320_000, file: file, line: line)
+        XCTAssertTrue(track.bitrateIsDerived, file: file, line: line)
+        XCTAssertEqual(track.sampleRate, 44100, file: file, line: line)
+        XCTAssertEqual(track.channels, 2, file: file, line: line)
+        XCTAssertEqual(track.codec, "mp3", file: file, line: line)
+        XCTAssertEqual(track.bpm, 130, file: file, line: line)
+        XCTAssertEqual(track.musicalKey, "Am", file: file, line: line)
+        XCTAssertEqual(track.comment, "Comment", file: file, line: line)
+        XCTAssertEqual(track.dateAdded, Date(timeIntervalSince1970: 400), file: file, line: line)
+        XCTAssertEqual(track.lastPlayedAt, Date(timeIntervalSince1970: 500), file: file, line: line)
+        XCTAssertEqual(track.playCount, 7, file: file, line: line)
+        XCTAssertEqual(track.rating, 4, file: file, line: line)
+        XCTAssertTrue(track.isMissing, file: file, line: line)
     }
 }
+
+/// The fields every schema since V1 has.
+private protocol TrackFields {
+    var id: UUID { get }
+    var rootID: UUID { get }
+    var relativePath: String { get }
+    var title: String { get }
+    var artist: String { get }
+    var album: String { get }
+    var albumArtist: String { get }
+    var genre: String? { get }
+    var year: Int? { get }
+    var trackNumber: Int? { get }
+    var duration: Double { get }
+    var fileSize: Int64 { get }
+    var contentModifiedAt: Date { get }
+    var contentFingerprint: Data? { get }
+    var bitrate: Int { get }
+    var bitrateIsDerived: Bool { get }
+    var sampleRate: Int { get }
+    var channels: Int { get }
+    var codec: String { get }
+    var bpm: Double? { get }
+    var musicalKey: String? { get }
+    var comment: String? { get }
+    var dateAdded: Date { get }
+    var lastPlayedAt: Date? { get }
+    var playCount: Int { get }
+    var rating: Int { get }
+    var isMissing: Bool { get }
+}
+
+extension LibraryTrack: TrackFields {}
+extension LibraryTestSchemaV7.LibraryTrack: TrackFields {}
