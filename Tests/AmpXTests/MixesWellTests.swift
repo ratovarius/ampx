@@ -72,6 +72,26 @@ final class MixesWellTests: XCTestCase {
         XCTAssertEqual(result.chapter.first { $0.row.title == "double" }?.tags, ["SAME KEY", "±0%", "2×"])
     }
 
+    func testOtherVersionsOfTheReferenceAreLeftOut() {
+        let reference = self.row("Song", bpm: 128, camelot: "8A")
+        let rows = [
+            self.row("Song (Remix)", bpm: 128, camelot: "8A"),
+            self.row("Other", bpm: 128, camelot: "8A"),
+            self.row("Song (Dub)", bpm: 64, camelot: "8A"),
+        ]
+        let result = MixesWell.matches(reference: reference, tempo: 128, rows: rows)
+        XCTAssertEqual(result.matches.map(\.row.title), ["Other"])
+        XCTAssertEqual(result.chapter, [])
+    }
+
+    func testThePickIsNotAnotherVersionOfTheReference() {
+        let reference = self.row("Song", bpm: 128, camelot: "8A")
+        let remix = self.row("Song (Remix)", bpm: 128, camelot: "8A")
+        let other = self.row("Other", bpm: 131, camelot: "8A")
+        XCTAssertEqual(MixesWell.nextPick(reference: reference, tempo: 128, pool: [remix, other], excluded: [])?.title, "Other")
+        XCTAssertNil(MixesWell.nextPick(reference: reference, tempo: 128, pool: [remix], excluded: []))
+    }
+
     func testExclusions() {
         let reference = self.row("ref", bpm: 128, camelot: "8A")
         let rows = [
