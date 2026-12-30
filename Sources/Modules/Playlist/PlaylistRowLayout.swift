@@ -45,6 +45,15 @@ enum PlaylistRowLayout {
         min(max(Int((y / self.rowHeight).rounded()), 0), count)
     }
 
+    /// How fast a drag held at `y` scrolls the rows, in points per second: negative toward the top, 0 away from the edges.
+    static func dragScrollSpeed(y: CGFloat, viewport: CGFloat) -> CGFloat {
+        let zone = min(24, viewport / 4)
+        let fromEdge = max(0, min(y, viewport - y))
+        guard zone > 0, fromEdge <= zone else { return 0 }
+        let speed = 600 - 540 * fromEdge / zone
+        return y < viewport / 2 ? -speed : speed
+    }
+
     static func rowRect(index: Int, width: CGFloat) -> CGRect {
         CGRect(
             x: 0,

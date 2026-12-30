@@ -219,9 +219,9 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.rowsView.scrollOffset = offset
     }
 
-    /// Follows the playing track like Winamp: scrolls only when its row is not fully visible.
+    /// Follows the playing track like Winamp: scrolls only when its row is not fully visible, and never during a drag.
     private func revealPlayingRow(_ index: Int) {
-        guard let offset = PlaylistRowLayout.revealOffset(
+        guard !self.rowsView.isDragging, let offset = PlaylistRowLayout.revealOffset(
             forRow: index,
             offset: self.scrollbar.offset,
             viewport: self.rowViewportHeight,
