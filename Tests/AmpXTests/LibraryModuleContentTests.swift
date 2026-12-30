@@ -264,6 +264,18 @@ final class LibraryModuleContentTests: XCTestCase {
         XCTAssertEqual(content.table.rows.count, 4)
     }
 
+    /// The reopened window counts as visible only a moment later.
+    func testShowAfterClosingTheWindow() async throws {
+        let (content, controller, _) = try await self.readyContent()
+        content.windowDidClose()
+        let url = try self.folder("DJ").appendingPathComponent("b.mp3")
+        await content.show(url)
+        XCTAssertEqual(content.table.selection.ids.count, 1)
+        let id = try XCTUnwrap(content.table.selection.ids.first)
+        XCTAssertEqual(content.table.rows.first { $0.id == id }?.url.lastPathComponent, "b.mp3")
+        await controller.stop()
+    }
+
     func testShowClosesTheReport() async {
         let content = await self.mixingContent()
         content.reportView.isHidden = false

@@ -23,6 +23,7 @@ final class PlaylistModuleContent: AmpXModuleContent {
     private let keyboardAdapter: PlaylistKeyboardAdapter
     let listOptionsMenu: PlaylistListOptionsMenu
     private let rowsView: PlaylistRowsView
+    private var followedTrackID: UUID?
     let emptyView: PlaylistEmptyView
     private let footerView: PlaylistFooterView
     private let scrollbar: AmpXScrollbar
@@ -224,8 +225,12 @@ final class PlaylistModuleContent: AmpXModuleContent {
         self.rowsView.scrollOffset = offset
     }
 
-    /// Follows the playing track like Winamp: scrolls only when its row is not fully visible, and never during a drag.
+    /// Follows the playing track like Winamp: scrolls only when another track plays and its row is not fully visible,
+    /// and never during a drag.
     private func revealPlayingRow(_ index: Int) {
+        let id = self.manager.tracks.indices.contains(index) ? self.manager.tracks[index].id : nil
+        guard id != self.followedTrackID else { return }
+        self.followedTrackID = id
         guard !self.rowsView.isDragging, let offset = PlaylistRowLayout.revealOffset(
             forRow: index,
             offset: self.scrollbar.offset,

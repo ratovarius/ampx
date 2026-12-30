@@ -697,6 +697,10 @@ final class LibraryModuleContent: AmpXModuleContent {
 
     /// Selects the file's track and scrolls to it, without the filters when they hide it.
     func show(_ url: URL) async {
+        if self.model == nil, let state = self.controller?.state {
+            // A window that just opened counts as visible only a moment later.
+            self.controllerStateChanged(state)
+        }
         let path = Self.path(url)
         guard let model = self.model, let id = await model.allRows().first(where: { Self.path($0.url) == path })?.id else { return }
         await model.waitForRefresh()
