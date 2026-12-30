@@ -1,7 +1,7 @@
 # Lights: follow rekordbox
 
 **Date:** 2026-12-29
-**Status:** Approved by the user on 2026-12-29, with the mockup. Items marked *(my call)* were in the approved draft but not discussed.
+**Status:** Built on 2026-12-30. Not tried yet: the final build with an XDJ-RX (see "Checks still open"). Approved by the user on 2026-12-29, with the mockup. Items marked *(my call)* were in the approved draft but not discussed.
 **Builds on:** [Lights over MIDI](./2026-12-24-lights-midi-design.md), [Richer looks](./2026-12-28-lights-looks-design.md), [Automix window](./2026-12-22-automix-window-design.md)
 
 ## Intent
@@ -141,6 +141,25 @@ The user was happy with the lights on 2026-12-29. **Not seen in the logs:** unpl
 **Changed with the user:** Drop A's swings start 1½ beats early, to arrive on the kick. In a pause AmpX holds the new notes 73 and 74, which stop MH2's dots and MH1's shake. Both need the project `Lightkey Looks early swings.lightkeyproj`.
 
 **Lightkey's beat source must be AmpX** (beat indicator > External > AmpX). In the first filmed run it wasn't: Lightkey ran at its own 135 BPM under a 143 BPM track, also in the pause, and the lights looked late and slow. Check this first when the lights seem out of time.
+
+### The final build, without a controller (2026-12-30)
+
+The real tap on a very quiet test song (about −46 dB), played to a virtual sound device by AmpX's test program:
+
+| What happened | What AmpX did |
+|---|---|
+| The song starts | Follows it 1.5 s after the first sound arrived; the tap itself took 2.7 s to start |
+| The device disappears | Paused after 1.1 s |
+| The device comes back and plays | Follows again after 2.6 s, at the right place |
+| Pause, then on | Paused after 0.4 s, follows again after 1.7 s |
+
+- A tap sends buffers all the time, also from a silent rekordbox. 2 s without any means it is dead, and AmpX makes a new one.
+- The tap doesn't use Core Audio's auto-start key: with it, starting can wait for ever for the first sound.
+- A process without a run loop, like the service, finds a program again after it quit and restarted.
+
+### Checks still open
+
+With the XDJ-RX: unplug it for 10 s while a track plays; Master Tempo off at +4%; quit and reopen rekordbox while a track plays. No crackle in ten minutes with the window open.
 
 ## Checks
 
