@@ -2,8 +2,8 @@ name: Release
 
 # Publish a GitHub Release when a merge to main carries a MARKETING_VERSION
 # that does not already have a tag. Version bumps stay in the Xcode project;
-# this workflow builds the DMG and writes the notes from commits since the
-# previous tag. A push that does not change the version is a no-op.
+# this workflow builds the DMG and takes the notes from that version's section
+# of CHANGELOG.md. A push that does not change the version is a no-op.
 on:
   push:
     branches:
@@ -58,6 +58,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Before the build, so a version missing from CHANGELOG.md fails at once.
+      - name: Write the release notes
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: ./scripts/release-notes.sh "$VERSION" > "${RUNNER_TEMP}/release-notes.md"
+
       - name: Build DMG
         run: ./scripts/create-dmg.sh "${{ needs.plan.outputs.version }}"
 
@@ -66,26 +72,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          notes="${RUNNER_TEMP}/release-notes.md"
-          gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            "/repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-            -f "tag_name=v${VERSION}" \
-            -f "target_commitish=${GITHUB_SHA}" \
-            --jq .body > "$notes"
-          cat >> "$notes" <<EOF
-
-          ### Install
-          1. Open \`AmpX-${VERSION}.dmg\`
-          2. Drag AmpX to Applications
-          3. First launch: Control-click → **Open** (or System Settings → Privacy & Security → **Open Anyway**) — ad-hoc signed, not notarized
-
-          Requires **macOS 26.0+**.
-          EOF
           gh release create "v${VERSION}" \
             "release/AmpX-${VERSION}.dmg" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "AmpX ${VERSION}" \
-            --notes-file "$notes"
+            --notes-file "${RUNNER_TEMP}/release-notes.md"
