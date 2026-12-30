@@ -24,12 +24,17 @@ final class AmpXButton: AmpXControlView {
         didSet { needsDisplay = true }
     }
 
+    /// Reports `isActive` as an on/off state to assistive tools.
+    var isToggle = false {
+        didSet { setAccessibilityRole(self.isToggle ? .checkBox : .button) }
+    }
+
     var showsActiveIndicator = false {
         didSet { needsDisplay = true }
     }
 
-    /// Active state is shown as a depressed face. Unused by the Midnight Hardware keys, which keep
-    /// transient presses and persistent state (green glyph or lamp) separate.
+    /// Active state is shown as a depressed face with green ink, for the chosen key of a group. Switches keep
+    /// transient presses and persistent state (green glyph or lamp) separate instead.
     var showsActiveFace = false {
         didSet { needsDisplay = true }
     }
@@ -69,8 +74,7 @@ final class AmpXButton: AmpXControlView {
     /// Shared key label weight; size is `AmpXMetrics.keyLabelFontSize`.
     static let keyLabelWeight: NSFont.Weight = .medium
 
-    /// Pressed ink sinks this far, so the key reads as travelling without inverting its bevel.
-    static let pressedInkOffset: CGFloat = 0.5
+    nonisolated static let pressedInkOffset: CGFloat = 1
 
     func applyKeyLabelStyle() {
         self.labelFontSize = AmpXMetrics.keyLabelFontSize
@@ -85,6 +89,7 @@ final class AmpXButton: AmpXControlView {
 
     override init(skin: any AmpXSkin) {
         super.init(skin: skin)
+        setAccessibilityElement(true)
         setAccessibilityRole(.button)
     }
 
@@ -152,7 +157,8 @@ final class AmpXButton: AmpXControlView {
         }
 
         context.saveGState()
-        if faceStyle.isPressed {
+        // A chosen key keeps its label level with its neighbours.
+        if self.isPressed {
             context.translateBy(x: 0, y: Self.pressedInkOffset)
         }
         if self.label != nil {
@@ -174,7 +180,8 @@ final class AmpXButton: AmpXControlView {
 
     private func drawLabel(in context: CGContext) {
         let font = self.labelFont
-        let color = isEnabled ? self.inkColor : self.dimInkColor
+        let isChosen = self.showsActiveFace && self.displaysActive
+        let color = !isEnabled ? self.dimInkColor : isChosen ? skin.green : self.inkColor
         let rect = self.labelRect
         let lineHeight = font.ascender - font.descender
         for (index, line) in self.labelLines.enumerated() {
@@ -189,7 +196,6 @@ final class AmpXButton: AmpXControlView {
         }
     }
 
-    /// Every toggle lamp is the same 8 × 8 pt rounded square; only its core changes with state.
     private func drawIndicator(in context: CGContext) {
         let size = AmpXMetrics.keyLampSize
         let lamp = self.indicatorRect ?? CGRect(
@@ -198,19 +204,7 @@ final class AmpXButton: AmpXControlView {
             width: size.width,
             height: size.height
         )
-        func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor {
-            NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1).cgColor
-        }
-        let on = self.displaysActive
-        context.addPath(CGPath(roundedRect: lamp, cornerWidth: 2, cornerHeight: 2, transform: nil))
-        context.setFillColor(color(5, 13, 10))
-        context.fillPath()
-        let core = lamp.insetBy(dx: 1, dy: 1)
-        context.addPath(CGPath(roundedRect: core, cornerWidth: 1, cornerHeight: 1, transform: nil))
-        context.setFillColor(on ? color(71, 240, 51) : color(41, 55, 70))
-        context.fillPath()
-        context.setFillColor(on ? color(158, 255, 133) : color(69, 83, 103))
-        context.fill(CGRect(x: lamp.minX + 1.5, y: lamp.minY + 1.5, width: lamp.width - 3, height: 0.5))
+        (self.displaysActive ? AmpXLamp.on : .off).draw(in: lamp, context: context)
     }
 
     private func measuredWidth(of text: String) -> CGFloat {
@@ -254,6 +248,10 @@ final class AmpXButton: AmpXControlView {
 
     override func accessibilityLabel() -> String? {
         self.accessibilityTitle ?? self.label ?? super.accessibilityLabel()
+    }
+
+    override func accessibilityValue() -> Any? {
+        self.isToggle ? self.isActive : super.accessibilityValue()
     }
 
     override func accessibilityPerformPress() -> Bool {

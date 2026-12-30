@@ -5,7 +5,7 @@ enum AmpXFaceStyle {
     /// Midnight Hardware key face shared by every button and handle; glyphs use `faceInk`.
     case normal
     case hovered
-    /// Transient mechanical press; the bevel stays raised and the ink sinks 0.5 pt.
+    /// Transient mechanical press; the bevel reverses and the ink sinks 1 pt.
     case pressed
     /// Orange menu button; glyphs stay light (`text`).
     case menu
@@ -36,18 +36,22 @@ enum AmpXFaceStyle {
 }
 
 enum AmpXThumbMaterial {
-    /// Handle travelling horizontally: three vertical grip cuts (volume, balance, seek).
+    /// Slotted cap travelling horizontally (volume, balance).
+    case cap
+    /// Slotted cap travelling vertically (EQ bands).
+    case levelCap
+    /// Handle travelling horizontally: three vertical grip cuts.
     case steel
-    /// Handle travelling vertically: three horizontal grip cuts (EQ bands).
+    /// Seek handle: `steel` with engraved cuts.
+    case engraved
+    /// Scrollbar handle: three engraved horizontal grip cuts.
     case steelLevel
     /// Seek handle; same hardware as `steel`.
     case gold
-    /// Playlist scrollbar handle; same hardware as `steelLevel`.
-    case goldTab
 
     /// Grip cuts run across the travel axis.
     var travelsVertically: Bool {
-        self == .steelLevel || self == .goldTab
+        self == .levelCap || self == .steelLevel
     }
 }
 

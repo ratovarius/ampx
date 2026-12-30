@@ -33,7 +33,7 @@ final class AmpXPlaylistResizeHandleTests: XCTestCase {
 
     func testBottomStripAndCornerGripResolveToResizeHandle() throws {
         let coordinator = self.makeCoordinator()
-        let (module, _) = try self.playlist(coordinator)
+        let (module, content) = try self.playlist(coordinator)
         let bottom = module.bounds.maxY
 
         for point in [
@@ -45,7 +45,12 @@ final class AmpXPlaylistResizeHandleTests: XCTestCase {
         }
 
         // Footer controls above the strip keep their hit areas.
-        let footerButtonPoint = CGPoint(x: 40, y: bottom - 30)
+        let footer = try XCTUnwrap(content.subviews.compactMap { $0 as? PlaylistFooterView }.first)
+        let add = AmpXMetrics.playlistFooterButtons[0].rect
+        let footerButtonPoint = footer.convert(CGPoint(x: add.midX, y: add.midY), to: module)
+        let grip = content.resizeHandle.gripRect
+        let gripCenter = content.resizeHandle.convert(CGPoint(x: grip.midX, y: grip.midY), to: module)
+        XCTAssertTrue(try self.hit(module, at: gripCenter) is PlaylistResizeHandleView)
         XCTAssertTrue(try self.hit(module, at: footerButtonPoint) is AmpXButton)
         XCTAssertEqual(PlaylistResizeHandleView.resizeCursor, NSCursor.frameResize(position: .bottom, directions: .all))
     }

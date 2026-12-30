@@ -5,7 +5,6 @@ import Foundation
 import MediaPlayer
 import os
 import QuartzCore
-import UniformTypeIdentifiers
 
 private let audioLogger = Logger(subsystem: "com.ampx.macos", category: "AudioEngine")
 
@@ -18,11 +17,18 @@ final class PlaybackClock: ObservableObject {
     @Published var currentTime: TimeInterval = 0
 }
 
+/// Members without `private` that nothing else should touch are for `AudioPlayer+Automix` and `AudioPlayer+Equalizer`.
 @MainActor
 class AudioPlayer: NSObject, ObservableObject {
     static let shared = AudioPlayer()
 
-    @Published var isPlaying = false
+    @Published private(set) var isPaused = false
+    @Published var isPlaying = false {
+        didSet {
+            if self.isPlaying { self.isPaused = false } else { self.clockAnchor = nil }
+        }
+    }
+
     /// Playback position lives on a dedicated observable so its ~10 Hz updates re-render
     /// only the time readouts that observe `playbackClock`, not every view that observes
     /// the player. `currentTime` forwards to it so existing call sites are unchanged.
@@ -44,38 +50,95 @@ class AudioPlayer: NSObject, ObservableObject {
     @Published var eqEnabled: Bool = true
     @Published var eqAutoEnabled: Bool = false
     /// Bumps whenever the stored preset list changes, so EQ views re-read `eqPresets()`.
-    @Published private(set) var eqPresetsRevision = 0
+    @Published var eqPresetsRevision = 0
     @Published private(set) var engineIsRunning = false
     /// Volume normalization (ReplayGain). Off by default; opt in via `setVolumeNormalizationEnabled`.
     @Published var volumeNormalizationEnabled = false
     /// Prefer album gain over track gain when both ReplayGain tags are present.
     @Published var volumeNormalizationPreferAlbum = false
     /// ReplayGain tags read from the current track (empty when none / not yet read).
-    @Published private(set) var currentReplayGain = ReplayGain()
-    private var manualPreampValue: Float = 0
-    /// Linear gain applied to the player node for normalization (1.0 = no change).
-    private nonisolated(unsafe) var normalizationLinearGain: Float = 1.0
+    @Published var currentReplayGain = ReplayGain()
+    var manualPreampValue: Float = 0
+    /// Each deck's level; the live deck's ReplayGain is also `currentReplayGain`.
+    var deckLevels = [DeckLevel(), DeckLevel()]
+    /// Automix's levels replace ReplayGain (better mixes spec § Loudness).
+    private var automixLevels = false
+    /// rekordbox's level for a file, from the library.
+    var rekordboxLevel: @MainActor @Sendable (URL) async -> RekordboxLevel? = { _ in nil }
+    /// MainActor mirror of the graph's live deck, switched once per Automix transition.
+    var liveDeckIndex = 0
+    /// The track loaded on each deck, so a late ReplayGain read never lands on a deck that moved on.
+    var deckTrackIDs: [UUID?] = [nil, nil]
+    /// The transition token that loaded each deck (nil for `loadTrack`): one track can be prepared twice in a row,
+    /// and a late cleanup or switch of the first preparation must leave the second alone.
+    var deckPreparations: [UUID?] = [nil, nil]
 
-    private nonisolated(unsafe) var audioGraph: AudioGraph?
+    // MARK: Automix transitions (DJ mode spec Revision 2 § Clock, completion and transport)
+
+    /// True from A's mix-out until the blend ends: Next then completes the transition instead of skipping.
+    @Published var isBlending = false
+    /// The live deck's tempo rate (1 = original); MainActor mirror for the Automix coordinator.
+    var liveRate: Double = 1
+    /// Fires once per transition, at the transport switch, with the incoming track.
+    var onAutomixTrackChanged: (@MainActor @Sendable (Track) -> Void)?
+    /// Fires when a seek, a load, a stop or a pause before the mix-out drops a prepared or armed transition.
+    var onTransitionCancelled: (@MainActor @Sendable () -> Void)?
+    // The unsafe properties below are safe because only `audioQueue`, a serial queue, reads and writes them.
+
+    /// The transition being prepared, armed or blended.
+    nonisolated(unsafe) var transition: ActiveTransition?
+    nonisolated(unsafe) var blendTimer: DispatchSourceTimer?
+    /// Set at the transport switch: the incoming deck's completion then behaves as the live deck's.
+    nonisolated(unsafe) var liveTransitionToken: UUID?
+    nonisolated(unsafe) var liveTransitionGeneration = 0
+    /// Tests drive the blend with `testing_tick(outgoingFileTime:)` instead of the 10 ms ticker. Safe: they set it
+    /// before the first transition and never change it.
+    nonisolated(unsafe) var testing_manualBlendTicks = false
+
+    nonisolated(unsafe) var audioGraph: AudioGraph?
     private nonisolated(unsafe) var audioEngine: AVAudioEngine?
-    private nonisolated(unsafe) var playerNode: AVAudioPlayerNode?
-    private nonisolated(unsafe) var audioFile: AVAudioFile?
+    /// Per-deck playback state. Safe: only the serial `audioQueue` reads and writes it.
+    nonisolated(unsafe) var deckStates = [DeckPlayback(), DeckPlayback()]
+
+    /// The live deck's player node (the graph's `source`).
+    private nonisolated var playerNode: AVAudioPlayerNode? {
+        self.audioGraph?.source
+    }
+
+    private nonisolated var liveIndexOnQueue: Int {
+        self.audioGraph?.liveDeckIndex ?? 0
+    }
+
+    private nonisolated var audioFile: AVAudioFile? {
+        get { self.deckStates[self.liveIndexOnQueue].file }
+        set { self.deckStates[self.liveIndexOnQueue].file = newValue }
+    }
+
     /// The AmpX EQ stage of the processing graph (preamp + parametric EQ).
-    private nonisolated(unsafe) var eqEffect: EQAudioEffect?
+    nonisolated(unsafe) var eqEffect: EQAudioEffect?
     private nonisolated(unsafe) var spectrumAnalyzer: FFTSpectrumAnalyzer?
     private nonisolated(unsafe) var spectrumTapInstalled = false
     /// Cached preamp linear gain for spectrum debug logging (tap already includes preamp in the audio path).
-    private nonisolated(unsafe) var spectrumDebugPreampLinear: Float = 1.0
+    nonisolated(unsafe) var spectrumDebugPreampLinear: Float = 1.0
 
     /// Called when scheduled audio reaches the end and auto-advance is enabled.
     var onTrackFinished: (@MainActor @Sendable () -> Void)?
     /// Wired from the app shell for system media keys (`MPRemoteCommandCenter`).
     var onNextTrackRequested: (@MainActor @Sendable () -> Void)?
     var onPreviousTrackRequested: (@MainActor @Sendable () -> Void)?
-    private let eqSettingsStore: EQSettingsStore
+    let eqSettingsStore: EQSettingsStore
     private let remoteCommandController = RemoteCommandController()
     private var timer: Timer?
-    private nonisolated(unsafe) var shouldAutoAdvance = true
+    /// The live deck's position at one host time, for the display; nil until the first reading after a start.
+    var clockAnchor: PlaybackAnchor?
+    /// Whether the live position has been read since playback started or moved to another track.
+    var hasClock: Bool {
+        self.clockAnchor != nil
+    }
+
+    /// The last position shown, which stands while paused.
+    var shownTime: Double?
+    nonisolated(unsafe) var shouldAutoAdvance = true
     private let playStateLock = OSAllocatedUnfairLock()
     private nonisolated(unsafe) var isPlayingInternalStorage = false
     /// Audio-queue state: the node holds a paused position that `resume()` can continue.
@@ -85,13 +148,17 @@ class AudioPlayer: NSObject, ObservableObject {
     /// can re-check it before committing UI state.
     private nonisolated(unsafe) var playbackGenerationStorage = 0
     private nonisolated(unsafe) var loadGeneration = 0
-    /// Absolute file time at the start of the currently scheduled player segment.
+    /// Absolute file time at the start of the live deck's scheduled player segment.
     /// `AVAudioPlayerNode.playerTime.sampleTime` is relative to that segment, so UI
     /// position is `playbackSegmentStartTime + sampleTime/sampleRate`.
-    private nonisolated(unsafe) var playbackSegmentStartTime: TimeInterval = 0
-    private let audioQueue = DispatchQueue(label: "com.ampx.audio", qos: .userInteractive)
+    private nonisolated var playbackSegmentStartTime: TimeInterval {
+        get { self.deckStates[self.liveIndexOnQueue].segmentStart }
+        set { self.deckStates[self.liveIndexOnQueue].segmentStart = newValue }
+    }
 
-    private nonisolated var playbackGeneration: Int {
+    let audioQueue = DispatchQueue(label: "com.ampx.audio", qos: .userInteractive)
+
+    nonisolated var playbackGeneration: Int {
         get {
             self.playStateLock.lock()
             defer { self.playStateLock.unlock() }
@@ -117,13 +184,13 @@ class AudioPlayer: NSObject, ObservableObject {
         }
     }
 
-    private nonisolated func runOnMainActor(_ action: @escaping @MainActor @Sendable () -> Void) {
+    nonisolated func runOnMainActor(_ action: @escaping @MainActor @Sendable () -> Void) {
         Task { @MainActor in
             action()
         }
     }
 
-    private nonisolated func runOnMainActor(weak player: AudioPlayer?, _ action: @escaping @MainActor @Sendable (AudioPlayer) -> Void) {
+    nonisolated func runOnMainActor(weak player: AudioPlayer?, _ action: @escaping @MainActor @Sendable (AudioPlayer) -> Void) {
         Task { @MainActor in
             guard let player else { return }
             action(player)
@@ -153,16 +220,16 @@ class AudioPlayer: NSObject, ObservableObject {
         self.installRemoteCommands = true
         self.eqSettingsStore = EQSettingsStore()
         super.init()
-        self.setupAudioEngine()
+        self.setupAudioEngine(startEngine: true)
         self.restoreEQSettings()
         self.setupRemoteCommands()
     }
 
-    init(installRemoteCommands: Bool, eqSettingsStore: EQSettingsStore = EQSettingsStore()) {
+    init(installRemoteCommands: Bool, startEngine: Bool = true, eqSettingsStore: EQSettingsStore = EQSettingsStore()) {
         self.installRemoteCommands = installRemoteCommands
         self.eqSettingsStore = eqSettingsStore
         super.init()
-        self.setupAudioEngine()
+        self.setupAudioEngine(startEngine: startEngine)
         self.restoreEQSettings()
         if installRemoteCommands {
             self.setupRemoteCommands()
@@ -171,22 +238,22 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private let installRemoteCommands: Bool
 
-    private func setupAudioEngine() {
+    private func setupAudioEngine(startEngine: Bool) {
         var engineStarted = false
         self.audioQueue.sync {
             // The processing pipeline is declared as an ordered effect chain rather than
             // hand-wired here, so future DSP modules are inserted via `AudioGraph`, not by
-            // editing this method. Today the chain is a single stage: the AmpX EQ.
+            // editing this method. Today the chain is a single stage: the AmpX EQ, fed by
+            // the two Automix decks (only the live one plays outside a transition).
             let eqEffect = EQAudioEffect()
-            let graph = AudioGraph()
+            let graph = AudioGraph.twoDeck()
             graph.build(effects: [eqEffect])
 
             self.audioGraph = graph
             self.eqEffect = eqEffect
             self.audioEngine = graph.engine
-            self.playerNode = graph.source
 
-            engineStarted = self.startEngineIfNeeded(graph.engine)
+            engineStarted = startEngine && self.startEngineIfNeeded(graph.engine)
 
             self.installSpectrumTapIfNeeded()
         }
@@ -223,43 +290,6 @@ class AudioPlayer: NSObject, ObservableObject {
         analyzer.installTap(on: graph.tapPoint)
         self.spectrumAnalyzer = analyzer
         self.spectrumTapInstalled = true
-    }
-
-    private func restoreEQSettings() {
-        let settings = self.eqSettingsStore.loadSettings()
-        self.eqBandValues = settings.bandGainsDB.map { $0 / 12 }
-        self.manualPreampValue = settings.preampGainDB / 12
-        self.eqPreampValue = self.manualPreampValue
-        self.eqEnabled = settings.eqEnabled
-        self.eqAutoEnabled = settings.autoEnabled
-        self.audioQueue.async { [weak self] in
-            self?.applyEQSettings(settings)
-        }
-        if self.eqAutoEnabled {
-            self.applyAutoPreampCompensation()
-        }
-    }
-
-    private func persistEQSettings() {
-        let settings = self.currentEQSettings()
-        self.eqSettingsStore.saveSettings(settings)
-    }
-
-    private func currentEQSettings() -> EQSettings {
-        EQSettings(
-            bandGainsDB: self.eqBandValues.map { $0 * 12 },
-            preampGainDB: self.manualPreampValue * 12,
-            eqEnabled: self.eqEnabled,
-            autoEnabled: self.eqAutoEnabled
-        )
-    }
-
-    private nonisolated func applyEQSettings(_ settings: EQSettings) {
-        guard let eqEffect = self.eqEffect else { return }
-        // Bit-perfect passthrough (bypass + unity preamp when flat/disabled) lives in the
-        // EQ effect so the policy is testable without an engine; cache the applied gain
-        // for the spectrum-debug context string.
-        self.spectrumDebugPreampLinear = eqEffect.apply(settings)
     }
 
     private func setupRemoteCommands() {
@@ -299,6 +329,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.playbackGeneration += 1
             self.playbackSegmentStartTime = 0
 
+            self.cancelTransitionOnQueue(notify: true)
             self.preparePlayerNodeForNewTrack()
 
             guard let url = track.url else {
@@ -327,6 +358,7 @@ class AudioPlayer: NSObject, ObservableObject {
                 let bitrate = formatDetails?.bitrateKbps ?? 128
 
                 self.audioFile = newFile
+                self.deckStates[self.liveIndexOnQueue].trackID = track.id
 
                 // ReplayGain metadata I/O must not block the serial audio queue.
                 Task { [weak self] in
@@ -337,8 +369,8 @@ class AudioPlayer: NSObject, ObservableObject {
                         self.runOnMainActor(weak: self) { player in
                             guard generation == player.loadGeneration else { return }
                             player.currentReplayGain = replayGain
-                            player.recomputeNormalizationGain()
-                            if player.volumeNormalizationEnabled {
+                            player.deckLevels[player.liveDeckIndex].replayGain = replayGain
+                            if player.levelMode != .off {
                                 player.applyPlayerVolume()
                             }
                         }
@@ -380,9 +412,23 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private func resetMainActorStateForNewTrack(_ track: Track) {
         self.stopTimer()
+        self.isPaused = false
         self.isPlaying = false
         self.currentTime = 0
+        if track.url != self.currentTrack?.url {
+            // Unknown until the file is open; the last track's would be wrong.
+            self.duration = 0
+        }
         self.currentTrack = track
+        // A loaded track always starts at its original tempo, on the live deck alone.
+        self.liveRate = 1
+        self.deckTrackIDs = [nil, nil]
+        self.deckTrackIDs[self.liveDeckIndex] = track.id
+        self.deckPreparations = [nil, nil]
+        self.deckLevels[1 - self.liveDeckIndex] = DeckLevel()
+        self.deckLevels[self.liveDeckIndex].rekordbox = nil
+        self.deckLevels[self.liveDeckIndex].endRide()
+        self.readRekordboxLevel(of: track)
     }
 
     private func clearFailedLoadState() {
@@ -400,29 +446,22 @@ class AudioPlayer: NSObject, ObservableObject {
         }
     }
 
-    /// Stops scheduled audio and reuses the attached player node for the next file.
+    /// Stops both decks and returns them to rate 1, no cut and full fade, so a loaded track
+    /// always starts at its original tempo. The idle deck's state is cleared too.
     private nonisolated func preparePlayerNodeForNewTrack() {
-        guard let engine = audioEngine else { return }
         // Invalidate analysis only after stopping/resetting the old source. Opening
         // the new epoch on the main actor beforehand could stamp old PCM as new.
         defer { self.spectrumAnalyzer?.resetMiniAnalysis() }
 
-        if let player = playerNode {
-            player.stop()
-            player.reset()
-            return
+        for deck in self.audioGraph?.decks ?? [] {
+            deck.player.stop()
+            deck.player.reset()
+            deck.reset()
         }
-
-        // Defensive: if the source was ever torn down, recreate it and reconnect to the
-        // head of the effect chain (the EQ preamp).
-        guard let destination = self.eqEffect?.inputNode ?? self.audioGraph?.tapPoint else { return }
-        let player = AVAudioPlayerNode()
-        self.playerNode = player
-        engine.attach(player)
-        engine.connect(player, to: destination, format: nil)
+        self.deckStates[1 - self.liveIndexOnQueue] = DeckPlayback()
     }
 
-    private func updateNowPlayingInfo() {
+    func updateNowPlayingInfo() {
         guard let track = currentTrack else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
@@ -440,16 +479,14 @@ class AudioPlayer: NSObject, ObservableObject {
 
     func play() {
         self.testing_lastTransportAction = .play
-        let playerGain = VolumeModel.playerNormalizationGain(
-            normalizationEnabled: self.volumeNormalizationEnabled,
-            normalizationGain: self.normalizationLinearGain
-        )
+        let playerGain = self.playerGain(deck: self.liveDeckIndex)
+        // Play always starts the track from the top at its original tempo (spec § Tempo: manual play).
+        self.liveRate = 1
         let mixerGain = VolumeModel.taper(self.volume)
         let balance = self.balance
         self.audioQueue.async { [weak self] in
-            guard let self else { return }
-
-            guard let player = self.playerNode,
+            guard let self,
+                  let player = self.playerNode,
                   let file = self.audioFile,
                   let engine = self.audioEngine
             else {
@@ -468,9 +505,11 @@ class AudioPlayer: NSObject, ObservableObject {
 
             // Stopping the node fires the completion of any segment still scheduled (e.g. by
             // a seek while stopped); the new generation makes that completion a no-op.
+            self.cancelTransitionOnQueue(notify: true)
             self.playbackGeneration += 1
             player.stop()
             player.reset()
+            self.audioGraph?.liveDeck?.reset()
 
             self.shouldAutoAdvance = true
             self.playbackSegmentStartTime = 0
@@ -511,10 +550,12 @@ class AudioPlayer: NSObject, ObservableObject {
             }
             guard self.isPlayingInternal else { return }
             self.playerNode?.pause()
+            self.pauseTransitionOnQueue()
             self.isPlayingInternal = false
             self.isPausedInternal = true
 
             self.runOnMainActor(weak: self) { player in
+                player.isPaused = true
                 player.isPlaying = false
                 player.stopTimer()
                 player.updateNowPlayingInfo()
@@ -542,7 +583,11 @@ class AudioPlayer: NSObject, ObservableObject {
 
         // A seek while paused/stopped disarms auto-advance; playing again re-arms it.
         self.shouldAutoAdvance = true
-        player.play()
+        if let transition = self.transition, transition.blending {
+            self.resumeBlend(transition)
+        } else {
+            player.play()
+        }
         self.isPlayingInternal = true
         self.isPausedInternal = false
 
@@ -556,6 +601,7 @@ class AudioPlayer: NSObject, ObservableObject {
     func stop() {
         self.audioQueue.async { [weak self] in
             guard let self else { return }
+            self.cancelTransitionOnQueue(notify: true)
             self.shouldAutoAdvance = false
             self.playbackGeneration += 1
             self.playbackSegmentStartTime = 0
@@ -565,6 +611,7 @@ class AudioPlayer: NSObject, ObservableObject {
             self.isPausedInternal = false
 
             self.runOnMainActor(weak: self) { player in
+                player.isPaused = false
                 player.isPlaying = false
                 player.currentTime = 0
                 player.stopTimer()
@@ -608,6 +655,8 @@ class AudioPlayer: NSObject, ObservableObject {
                   let file = self.audioFile,
                   let player = self.playerNode else { return }
 
+            // A seek aborts any transition and applies to the live deck.
+            self.cancelTransitionOnQueue(notify: true)
             let wasPlaying = self.isPlayingInternal
             self.shouldAutoAdvance = false
             self.playbackGeneration += 1
@@ -671,49 +720,115 @@ class AudioPlayer: NSObject, ObservableObject {
         self.applyPlayerVolume()
     }
 
-    /// Applies ReplayGain on the player node and the tapered fader on the main mixer
+    func stepVolume(up: Bool) {
+        self.setVolume(self.volume + (up ? 0.05 : -0.05))
+    }
+
+    /// Applies each deck's level on its own player node (two gain stages: the Automix
+    /// fade envelope lives on the deck's mixer) and the tapered fader on the main mixer,
     /// so the analysis tap (post-EQ) does not see the listening volume.
-    private func applyPlayerVolume() {
-        let playerGain = VolumeModel.playerNormalizationGain(
-            normalizationEnabled: self.volumeNormalizationEnabled,
-            normalizationGain: self.normalizationLinearGain
-        )
+    func applyPlayerVolume() {
+        let playerGains = self.deckLevels.indices.map { self.playerGain(deck: $0) }
         let mixerGain = VolumeModel.taper(self.volume)
         self.audioQueue.async { [weak self] in
             guard let self else { return }
-            self.playerNode?.volume = playerGain
+            for (deck, gain) in zip(self.audioGraph?.decks ?? [], playerGains) {
+                deck.player.volume = gain
+            }
             self.audioEngine?.mainMixerNode.outputVolume = mixerGain
         }
+    }
+
+    /// Linear gain for a deck's player node.
+    private func playerGain(deck: Int) -> Float {
+        VolumeModel.playerNormalizationGain(normalizationEnabled: true, normalizationGain: self.deckLevels[deck].gain(self.levelMode))
+    }
+
+    private var levelMode: LevelMode {
+        if self.automixLevels {
+            return .automix
+        }
+        return self.volumeNormalizationEnabled ? .replayGain(preferAlbum: self.volumeNormalizationPreferAlbum) : .off
+    }
+
+    /// Follows Automix. What plays moves to its new level slowly.
+    func setAutomixLevels(_ enabled: Bool) {
+        guard enabled != self.automixLevels else { return }
+        self.rideLevels { $0.automixLevels = enabled }
+    }
+
+    /// The library may know the playing track now.
+    func reloadRekordboxLevel() {
+        self.currentTrack.map { self.readRekordboxLevel(of: $0, rides: true) }
+    }
+
+    func readRekordboxLevel(of track: Track, rides: Bool = false) {
+        guard let url = track.url else { return }
+        Task { [weak self, rekordboxLevel] in
+            let level = await rekordboxLevel(url)
+            guard let self else { return }
+            let decks = self.deckTrackIDs.indices.filter { self.deckTrackIDs[$0] == track.id && self.deckLevels[$0].rekordbox != level }
+            guard !decks.isEmpty else { return }
+            let update: (AudioPlayer) -> Void = { player in
+                for deck in decks {
+                    player.deckLevels[deck].rekordbox = level
+                }
+            }
+            // Later than its start, a new level would be heard as a jump.
+            let isHeard = self.isPlaying && self.currentTime > 1 && decks.contains(self.liveDeckIndex)
+            if rides || isHeard {
+                self.rideLevels(update)
+            } else {
+                update(self)
+                self.applyPlayerVolume()
+            }
+        }
+    }
+
+    /// Makes a change that gives the decks new levels, which playing ones reach slowly and others at once.
+    private func rideLevels(_ change: (AudioPlayer) -> Void) {
+        let before = self.deckLevels.indices.map { self.deckLevels[$0].gain(self.levelMode) }
+        change(self)
+        for deck in self.deckLevels.indices {
+            self.deckLevels[deck].endRide()
+            if self.isPlaying || self.isPaused, self.deckTrackIDs[deck] != nil, self.deckLevels[deck].gain(self.levelMode) != before[deck] {
+                self.deckLevels[deck].startRide(from: before[deck])
+            }
+        }
+        self.applyPlayerVolume()
+    }
+
+    private func advanceLevelRides(by seconds: Double) {
+        guard self.deckLevels.contains(where: \.isRiding) else { return }
+        for deck in self.deckLevels.indices {
+            self.deckLevels[deck].advanceRide(by: seconds)
+        }
+        self.applyPlayerVolume()
     }
 
     func setBalance(_ newBalance: Float) {
         let clamped = max(-1, min(1, newBalance))
         self.balance = clamped
         self.audioQueue.async { [weak self] in
-            self?.playerNode?.pan = clamped
+            for deck in self?.audioGraph?.decks ?? [] {
+                deck.player.pan = clamped
+            }
         }
     }
 
     /// Enables/disables ReplayGain volume normalization. Off by default.
     func setVolumeNormalizationEnabled(_ enabled: Bool) {
         self.volumeNormalizationEnabled = enabled
-        self.recomputeNormalizationGain()
+        self.eqSettingsStore.normalizesVolume = enabled
         self.applyPlayerVolume()
     }
 
     /// Chooses album vs. track ReplayGain when both are present.
     func setVolumeNormalizationPreferAlbum(_ preferAlbum: Bool) {
         self.volumeNormalizationPreferAlbum = preferAlbum
-        self.recomputeNormalizationGain()
         if self.volumeNormalizationEnabled {
             self.applyPlayerVolume()
         }
-    }
-
-    /// Recomputes the cached linear normalization gain from the current track's ReplayGain tags.
-    private func recomputeNormalizationGain() {
-        let gain = self.currentReplayGain.normalizationGain(preferAlbum: self.volumeNormalizationPreferAlbum)
-        self.normalizationLinearGain = gain
     }
 
     func setEQBand(_ band: Int, gain: Float) {
@@ -774,110 +889,20 @@ class AudioPlayer: NSObject, ObservableObject {
         }
     }
 
-    /// AmpX AUTO: reduce preamp when bands are boosted to limit clipping.
-    private func applyAutoPreampCompensation() {
-        guard self.eqAutoEnabled, self.eqEnabled else { return }
-        let bandGainsDB = self.eqBandValues.map { $0 * 12 }
-        let compensationDB = EQAudioEffect.autoPreampCompensationDB(forBandGainsDB: bandGainsDB)
-        self.eqPreampValue = compensationDB / 12
-        self.applyPreampGainToEngine(decibels: compensationDB)
-    }
-
-    private func applyPreampGainToEngine(decibels: Float) {
-        let linearGain = EQAudioEffect.linearGain(fromDecibels: decibels)
-        self.spectrumDebugPreampLinear = linearGain
-        self.audioQueue.async { [weak self] in
-            self?.eqEffect?.setPreampGain(decibels: decibels)
-        }
-    }
-
-    func applyEQPreset(_ preset: EQPreset) {
-        self.eqBandValues = preset.bandGainsDB.map { $0 / 12 }
-        self.manualPreampValue = preset.preampGainDB / 12
-        self.eqPreampValue = self.manualPreampValue
-        self.persistEQSettings()
-        let settings = self.currentEQSettings()
-        self.audioQueue.async { [weak self] in
-            self?.applyEQSettings(settings)
-        }
-        if self.eqAutoEnabled {
-            self.applyAutoPreampCompensation()
-        }
-    }
-
-    func resetEQ() {
-        self.applyEQPreset(EQPreset.builtIn[0])
-        self.eqEnabled = true
-        self.eqAutoEnabled = false
-        self.persistEQSettings()
-        self.audioQueue.async { [weak self] in
-            self?.eqEffect?.setBypass(false)
-        }
-    }
-
-    func eqPresets() -> [EQPreset] {
-        self.eqSettingsStore.loadPresets()
-    }
-
-    /// Present an open panel for `.eqf`/`.q1` files, import their presets, persist
-    /// them alongside the existing list, and apply the first imported preset.
-    func importEQFPresets() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = ["eqf", "q1"].compactMap { UTType(filenameExtension: $0) }
-        panel.allowsOtherFileTypes = true
-        panel.message = "Choose an AmpX equalizer preset file (.eqf or .q1)"
-
-        panel.begin { [weak self] response in
-            guard let self, response == .OK, let url = panel.url else { return }
-            Task { @MainActor in
-                self.importEQF(from: url)
-            }
-        }
-    }
-
-    /// Import presets from an `.eqf`/`.q1` file URL (no UI). Returns the imported presets.
-    @discardableResult
-    func importEQF(from url: URL) -> [EQPreset] {
-        let needsScope = url.startAccessingSecurityScopedResource()
-        defer {
-            if needsScope {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
-        guard let data = try? Data(contentsOf: url),
-              let imported = try? EQFParser.parse(data), !imported.isEmpty
-        else {
-            audioLogger.error("Failed to import .eqf presets from \(url.lastPathComponent, privacy: .public)")
-            return []
-        }
-
-        // Merge: keep existing presets, append imported ones (dedupe by name).
-        var presets = self.eqSettingsStore.loadPresets()
-        let existingNames = Set(presets.map { $0.name.lowercased() })
-        let fresh = imported.filter { !existingNames.contains($0.name.lowercased()) }
-        presets.append(contentsOf: fresh)
-        self.eqSettingsStore.savePresets(presets)
-        self.eqPresetsRevision += 1
-
-        if let first = imported.first {
-            self.applyEQPreset(first)
-        }
-        return imported
-    }
+    private static let uiTickSeconds = 0.1
 
     private func startTimer() {
         self.timer?.invalidate()
-        self.timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.uiTickSeconds, repeats: true) { [weak self] _ in
             // A real `Task`, not `MainActor.assumeIsolated`: the timer fires with no Swift task and
             // on macOS 26 the executor check inside `assumeIsolated` crashes (see commit 5562af8).
             Task { @MainActor in
                 self?.tickPlaybackUI()
             }
         }
+        // `.common`, so `currentTime` keeps moving while a menu is open: Automix reads it to prepare and arm.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     private func stopTimer() {
@@ -888,6 +913,7 @@ class AudioPlayer: NSObject, ObservableObject {
     private func tickPlaybackUI() {
         if self.isPlaying {
             self.refreshCurrentTimeFromEngine()
+            self.advanceLevelRides(by: Self.uiTickSeconds)
         } else {
             self.decaySpectrumDisplay()
         }
@@ -895,15 +921,21 @@ class AudioPlayer: NSObject, ObservableObject {
 
     private func refreshCurrentTimeFromEngine() {
         self.audioQueue.async { [weak self] in
-            guard let self, let time = self.playbackTimeSnapshot() else { return }
+            guard let self, let (time, host) = self.playbackAnchorSnapshot() else { return }
             self.runOnMainActor(weak: self) { player in
                 guard player.isPlaying else { return }
                 player.currentTime = time
+                player.clockAnchor = PlaybackAnchor(time: time, host: host, following: player.clockAnchor, rate: player.liveRate)
             }
         }
     }
 
     private nonisolated func playbackTimeSnapshot() -> TimeInterval? {
+        self.playbackAnchorSnapshot()?.time
+    }
+
+    /// The live deck's position and the host time, in seconds, it is heard at.
+    nonisolated func playbackAnchorSnapshot() -> (time: TimeInterval, host: Double)? {
         guard let player = playerNode,
               let lastRenderTime = player.lastRenderTime,
               let playerTime = player.playerTime(forNodeTime: lastRenderTime),
@@ -914,7 +946,8 @@ class AudioPlayer: NSObject, ObservableObject {
         let sampleRate = file.fileFormat.sampleRate
         guard sampleRate > 0 else { return nil }
         let relative = Double(playerTime.sampleTime) / sampleRate
-        return max(0, self.playbackSegmentStartTime + relative)
+        let host = AVAudioTime.seconds(forHostTime: lastRenderTime.hostTime)
+        return (max(0, self.playbackSegmentStartTime + relative), host + AudioDeck.readAhead(sampleRate: playerTime.sampleRate))
     }
 
     private func decaySpectrumDisplay() {
@@ -931,11 +964,19 @@ class AudioPlayer: NSObject, ObservableObject {
     /// new playback. The MainActor task re-checks it: a seek/load/stop can land on
     /// `audioQueue` after the first check but before that task runs, and must not have its
     /// UI state cleared or trigger an auto-advance. `nil` skips both checks (test hook only).
-    private nonisolated func handleTrackCompletion(generation: Int?) {
+    nonisolated func handleTrackCompletion(generation: Int?) {
         self.audioQueue.async { [weak self] in
             guard let self else { return }
             if let generation, generation != self.playbackGeneration {
                 return
+            }
+            if let transition = self.transition {
+                // Automix owns the outgoing deck's end once B is scheduled; the Playlist advances
+                // at the switch instead. A transition only prepared is dropped: A ends as usual.
+                if transition.armed, !transition.switched {
+                    return
+                }
+                self.cancelTransitionOnQueue(notify: true)
             }
             self.playerNode?.stop()
             self.playbackSegmentStartTime = 0
@@ -948,6 +989,7 @@ class AudioPlayer: NSObject, ObservableObject {
                 if let generation, generation != player.playbackGeneration {
                     return
                 }
+                player.isPaused = false
                 player.isPlaying = false
                 player.currentTime = 0
                 player.stopTimer()
@@ -1046,4 +1088,81 @@ extension AudioPlayer {
             completion(snapshot)
         }
     }
+
+    struct DeckSnapshot: Equatable, Sendable {
+        let rate: Float
+        let lowCut: Bool
+        let fade: Float
+        let playerVolume: Float
+        let pan: Float
+        let isPlaying: Bool
+        let isLive: Bool
+    }
+
+    func testing_deckSnapshot(completion: @escaping @Sendable ([DeckSnapshot]) -> Void) {
+        self.audioQueue.async { [weak self] in
+            guard let graph = self?.audioGraph else {
+                completion([])
+                return
+            }
+            completion(graph.decks.enumerated().map { index, deck in
+                DeckSnapshot(
+                    rate: deck.timePitch.rate,
+                    lowCut: !deck.lowCut.bypass,
+                    fade: deck.fade.outputVolume,
+                    playerVolume: deck.player.volume,
+                    pan: deck.player.pan,
+                    isPlaying: deck.player.isPlaying,
+                    isLive: index == graph.liveDeckIndex
+                )
+            })
+        }
+    }
+
+    /// Each deck's audio after its fade, with the deck's index.
+    func testing_tapDecks(_ handler: @escaping @Sendable (Int, AVAudioPCMBuffer, AVAudioTime) -> Void) {
+        self.audioQueue.async { [weak self] in
+            for (index, deck) in (self?.audioGraph?.decks ?? []).enumerated() {
+                deck.fade.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, time in handler(index, buffer, time) }
+            }
+        }
+    }
+
+    func testing_configureDeck(_ index: Int, rate: Float, fade: Float, lowCut: Bool) {
+        self.audioQueue.async { [weak self] in
+            guard let deck = self?.audioGraph?.decks[index] else { return }
+            deck.setRate(rate)
+            deck.fade.outputVolume = fade
+            deck.setLowCut(lowCut)
+        }
+    }
+
+    func testing_deckTrackID(_ deck: Int) -> UUID? {
+        self.deckTrackIDs[deck]
+    }
+
+    func testing_advanceLevelRides(by seconds: Double) {
+        self.advanceLevelRides(by: seconds)
+    }
+
+    func testing_setReplayGain(_ replayGain: ReplayGain, deck: Int) {
+        self.deckLevels[deck].replayGain = replayGain
+        if deck == self.liveDeckIndex {
+            self.currentReplayGain = replayGain
+        }
+        self.applyPlayerVolume()
+    }
+}
+
+/// One deck's playback state on the audio queue: the scheduled file and where its segment starts.
+struct DeckPlayback {
+    var file: AVAudioFile?
+    /// The playback occurrence (`Track.id`) loaded on the deck, matching the MainActor's `deckTrackIDs`.
+    var trackID: UUID?
+    /// The transition token that loaded the deck, matching the MainActor's `deckPreparations`.
+    var preparation: UUID?
+    /// Absolute file time at the start of the deck's scheduled segment.
+    var segmentStart: TimeInterval = 0
+    /// Counts the segments Automix scheduled on the deck, so a dropped one's completion is ignored.
+    var schedule = 0
 }

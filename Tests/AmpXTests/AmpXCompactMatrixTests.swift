@@ -96,7 +96,7 @@ final class AmpXCompactMatrixTests: XCTestCase {
     private func makeCoordinator(state: AmpXModuleState, store: AmpXLayoutStore) -> AmpXHostCoordinator {
         AmpXHostCoordinator(
             state: state, skin: ClassicModernSkin(), layoutStore: store, screen: AmpXTestScreen.standard,
-            audioPlayer: AudioPlayer(installRemoteCommands: false),
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             playlistManager: PlaylistManager(
                 audioPlayer: MockAudioPlayer(),
                 restoreBookmarks: false,

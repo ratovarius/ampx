@@ -6,9 +6,8 @@
 #   to /tmp/ampx_shot*.png. Prints the paths so an agent can read them, labeled
 #   with each window's pixel size so you can tell them apart.
 #
-#   --index <n> captures only the nth window (0-based). The default stacked layout is
-#   a single window, so this only matters once modules are detached — but then each
-#   extra PNG an agent reads costs ~1.5k tokens, so grab just the one you changed.
+#   --index <n> captures only the nth window (0-based). Each open module is its own
+#   window and each PNG an agent reads costs ~1.5k tokens, so grab just the one you changed.
 #   (Selection is by index, not title: AmpX's windows are borderless and report an
 #   empty CGWindowName, so there is no title to match on.)
 set -e

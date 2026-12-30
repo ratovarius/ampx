@@ -14,6 +14,10 @@ final class AudioPlayerTests: XCTestCase {
         )
     }
 
+    override func tearDownWithError() throws {
+        self.player = nil
+    }
+
     private func waitForLoad(_ track: Track, timeout: TimeInterval = 5.0) -> Bool {
         let loadExpectation = expectation(description: "loadTrack-\(UUID().uuidString)")
         let outcome = SendableBox(false)
@@ -50,6 +54,15 @@ final class AudioPlayerTests: XCTestCase {
         XCTAssertTrue(self.waitForLoad(track))
         XCTAssertEqual(self.player.currentTrack?.title, "Short")
         XCTAssertGreaterThan(self.player.duration, 0)
+    }
+
+    func testLoadTrackSucceedsForOggOpusAndVorbis() throws {
+        let library = try XCTUnwrap(Bundle(for: AudioPlayerTests.self).resourceURL).appendingPathComponent("Library")
+        for name in ["tagged.opus", "tagged.ogg"] {
+            let track = Track(title: name, artist: "Test", url: library.appendingPathComponent(name))
+            XCTAssertTrue(self.waitForLoad(track), name)
+            XCTAssertEqual(self.player.duration, 2, accuracy: 0.1, name)
+        }
     }
 
     func testLoadTrackFailsForMissingFile() {
@@ -131,6 +144,8 @@ final class AudioPlayerTests: XCTestCase {
         self.player.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 0.15)
 
         self.player.togglePlayPause()
+        waitForMainQueue(until: { self.player.isPaused }, timeout: 2)
+        XCTAssertTrue(self.player.isPaused)
         XCTAssertEqual(self.player.testing_lastTransportAction, .pause)
 
         self.player.testing_setPlaybackUIStateForTests(isPlaying: false, currentTime: 0.15)
@@ -277,7 +292,8 @@ final class AudioPlayerTests: XCTestCase {
         self.player.play()
         self.waitBriefly(0.2)
         self.player.pause()
-        waitForMainQueue()
+        // Pause runs on the audio queue, which then posts the state to main: one main-queue turn can come first.
+        waitForMainQueue(until: { !self.player.isPlaying }, timeout: 2)
         XCTAssertFalse(self.player.isPlaying)
         XCTAssertEqual(self.player.testing_lastTransportAction, .pause)
     }
@@ -288,6 +304,7 @@ final class AudioPlayerTests: XCTestCase {
         self.player.testing_setPlaybackUIStateForTests(isPlaying: true, currentTime: 0.2)
         self.player.stop()
         waitForMainQueue(after: 0.2)
+        XCTAssertFalse(self.player.isPaused)
         XCTAssertFalse(self.player.isPlaying)
         XCTAssertEqual(self.player.currentTime, 0)
     }

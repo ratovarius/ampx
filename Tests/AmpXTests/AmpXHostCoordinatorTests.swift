@@ -22,6 +22,29 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         return coordinator
     }
 
+    func testPlayersLibraryKeyFollowsTheWindow() throws {
+        let coordinator = self.makeCoordinator()
+        coordinator.showAll()
+        let player = try XCTUnwrap(coordinator.moduleView(for: .player)?.content)
+        let key = try XCTUnwrap(player.subviews.compactMap { $0 as? AmpXButton }.first { $0.label == "LIB" })
+        XCTAssertFalse(key.isActive)
+        key.action?()
+        XCTAssertFalse(coordinator.state.closed.contains(.library))
+        XCTAssertTrue(key.isActive)
+        coordinator.closeModule(.library)
+        XCTAssertFalse(key.isActive)
+    }
+
+    func testShowInLibraryOpensTheWindow() throws {
+        let coordinator = self.makeCoordinator()
+        coordinator.showAll()
+        coordinator.setCollapsed(.library, true)
+        let playlist = try XCTUnwrap(coordinator.moduleView(for: .playlist)?.content as? PlaylistModuleContent)
+        playlist.onShowInLibrary?(URL(fileURLWithPath: "/Music/a.mp3"))
+        XCTAssertFalse(coordinator.state.closed.contains(.library))
+        XCTAssertFalse(coordinator.state.collapsed.contains(.library))
+    }
+
     private func entheaOpenState() -> AmpXModuleState {
         var state = AmpXModuleState()
         state.reopen(.enthea)
@@ -53,6 +76,62 @@ final class AmpXHostCoordinatorTests: XCTestCase {
             XCTAssertNotNil(coordinator.moduleView(for: moduleID))
         }
         XCTAssertNil(coordinator.moduleView(for: .enthea))
+    }
+
+    // MARK: - Automix
+
+    func testAutomixWindowOpensDocksAndCloses() throws {
+        let hosts = self.makeCoordinator()
+        let automix = try AutomixCoordinator(
+            settings: AutomixSettingsStore(defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))),
+            playlist: PlaylistManager(
+                audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
+                alertPresenter: SilentPlaylistAlertPresenter()
+            ),
+            deck: MockAutomixDeck(), library: { nil }, clock: .manual
+        )
+        hosts.automix = automix
+        hosts.showAll()
+        XCTAssertNil(hosts.window(for: .automix))
+        XCTAssertFalse(automix.isShown)
+
+        hosts.reopenModule(.automix)
+        XCTAssertEqual(hosts.window(for: .automix)?.isVisible, true)
+        XCTAssertTrue(automix.isShown)
+        XCTAssertEqual(
+            AmpXSnapGeometry.connected(from: .player, frames: hosts.openFrames()), [.player, .equalizer, .playlist, .automix]
+        )
+
+        let top = try self.frame(hosts, .automix).maxY
+        hosts.setCollapsed(.automix, true)
+        XCTAssertEqual(try self.frame(hosts, .automix).maxY, top)
+        XCTAssertTrue(automix.isShown, "the collapsed form shows the countdown")
+
+        hosts.closeModule(.automix)
+        XCTAssertEqual(hosts.window(for: .automix)?.isVisible, false)
+        XCTAssertFalse(automix.isShown)
+    }
+
+    // MARK: - Rekordbox
+
+    func testRekordboxWindowOpensDocksAndCloses() throws {
+        let hosts = self.makeCoordinator()
+        hosts.showAll()
+        XCTAssertNil(hosts.window(for: .rekordbox))
+
+        hosts.reopenModule(.rekordbox)
+        XCTAssertEqual(hosts.window(for: .rekordbox)?.isVisible, true)
+        XCTAssertEqual(
+            AmpXSnapGeometry.connected(from: .player, frames: hosts.openFrames()), [.player, .equalizer, .playlist, .rekordbox]
+        )
+
+        let top = try self.frame(hosts, .rekordbox).maxY
+        hosts.setCollapsed(.rekordbox, true)
+        XCTAssertEqual(try self.frame(hosts, .rekordbox).maxY, top)
+        XCTAssertNotNil(hosts.moduleView(for: .rekordbox)?.compactContent)
+
+        hosts.closeModule(.rekordbox)
+        XCTAssertEqual(hosts.window(for: .rekordbox)?.isVisible, false)
     }
 
     // MARK: - Close / reopen
@@ -170,6 +249,28 @@ final class AmpXHostCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.window(for: .playlist)?.isVisible, true)
     }
 
+    /// macOS brings only one window forward when AmpX becomes active again.
+    func testRaisingWindowsKeepsTheirOrderAndLeavesClosedOnesHidden() throws {
+        let coordinator = self.makeCoordinator()
+        coordinator.showAll()
+        coordinator.closeModule(.equalizer)
+        let player = try XCTUnwrap(coordinator.window(for: .player))
+        let equalizer = try XCTUnwrap(coordinator.window(for: .equalizer))
+        let playlist = try XCTUnwrap(coordinator.window(for: .playlist))
+        let cover = NSWindow(contentRect: player.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        self.addTeardownBlock { @MainActor in cover.orderOut(nil) }
+        cover.orderFront(nil)
+        player.orderFront(nil)
+        XCTAssertGreaterThan(playlist.orderedIndex, cover.orderedIndex)
+
+        AmpXWindowChrome.raise(frontToBack: [player, equalizer, playlist])
+
+        XCTAssertLessThan(player.orderedIndex, playlist.orderedIndex)
+        XCTAssertLessThan(playlist.orderedIndex, cover.orderedIndex)
+        XCTAssertFalse(equalizer.isVisible)
+    }
+
     func testFlushLayoutPersistenceWritesLiveFrames() {
         let store = self.makeIsolatedLayoutStore()
         let coordinator = self.makeCoordinator(store: store)
@@ -246,8 +347,8 @@ extension AmpXHostCoordinator {
 }
 
 /// Coordinator behavior tests must never overwrite the running app's saved layout.
+@MainActor
 extension XCTestCase {
-    @MainActor
     func makeIsolatedLayoutStore() -> AmpXLayoutStore {
         let suite = "AmpXLayoutTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

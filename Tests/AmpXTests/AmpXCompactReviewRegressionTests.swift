@@ -5,18 +5,18 @@ import XCTest
 @MainActor
 final class AmpXCompactReviewRegressionTests: XCTestCase {
     func testRemainingTimerWaitsForNewTracksDecodedDuration() {
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let timer = TimeDisplayView(skin: ClassicModernSkin())
         timer.audioPlayer = audio
         timer.style = .compact
         timer.showRemainingTime = true
         audio.currentTrack = Track(title: "Old", artist: "", duration: 100)
         audio.duration = 110
-        XCTAssertEqual(timer.compactText, "-01:50")
+        XCTAssertEqual(timer.compactText, "-1:50")
         audio.currentTrack = Track(title: "Loading", artist: "", duration: 200)
-        XCTAssertEqual(timer.compactText, "00:00")
+        XCTAssertEqual(timer.compactText, "0:00")
         audio.duration = 110
-        XCTAssertEqual(timer.compactText, "-01:50")
+        XCTAssertEqual(timer.compactText, "-1:50")
     }
 
     func testEarlierPressResetCannotCancelSecondMousePress() async {
@@ -73,7 +73,7 @@ final class AmpXCompactReviewRegressionTests: XCTestCase {
     private func makeCoordinator() -> AmpXHostCoordinator {
         let coordinator = AmpXHostCoordinator(
             state: AmpXModuleState(), skin: ClassicModernSkin(), layoutStore: makeIsolatedLayoutStore(),
-            audioPlayer: AudioPlayer(installRemoteCommands: false),
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false),
             playlistManager: PlaylistManager(
                 audioPlayer: MockAudioPlayer(),
                 restoreBookmarks: false,

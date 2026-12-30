@@ -160,21 +160,19 @@ final class MetalVisualizationRenderer: NSObject, MTKViewDelegate {
                 peaks: peakResult.peaks,
                 time: elapsed
             )
-        } else {
-            if let renderPassDescriptor = view.currentRenderPassDescriptor,
-               let encoder = commandBuffer.makeRenderCommandEncoder(
-                   descriptor: renderPassDescriptor
-               )
-            {
-                self.plugin.draw(
-                    encoder: encoder,
-                    features: features,
-                    time: elapsed,
-                    drawableSize: view.drawableSize,
-                    pipelines: self.pipelineProvider
-                )
-                encoder.endEncoding()
-            }
+        } else if let renderPassDescriptor = view.currentRenderPassDescriptor,
+                  let encoder = commandBuffer.makeRenderCommandEncoder(
+                      descriptor: renderPassDescriptor
+                  )
+        {
+            self.plugin.draw(
+                encoder: encoder,
+                features: features,
+                time: elapsed,
+                drawableSize: view.drawableSize,
+                pipelines: self.pipelineProvider
+            )
+            encoder.endEncoding()
         }
 
         commandBuffer.present(drawable)

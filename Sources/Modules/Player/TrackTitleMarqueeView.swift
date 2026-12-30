@@ -81,8 +81,13 @@ final class TrackTitleMarqueeView: AmpXContinuousView {
         let baseline = self.textOrigin.y
         context.saveGState()
         defer { context.restoreGState() }
-        context.clip(to: self.textClip ?? bounds)
-        for origin in self.layout.copyOrigins(elapsed: elapsed) {
+        let clip = self.textClip ?? bounds
+        context.clip(to: clip)
+        let origins = self.layout.copyOrigins(elapsed: elapsed)
+        if self.layout.scrolls {
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        for origin in origins {
             let x = self.textOrigin.x + origin
             self.label(self.title).draw(x: x, baseline: baseline, context: context, skin: skin)
             if self.layout.scrolls {
@@ -90,5 +95,23 @@ final class TrackTitleMarqueeView: AmpXContinuousView {
                     .draw(x: x + self.layout.textWidth, baseline: baseline, context: context, skin: skin)
             }
         }
+        if self.layout.scrolls {
+            self.fadeEdges(of: clip, leading: origins[0] < 0, in: context)
+            context.endTransparencyLayer()
+        }
+    }
+
+    /// Fades the text out where the well cuts it; at rest the first letter stays whole.
+    private func fadeEdges(of clip: CGRect, leading: Bool, in context: CGContext) {
+        let width = 16 / clip.width
+        guard let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceGray(),
+            colors: [leading ? 0 : 1, 1, 1, 0].map { CGColor(gray: 0, alpha: $0) } as CFArray,
+            locations: [0, width, 1 - width, 1]
+        ) else { return }
+        context.setBlendMode(.destinationIn)
+        context.drawLinearGradient(
+            gradient, start: CGPoint(x: clip.minX, y: 0), end: CGPoint(x: clip.maxX, y: 0), options: []
+        )
     }
 }

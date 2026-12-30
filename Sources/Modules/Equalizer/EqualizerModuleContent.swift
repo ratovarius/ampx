@@ -50,6 +50,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
     private func configureControls() {
         self.configureToggle(self.onToggle, label: "ON", indicator: AmpXMetrics.eqOnIndicator, labelInk: AmpXMetrics.eqOnLabelInk)
         self.onToggle.accessibilityTitle = "Equalizer on"
+        self.onToggle.toolTip = "Turn the Equalizer on or off"
         self.onToggle.action = { [weak audioPlayer] in
             guard let audioPlayer else { return }
             audioPlayer.setEQEnabled(!audioPlayer.eqEnabled)
@@ -57,6 +58,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
 
         self.configureToggle(self.autoToggle, label: "AUTO", indicator: AmpXMetrics.eqAutoIndicator, labelInk: AmpXMetrics.eqAutoLabelInk)
         self.autoToggle.accessibilityTitle = "Equalizer auto"
+        self.autoToggle.toolTip = "Lower the preamp automatically to prevent clipping"
         self.autoToggle.action = { [weak audioPlayer] in
             guard let audioPlayer else { return }
             audioPlayer.setEQAutoEnabled(!audioPlayer.eqAutoEnabled)
@@ -71,6 +73,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
         self.presetsButton.iconColor = skin.faceInk
         self.presetsButton.iconRect = AmpXMetrics.eqPresetsTriangle
         self.presetsButton.accessibilityTitle = "Equalizer presets"
+        self.presetsButton.toolTip = "Load a preset or reset the Equalizer"
         self.presetsButton.action = { [weak self] in
             self?.showPresetsMenu()
         }
@@ -101,6 +104,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
         button.applyKeyLabelStyle()
         button.labelBaselineOrigin = Self.labelOrigin(label, inkX: labelInk.x, baseline: labelInk.y, skin: skin)
         button.showsActiveIndicator = true
+        button.isToggle = true
         button.indicatorRect = indicator
     }
 
@@ -207,33 +211,23 @@ final class EqualizerModuleContent: AmpXModuleContent {
     }
 
     private func showPresetsMenu() {
+        self.makePresetsMenu().popUp(
+            positioning: nil, at: NSPoint(x: 0, y: self.presetsButton.bounds.height), in: self.presetsButton
+        )
+    }
+
+    func makePresetsMenu() -> NSMenu {
         let menu = NSMenu()
+        let target = self.presetsMenuTarget
         for preset in self.audioPlayer.eqPresets() {
-            let item = NSMenuItem(
-                title: preset.name,
-                action: #selector(EQPresetsMenuTarget.applyPreset(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self.presetsMenuTarget
-            item.representedObject = preset
-            menu.addItem(item)
+            menu.addItem(titled: preset.name, action: #selector(EQPresetsMenuTarget.applyPreset(_:)), target: target)
+            menu.items.last?.representedObject = preset
         }
         menu.addItem(.separator())
-        let loadItem = NSMenuItem(
-            title: "Load EQF…",
-            action: #selector(EQPresetsMenuTarget.loadEQF(_:)),
-            keyEquivalent: ""
-        )
-        loadItem.target = self.presetsMenuTarget
-        menu.addItem(loadItem)
-        let resetItem = NSMenuItem(
-            title: "Reset",
-            action: #selector(EQPresetsMenuTarget.resetEQ(_:)),
-            keyEquivalent: ""
-        )
-        resetItem.target = self.presetsMenuTarget
-        menu.addItem(resetItem)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: self.presetsButton.bounds.height), in: self.presetsButton)
+        menu.addItem(titled: "Save Preset…", action: #selector(EQPresetsMenuTarget.savePreset(_:)), target: target)
+        menu.addItem(titled: "Load EQF…", action: #selector(EQPresetsMenuTarget.loadEQF(_:)), target: target)
+        menu.addItem(titled: "Reset", action: #selector(EQPresetsMenuTarget.resetEQ(_:)), target: target)
+        return menu
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -269,6 +263,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
 
     override func draw(_: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        self.drawChassis(in: context)
         self.drawCurveGrid(in: context)
         self.drawScaleTicks(in: context)
         self.drawDecibelLabels(in: context)
@@ -276,6 +271,10 @@ final class EqualizerModuleContent: AmpXModuleContent {
     }
 
     private func drawCurveGrid(in context: CGContext) {
+        let scale = window?.backingScaleFactor ?? 1
+        skin.displayWell(AmpXMetrics.eqCurveWell, in: context, backingScale: scale)
+        context.setFillColor(NSColor(srgbRed: 6 / 255, green: 12 / 255, blue: 21 / 255, alpha: 1).cgColor)
+        context.fill(AmpXMetrics.eqCurveWell.insetBy(dx: 1.5, dy: 1.5))
         let frame = AmpXMetrics.eqCurveFrame
         // A grid line under each band knot, plus the graph's two edges.
         let bandKnots = EQCurveView.knotPoints(
@@ -283,19 +282,10 @@ final class EqualizerModuleContent: AmpXModuleContent {
             size: frame.size
         )
         let knots = [CGPoint(x: 0, y: 0)] + bandKnots + [CGPoint(x: frame.width, y: 0)]
-        let height = AmpXMetrics.eqGridMaxY - AmpXMetrics.eqGridMinY
-        // Dark, mid and light half-point columns sampled across a reference grid line.
-        let columns: [(offset: CGFloat, color: NSColor)] = [
-            (-0.5, NSColor(srgbRed: 21 / 255, green: 31 / 255, blue: 48 / 255, alpha: 1)),
-            (0, NSColor(srgbRed: 40 / 255, green: 53 / 255, blue: 78 / 255, alpha: 1)),
-            (0.5, NSColor(srgbRed: 66 / 255, green: 84 / 255, blue: 116 / 255, alpha: 1)),
-        ]
+        context.setFillColor(skin.border.withAlphaComponent(0.72).cgColor)
         for knot in knots {
-            let x = frame.minX + knot.x
-            for column in columns {
-                context.setFillColor(column.color.cgColor)
-                context.fill(CGRect(x: x + column.offset - 0.25, y: AmpXMetrics.eqGridMinY, width: 0.5, height: height))
-            }
+            let x = AmpXPixelGrid.align(frame.minX + knot.x, backingScale: scale)
+            context.fill(CGRect(x: x, y: frame.minY, width: 1 / scale, height: frame.height))
         }
     }
 
@@ -312,11 +302,14 @@ final class EqualizerModuleContent: AmpXModuleContent {
         ]
         tickXs += zip(centers, centers.dropFirst()).map { ($0 + $1) / 2 }
 
-        for value in [12.0, 0, -12] {
+        for (value, alpha, width) in [
+            (12.0, 0.65, AmpXMetrics.eqTickWidth), (6, 0.42, AmpXMetrics.eqTickWidth / 2), (0, 0.94, AmpXMetrics.eqTickWidth),
+            (-6, 0.42, AmpXMetrics.eqTickWidth / 2), (-12, 0.65, AmpXMetrics.eqTickWidth),
+        ] {
             let y = self.preampSlider.convert(self.preampSlider.thumbRect(forValue: value), to: self).midY
-            context.setFillColor(tickColor.cgColor)
+            context.setFillColor(tickColor.withAlphaComponent(alpha).cgColor)
             for x in tickXs {
-                context.fill(CGRect(x: x - AmpXMetrics.eqTickWidth / 2, y: y - 0.5, width: AmpXMetrics.eqTickWidth, height: 1))
+                context.fill(CGRect(x: x - width / 2, y: y - 0.5, width: width, height: 1))
             }
         }
 
@@ -330,7 +323,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
 
     private func drawDecibelLabels(in context: CGContext) {
         for (text, baseline) in zip(["+12 dB", "0 dB", "-12 dB"], AmpXMetrics.eqDecibelLabelBaselines) {
-            AmpXLabel(text: text, color: skin.yellow, fontSize: 11.5, weight: .regular, alignment: .center)
+            AmpXLabel(text: text, color: skin.yellow.withAlphaComponent(0.78), fontSize: 11.5, weight: .regular, alignment: .center)
                 .draw(x: AmpXMetrics.eqDecibelLabelCenterX, baseline: baseline, context: context, skin: skin)
         }
     }
@@ -358,7 +351,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
             on: AmpXMetrics.eqOnToggle,
             auto: AmpXMetrics.eqAutoToggle,
             presets: AmpXMetrics.eqPresetsButton,
-            curve: AmpXMetrics.eqCurveFrame
+            curve: AmpXMetrics.eqCurveWell
         )
     }
 
@@ -375,7 +368,7 @@ final class EqualizerModuleContent: AmpXModuleContent {
             return (text, CGRect(x: x, y: baseline - capHeight, width: width, height: capHeight))
         }
 
-        var items = [box("PREAMP") { _, ink in AmpXMetrics.eqPreampLabelInkX - ink.minX }]
+        var items = [box("PREAMP") { _, ink in AmpXMetrics.eqPreampCenterX - ink.midX }]
         for (index, text) in AmpXEQBands.displayLabels.enumerated() {
             items.append(box(text) { _, ink in AmpXMetrics.eqBandCenterX[index] - ink.midX })
         }
@@ -391,6 +384,38 @@ private final class EQPresetsMenuTarget: NSObject {
     @objc func applyPreset(_ sender: NSMenuItem) {
         guard let preset = sender.representedObject as? EQPreset else { return }
         self.audioPlayer?.applyEQPreset(preset)
+    }
+
+    @objc func savePreset(_: NSMenuItem) {
+        guard let audioPlayer = self.audioPlayer, let name = self.askPresetName() else { return }
+        let isTaken = audioPlayer.eqPresets().contains { $0.name.lowercased() == name.lowercased() }
+        if !isTaken || self.confirmReplacing(name) {
+            audioPlayer.saveEQPreset(named: name)
+        }
+    }
+
+    private func askPresetName() -> String? {
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 230, height: 24))
+        field.placeholderString = "Preset name"
+        let alert = NSAlert()
+        alert.messageText = "Save Equalizer Preset"
+        alert.informativeText = "The current sliders are saved in PRESETS."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    private func confirmReplacing(_ name: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Replace “\(name)”?"
+        alert.informativeText = "A preset with this name already exists."
+        alert.addButton(withTitle: "Replace")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     @objc func loadEQF(_: NSMenuItem) {

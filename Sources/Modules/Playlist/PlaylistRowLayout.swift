@@ -40,6 +40,20 @@ enum PlaylistRowLayout {
         )
     }
 
+    /// The gap between rows nearest to `y` (from the top of the first row), as the index of the row below it.
+    static func dropIndex(y: CGFloat, count: Int) -> Int {
+        min(max(Int((y / self.rowHeight).rounded()), 0), count)
+    }
+
+    /// How fast a drag held at `y` scrolls the rows, in points per second: negative toward the top, 0 away from the edges.
+    static func dragScrollSpeed(y: CGFloat, viewport: CGFloat) -> CGFloat {
+        let zone = min(24, viewport / 4)
+        let fromEdge = max(0, min(y, viewport - y))
+        guard zone > 0, fromEdge <= zone else { return 0 }
+        let speed = 600 - 540 * fromEdge / zone
+        return y < viewport / 2 ? -speed : speed
+    }
+
     static func rowRect(index: Int, width: CGFloat) -> CGRect {
         CGRect(
             x: 0,
@@ -49,12 +63,24 @@ enum PlaylistRowLayout {
         )
     }
 
-    static func titleRect(in row: CGRect) -> CGRect {
+    /// The stars, just left of the duration. Everything else to their left moves over.
+    @MainActor
+    static func starsRect(in row: CGRect) -> CGRect {
+        CGRect(x: self.durationRect(in: row).minX - 6 - AmpXStars.width, y: row.minY, width: AmpXStars.width, height: row.height)
+    }
+
+    @MainActor
+    private static func trailingEdge(in row: CGRect, hasStars: Bool) -> CGFloat {
+        (hasStars ? self.starsRect(in: row) : self.durationRect(in: row)).minX - 4
+    }
+
+    @MainActor
+    static func titleRect(in row: CGRect, hasStars: Bool = false) -> CGRect {
         let minX = row.minX + AmpXMetrics.playlistRowTitleX
         return CGRect(
             x: minX,
             y: row.minY,
-            width: max(0, self.durationRect(in: row).minX - 4 - minX),
+            width: max(0, self.trailingEdge(in: row, hasStars: hasStars) - minX),
             height: row.height
         )
     }
@@ -68,16 +94,54 @@ enum PlaylistRowLayout {
         )
     }
 
+    static let autoTag = "AUTO"
+    static let autoTagWidth: CGFloat = 26
+
+    /// Automix's `AUTO` mark, just left of the stars or the duration; the title is clipped before it.
+    @MainActor
+    static func autoTagRect(in row: CGRect, hasStars: Bool = false) -> CGRect {
+        let maxX = self.trailingEdge(in: row, hasStars: hasStars)
+        return CGRect(x: maxX - self.autoTagWidth, y: row.minY, width: self.autoTagWidth, height: row.height)
+    }
+
+    static let pairMarkWidth: CGFloat = 10
+
+    /// Rehearse Transitions' mark on the incoming track, just left of where `AUTO` sits (which never moves).
+    @MainActor
+    static func pairMarkRect(in row: CGRect, hasStars: Bool = false) -> CGRect {
+        CGRect(
+            x: self.autoTagRect(in: row, hasStars: hasStars).minX - 2 - self.pairMarkWidth,
+            y: row.minY,
+            width: self.pairMarkWidth,
+            height: row.height
+        )
+    }
+
+    static func pairMarkGlyph(_ mark: PairMark?) -> String? {
+        switch mark {
+        case .good: "✓"
+        case .practise: "•"
+        case nil: nil
+        }
+    }
+
     static func font(skin: any AmpXSkin) -> NSFont {
         skin.font(size: AmpXMetrics.playlistRowFontSize, weight: .regular)
     }
 
+    /// Play or pause symbol between the number and the title.
+    static func markerRect(for text: RowText) -> CGRect {
+        CGRect(x: text.titleRect.minX - 11, y: text.titleRect.midY - 4, width: 6, height: 8)
+    }
+
     /// Numbers right-align to a fixed column; wide numbers push the title right instead of overlapping it.
+    @MainActor
     static func textLayout(
         number: Int,
         title _: String,
         duration: String,
         in row: CGRect,
+        hasStars: Bool = false,
         skin: any AmpXSkin = ClassicModernSkin()
     ) -> RowText {
         func width(_ text: String) -> CGFloat {
@@ -94,8 +158,8 @@ enum PlaylistRowLayout {
         let durationWidth = min(width(duration), column.width)
         let durationBox = CGRect(x: column.maxX - durationWidth, y: row.minY, width: durationWidth, height: row.height)
 
-        var titleBox = self.titleRect(in: row)
-        let minimumTitleX = numberRect.maxX + font.maximumAdvancement.width / 2
+        var titleBox = self.titleRect(in: row, hasStars: hasStars)
+        let minimumTitleX = numberRect.maxX + 15
         if titleBox.minX < minimumTitleX {
             titleBox = CGRect(
                 x: minimumTitleX,

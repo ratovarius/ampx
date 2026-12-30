@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import QuartzCore
 
-/// EQ response curve: one knot per band slider on a monotone spline, plus a preamp line.
+/// EQ response curve: one knot per band slider on a monotone spline, over a 0 dB line, with the preamp marked at the edge.
 final class EQCurveView: AmpXDrawingView {
     static let animationDuration: TimeInterval = 0.075
 
@@ -21,7 +21,8 @@ final class EQCurveView: AmpXDrawingView {
     /// Sampled from the reference curve stroke.
     private static let curveColor = NSColor(srgbRed: 246 / 255, green: 182 / 255, blue: 6 / 255, alpha: 1)
     private static let knotColor = NSColor(srgbRed: 1, green: 206 / 255, blue: 20 / 255, alpha: 1)
-    private static let preampColor = NSColor(srgbRed: 246 / 255, green: 182 / 255, blue: 6 / 255, alpha: 0.35)
+    private static let zeroLineColor = NSColor(srgbRed: 150 / 255, green: 166 / 255, blue: 190 / 255, alpha: 0.45)
+    private static let preampMarkerSize = CGSize(width: 5, height: 6)
 
     /// Values currently drawn; lag `target*` while an animation is in flight. Internal for tests.
     private(set) var displayedBandValues = Array(repeating: Float(0), count: AmpXEQBands.bandCount)
@@ -61,7 +62,7 @@ final class EQCurveView: AmpXDrawingView {
         let changedBands = zip(bands, self.targetBandValues).count(where: { $0 != $1 })
         if animated, changedBands == 0, self.animationStartTime != nil {
             // Preamp-only update (e.g. AUTO after a preset) while the bands are still easing:
-            // move the preamp line now and let the band animation finish.
+            // move the preamp marker now and let the band animation finish.
             self.animationFromPreamp = preampValue
             self.targetPreampValue = preampValue
             self.displayedPreampValue = preampValue
@@ -97,11 +98,20 @@ final class EQCurveView: AmpXDrawingView {
         let preampValue = self.reference?.preampValue ?? self.displayedPreampValue
 
         context.saveGState()
-        // Preamp as its own line (as in Winamp), so each curve knot mirrors one band slider.
+        let zeroY = AmpXEQBands.curveY(forNormalizedGain: 0, height: bounds.height)
+        context.setFillColor(Self.zeroLineColor.cgColor)
+        context.fill(CGRect(x: 0, y: zeroY - 0.5, width: bounds.width, height: 1))
+
+        // The preamp is a pointer at the edge, so the only lines across the graph are 0 dB and the curve.
         let preampY = AmpXEQBands.curveY(forNormalizedGain: preampValue, height: bounds.height)
-        context.setStrokeColor(Self.preampColor.cgColor)
-        context.setLineWidth(1)
-        context.strokeLineSegments(between: [CGPoint(x: 0, y: preampY), CGPoint(x: bounds.width, y: preampY)])
+        let marker = Self.preampMarkerSize
+        context.setFillColor(Self.curveColor.cgColor)
+        context.addLines(between: [
+            CGPoint(x: 0, y: preampY - marker.height / 2),
+            CGPoint(x: marker.width, y: preampY),
+            CGPoint(x: 0, y: preampY + marker.height / 2),
+        ])
+        context.fillPath()
 
         // The curve runs flat from the view edges to the outer knots.
         let path = CGMutablePath()

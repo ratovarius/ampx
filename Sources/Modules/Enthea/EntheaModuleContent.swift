@@ -4,12 +4,20 @@ import Combine
 private final class EntheaPlaybackTickView: AmpXContinuousView {
     weak var hostView: EntheaWKHostView?
     weak var audioPlayer: AudioPlayer?
+    var marks: (URL) -> TrackMarks? = { _ in .empty }
     var isTheater: () -> Bool = { false }
 
     override func tick(at _: TimeInterval) {
+        self.updateHost()
+    }
+
+    func updateHost() {
         guard let hostView, let audioPlayer else { return }
+        let url = audioPlayer.currentTrack?.url
         hostView.updatePlayback(
-            trackURL: audioPlayer.currentTrack?.url,
+            trackURL: url,
+            marks: url.map { self.marks($0) } ?? .empty,
+            duration: audioPlayer.duration,
             seconds: audioPlayer.playbackClock.currentTime,
             isPlaying: audioPlayer.isPlaying,
             isTheater: self.isTheater()
@@ -52,6 +60,7 @@ final class EntheaModuleContent: AmpXModuleContent {
     init(
         skin: any AmpXSkin,
         audioPlayer: AudioPlayer,
+        marks: @escaping (URL) -> TrackMarks? = { _ in .empty },
         isTheater: @escaping () -> Bool,
         onToggleTheater: @escaping () -> Void
     ) {
@@ -66,6 +75,7 @@ final class EntheaModuleContent: AmpXModuleContent {
         self.theaterButton = AmpXButton(skin: skin)
         self.nextButton = AmpXButton(skin: skin)
         super.init(skin: skin)
+        self.playbackTickView.marks = marks
         self.configureControls()
         self.bindModels()
     }
@@ -233,13 +243,7 @@ final class EntheaModuleContent: AmpXModuleContent {
     }
 
     private func syncPlaybackToHost() {
-        guard let hostView else { return }
-        hostView.updatePlayback(
-            trackURL: self.audioPlayer.currentTrack?.url,
-            seconds: self.audioPlayer.playbackClock.currentTime,
-            isPlaying: self.audioPlayer.isPlaying,
-            isTheater: self.isTheater()
-        )
+        self.playbackTickView.updateHost()
     }
 
     private func applyBackingScaleIfNeeded() {
@@ -320,8 +324,7 @@ final class EntheaModuleContent: AmpXModuleContent {
     }
 
     override func draw(_: NSRect) {
-        guard !self.isTheater() else { return }
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard !self.isTheater(), let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
         let strip = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: Self.controlStripHeight)
         skin.displayWell(strip, in: context, backingScale: backingScale)

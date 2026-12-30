@@ -21,6 +21,10 @@ final class PositionBarView: AmpXContinuousView {
         self.slider.trackSize = AmpXMetrics.playerPositionTrackSize
         self.slider.thumbSize = AmpXMetrics.playerPositionThumbSize
         self.slider.thumbCrossOffset = AmpXMetrics.playerPositionThumbOffset
+        self.slider.accessibilityTitle = "Position"
+        self.slider.accessibilityValueFormatter = { [weak self] fraction in
+            AmpXTimeFormatting.format((self?.playbackDuration ?? 0) * fraction)
+        }
         self.slider.onChange = { [weak self] fraction in
             guard let self else { return }
             self.onChange?(self.playbackDuration * fraction)

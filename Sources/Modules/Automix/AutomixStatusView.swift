@@ -1,0 +1,96 @@
+import AppKit
+
+/// The countdown, what Automix is doing, one cell per bar of the blend, and the lamp.
+final class AutomixStatusView: AutomixDisplayView {
+    enum Style {
+        case full
+        /// The collapsed window's: the countdown and the cells.
+        case compact
+    }
+
+    /// The full style's two wells.
+    static let countdownWell = CGRect(x: 0, y: 0, width: 108, height: 46)
+    static let mixWell = CGRect(x: 114, y: 0, width: 236, height: 46)
+
+    private(set) var readout: AutomixReadout?
+    private let style: Style
+
+    init(skin: any AmpXSkin, audioPlayer: AudioPlayer, style: Style) {
+        self.style = style
+        super.init(skin: skin, audioPlayer: audioPlayer)
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.staticText)
+        self.setAccessibilityLabel("Automix status")
+    }
+
+    override func show(_ clock: MixClock, at _: TimeInterval) {
+        let readout = AutomixReadout(clock: clock).rounded
+        guard readout != self.readout else { return }
+        self.readout = readout
+        self.needsDisplay = true
+    }
+
+    override func accessibilityValue() -> Any? {
+        guard let readout = self.readout else { return nil }
+        return [readout.label, readout.seconds.map(Self.countdown) ?? "", readout.line, readout.detail]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    // MARK: - Drawing
+
+    override func draw(_: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext, let readout = self.readout else { return }
+        let scale = self.window?.backingScaleFactor ?? 2
+        switch self.style {
+        case .full:
+            self.skin.displayWell(Self.countdownWell, in: context, backingScale: scale)
+            self.drawText(readout.label, x: 8, baseline: 11.5, size: 9, color: self.skin.textDim, in: context)
+            self.drawCountdown(readout.seconds, in: CGRect(x: 8, y: 16, width: 92, height: 23), digit: 12.5, context: context)
+
+            self.skin.displayWell(Self.mixWell, in: context, backingScale: scale)
+            self.drawText(readout.line, x: 122, baseline: 12, size: 11, color: self.skin.green, in: context)
+            self.drawCells(readout, in: CGRect(x: 122, y: 17.5, width: 220, height: 9), context: context)
+            let detail = readout.isWarning ? self.skin.orange : self.skin.textDim
+            self.drawText(readout.detail, x: 122, baseline: 39, size: 9.5, color: detail, in: context)
+            self.drawLamp(readout, in: context)
+        case .compact:
+            self.skin.displayWell(CGRect(x: 0, y: 0, width: 94, height: 20), in: context, backingScale: scale)
+            let label = readout.label.replacingOccurrences(of: "BASS ", with: "")
+                .replacingOccurrences(of: "MIX ENDS", with: "ENDS").replacingOccurrences(of: "TRACK ", with: "")
+            self.drawText(label, x: 6, baseline: 13.2, size: 9, color: self.skin.textDim, in: context)
+            self.drawCountdown(readout.seconds, in: CGRect(x: 46, y: 3.5, width: 43.5, height: 13), digit: 7.5, context: context)
+
+            self.skin.displayWell(CGRect(x: 100, y: 0, width: 186, height: 20), in: context, backingScale: scale)
+            self.drawCells(readout, in: CGRect(x: 105.5, y: 5.75, width: 175, height: 8.5), context: context)
+        }
+    }
+
+    private func drawCells(_ readout: AutomixReadout, in rect: CGRect, context: CGContext) {
+        self.drawCells(readout.cells, filled: readout.filled, in: rect, context: context) { self.color(ofCell: $0, readout) }
+        if let swap = readout.swapCell {
+            context.setFillColor(Self.swapColor.cgColor)
+            let x = Self.cell(swap, of: readout.cells, in: rect).minX - 1
+            context.fill(CGRect(x: x - 0.6, y: rect.minY - 2, width: 1.2, height: rect.height + 4))
+        }
+    }
+
+    /// Up to the change of the leading track in the playing track's colour, then in the next one's.
+    private func color(ofCell index: Int, _ readout: AutomixReadout) -> NSColor {
+        switch readout.lamp {
+        case .off: self.skin.textDim
+        case .warning: self.skin.orange
+        case .on: index < readout.leadCells ? self.skin.green : Self.nextColor
+        }
+    }
+
+    private func drawLamp(_ readout: AutomixReadout, in context: CGContext) {
+        guard !readout.lampText.isEmpty else { return }
+        let (lamp, color): (AmpXLamp, NSColor) = switch readout.lamp {
+        case .off: (.off, self.skin.textDim)
+        case .on: (.on, self.skin.text)
+        case .warning: (.busy, self.skin.orange)
+        }
+        lamp.draw(in: CGRect(x: 358, y: 34, width: 8, height: 8), context: context)
+        self.drawText(readout.lampText, x: 371, baseline: 41.5, size: 10, color: color, in: context)
+    }
+}

@@ -19,7 +19,7 @@ struct ReplayGain: Equatable {
     /// Linear gain to apply for the requested mode, clamped so the resulting peak never exceeds
     /// full scale (prevents the boost from clipping). Falls back to track gain when album gain is
     /// absent (and vice-versa). Returns 1.0 when no usable gain tag exists.
-    func normalizationGain(preferAlbum: Bool, maxBoostDB: Float = 12) -> Float {
+    func normalizationGain(preferAlbum: Bool, maxBoostDB: Float = 12, offsetDB: Float = 0) -> Float {
         let gainDB: Float?
         let peak: Float?
         if preferAlbum {
@@ -31,7 +31,7 @@ struct ReplayGain: Equatable {
         }
         guard let gainDB else { return 1.0 }
 
-        let clampedDB = min(gainDB, maxBoostDB)
+        let clampedDB = min(gainDB + offsetDB, maxBoostDB)
         var linear = pow(10, clampedDB / 20)
         if let peak, peak > 0 {
             // Don't let normalization push the loudest sample past 0 dBFS.
@@ -66,7 +66,7 @@ enum ReplayGainReader {
     private static func parse(items: [AVMetadataItem]) async -> ReplayGain {
         var result = ReplayGain()
         for item in items {
-            guard let key = self.tagKey(for: item),
+            guard let key = await self.tagKey(for: item),
                   let value = await self.stringValue(for: item)
             else { continue }
 
@@ -81,10 +81,12 @@ enum ReplayGainReader {
         return result
     }
 
-    /// The lowercased tag name. ID3 `TXXX` frames expose the description as the metadata key;
-    /// Vorbis comments expose the comment name directly. Both arrive via `key`/`identifier`.
-    private static func tagKey(for item: AVMetadataItem) -> String? {
+    /// The lowercased tag name. ID3 `TXXX` frames (MP3, AIFF, WAV) carry it in the `info` attribute;
+    /// Vorbis comments and iTunes items expose it via `key`/`identifier`.
+    private static func tagKey(for item: AVMetadataItem) async -> String? {
+        let info = await (try? item.load(.extraAttributes))?[.info] as? String
         let candidates: [String?] = [
+            info,
             item.key as? String,
             item.identifier?.rawValue,
             item.commonKey?.rawValue,

@@ -24,8 +24,10 @@ final class AmpXModuleInteractionRegressionTests: XCTestCase {
         let coordinator = self.makeCoordinator()
         let eq = try XCTUnwrap(coordinator.moduleView(for: .equalizer))
         let player = try XCTUnwrap(coordinator.moduleView(for: .player))
-        let button = try XCTUnwrap(player.content.subviews.compactMap { $0 as? AmpXButton }
-            .first { $0.accessibilityLabel() == "Equalizer" })
+        let button = try XCTUnwrap(
+            player.content.subviews.compactMap { $0 as? AmpXButton }
+                .first { $0.accessibilityLabel() == "Equalizer" }
+        )
         let eqWindow = try XCTUnwrap(eq.window)
         let playlistFrame = try XCTUnwrap(coordinator.window(for: .playlist)?.frame)
 

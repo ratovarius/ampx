@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class AmpXCompactKeyboardTests: XCTestCase {
     func testActualCompactPlaylistFocusCannotEditHiddenRowsAndReturnActivatesMenu() throws {
-        let audio = AudioPlayer(installRemoteCommands: false)
+        let audio = AudioPlayer(installRemoteCommands: false, startEngine: false)
         let manager = PlaylistManager(
             audioPlayer: MockAudioPlayer(),
             restoreBookmarks: false,

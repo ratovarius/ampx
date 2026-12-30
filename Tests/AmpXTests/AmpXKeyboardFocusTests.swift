@@ -69,6 +69,41 @@ final class AmpXKeyboardFocusTests: XCTestCase {
         XCTAssertFalse(AmpXControlView.acceptsFocus(isEnabled: false, currentEventType: nil))
     }
 
+    /// Header and compact keys fire on mouse-up, and collapsing then moves focus to the other
+    /// presentation; only keyboard use should outline the control it lands on.
+    func testCollapsingWithAClickShowsNoFocusRing() throws {
+        let hosts = self.makeHosts()
+        hosts.showAll()
+        defer { hosts.hideAllWindowsForTesting() }
+        let module = try XCTUnwrap(hosts.moduleView(for: .equalizer))
+        let window = try XCTUnwrap(module.window)
+        let expand = try XCTUnwrap(module.compactContent?.expandButton)
+
+        window.makeFirstResponder(module.header)
+        try self.makeCurrentEvent(.leftMouseUp, in: window)
+        hosts.setCollapsed(.equalizer, true)
+        XCTAssertTrue(window.firstResponder === expand)
+        XCTAssertFalse(expand.showsFocusRing, "clicked")
+
+        hosts.setCollapsed(.equalizer, false)
+        window.makeFirstResponder(module.header)
+        NSApp.postEvent(self.keyDown(keyCode: 36, characters: "\r"), atStart: true)
+        _ = NSApp.nextEvent(matching: .keyDown, until: .now, inMode: .default, dequeue: true)
+        hosts.setCollapsed(.equalizer, true)
+        XCTAssertTrue(expand.showsFocusRing, "keyboard")
+    }
+
+    /// Dequeuing an event is what makes it `NSApp.currentEvent`.
+    private func makeCurrentEvent(_ type: NSEvent.EventType, in window: NSWindow) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+        ))
+        NSApp.postEvent(event, atStart: true)
+        _ = NSApp.nextEvent(matching: .leftMouseUp, until: .now, inMode: .default, dequeue: true)
+        XCTAssertEqual(NSApp.currentEvent?.type, type)
+    }
+
     func testKeyboardFocusStillReachesButton() {
         let (window, button) = self.makeWindowWithButton()
 

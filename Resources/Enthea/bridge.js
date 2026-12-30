@@ -226,6 +226,17 @@
     }
   }
 
+  // The page fires every drop it has passed, so after a jump the ones in between count as done.
+  // The section it lands in is still to come, so that its look appears.
+  function movePlayhead(tl, seconds) {
+    const passed = tl.drops.findIndex((drop) => drop >= seconds - 0.5);
+    tl._di = passed < 0 ? tl.drops.length : passed;
+    const next = tl.sections.findIndex((section) => section.t > seconds);
+    tl._si = Math.max(0, (next < 0 ? tl.sections.length : next) - 1);
+    tl._cd = 0;
+    tl._lastCt = seconds;
+  }
+
   window.winampEnthea = api;
   window.winampAudio = {
     push(blob, sampleRate, isPlaying) {
@@ -265,6 +276,7 @@
         _cd: 0,
         _sx: 0,
       };
+      movePlayhead(S.timeline, AUDIO.fileEl.currentTime);
       S.audio.source = "file";
     },
     setPosition(seconds, paused) {
@@ -272,6 +284,10 @@
       ensureFileEl();
       AUDIO.fileEl.currentTime = Number(seconds) || 0;
       AUDIO.fileEl.paused = !!paused;
+      const tl = typeof S === "object" ? S.timeline : null;
+      if (!tl) return;
+      const step = AUDIO.fileEl.currentTime - tl._lastCt;
+      if (step > 1 || step < -0.3) movePlayhead(tl, AUDIO.fileEl.currentTime);
     },
   };
 

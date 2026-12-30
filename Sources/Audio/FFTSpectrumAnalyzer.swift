@@ -8,24 +8,12 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
     let bandCount: Int
     private let fftSize: Int
     private let hopSize: Int
-    private let log2n: vDSP_Length
-    private var fftSetup: FFTSetup?
-    private var window: [Float]
-    private var realBuffer: [Float]
-    private var imagBuffer: [Float]
-    private var magnitudes: [Float]
-    // Reusable per-hop scratch. Like `realBuffer`/`imagBuffer`/`magnitudes`, these are only
-    // touched on `processingQueue` (serial), so the bars/FFT path allocates nothing per hop.
-    private var windowScratch: [Float]
-    private var windowedScratch: [Float]
-    private var bandMappings: [(start: Int, end: Int)] = []
+    private let fft: WindowedFFT
+    /// The lowest bands are narrower than one bin of `fft`, so several of them would read the same
+    /// bin. They get this longer window; the others keep the short one, which follows transients.
+    private let bassFFT: WindowedFFT
+    private var bandMappings: [BandMapping] = []
     private var lastSampleRate: Float = 0
-    /// Squared-magnitude a full-scale, bin-aligned sinusoid produces after this analyzer's
-    /// window is applied (empirically `windowSum^2` for vDSP's real-packed FFT convention —
-    /// verified against a calibration tone). Dividing raw bins by this before taking dB
-    /// puts 0 dB at "full digital scale", matching `AnalyserNode`'s convention so its default
-    /// `minDecibels`/`maxDecibels` window (−100/−30) is meaningful for `quantizedByte`.
-    private let rawBinReferenceMagnitude: Float
     private let processingQueue = DispatchQueue(label: "com.ampx.fft", qos: .userInteractive)
     private let tapStaging = TapPCMStaging()
     private let processingSignal: DispatchSourceUserDataAdd
@@ -34,7 +22,9 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
     private var streamGeneration: UInt64 = .max
     private var streamRate: Double = 0
 
-    private var windowRing = [Float](repeating: 0, count: AudioFeatures.fftSize)
+    private var windowRing: [Float]
+    /// `windowRing` in time order; reused so a hop allocates nothing.
+    private var recentSamples: [Float]
     private var ringWriteIndex = 0
     private var samplesUntilFFT = 0
 
@@ -63,17 +53,10 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
         self.fftSize = fftSize
         self.hopSize = max(1, min(hopSize, fftSize))
         self.waveformChunkSize = waveformChunkSize
-        self.log2n = vDSP_Length(log2(Float(fftSize)))
-        self.window = [Float](repeating: 0, count: fftSize)
-        self.realBuffer = [Float](repeating: 0, count: fftSize / 2)
-        self.imagBuffer = [Float](repeating: 0, count: fftSize / 2)
-        self.magnitudes = [Float](repeating: 0, count: fftSize / 2)
-        self.windowScratch = [Float](repeating: 0, count: fftSize)
-        self.windowedScratch = [Float](repeating: 0, count: fftSize)
-        self.fftSetup = vDSP_create_fftsetup(self.log2n, FFTRadix(kFFTRadix2))
-        vDSP_hann_window(&self.window, vDSP_Length(fftSize), Int32(vDSP_HANN_NORM))
-        self.rawBinReferenceMagnitude = pow(self.window.reduce(0, +), 2)
-        self.windowRing = [Float](repeating: 0, count: fftSize)
+        self.fft = WindowedFFT(size: fftSize)
+        self.bassFFT = WindowedFFT(size: max(fftSize, AudioFeatures.bassFFTSize))
+        self.windowRing = [Float](repeating: 0, count: self.bassFFT.size)
+        self.recentSamples = self.windowRing
         self.processingSignal = DispatchSource.makeUserDataAddSource(queue: self.processingQueue)
         self.prepareBandMappings(sampleRate: 44100)
         self.processingSignal.setEventHandler { [weak self] in self?.processCapturedTap() }
@@ -82,9 +65,6 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
 
     deinit {
         self.processingSignal.cancel()
-        if let fftSetup {
-            vDSP_destroy_fftsetup(fftSetup)
-        }
     }
 
     func installTap(on node: AVAudioNode) {
@@ -123,7 +103,7 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
         if batch.discontinuity || self.streamGeneration != batch.generation
             || self.streamRate != copy.format.sampleRate
         {
-            self.windowRing = [Float](repeating: 0, count: self.fftSize)
+            self.windowRing = [Float](repeating: 0, count: self.bassFFT.size)
             self.ringWriteIndex = 0
             self.samplesUntilFFT = 0
             self.streamGeneration = batch.generation
@@ -173,6 +153,16 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
         done.wait()
     }
 
+    private struct BandMapping {
+        var bins: Range<Int>
+        var usesBassFFT: Bool
+        var tiltDecibels: Float
+    }
+
+    /// Lifts the treble and lowers the bass around 1 kHz. Untilted, bass pins the meter and the top
+    /// bands barely move; 3 dB per octave kept typical tracks balanced with the bass slightly ahead.
+    private static let tiltPerOctave: Float = 3
+
     private func prepareBandMappings(sampleRate: Float) {
         let minFreq: Float = 60
         let maxFreq = max(minFreq + 1, sampleRate * 0.5)
@@ -181,28 +171,30 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
             let t1 = Float(band + 1) / Float(self.bandCount)
             let f0 = minFreq * pow(maxFreq / minFreq, t0)
             let f1 = minFreq * pow(maxFreq / minFreq, t1)
-            let bin0 = max(1, Int(f0 * Float(self.fftSize) / sampleRate))
-            let bin1 = max(bin0 + 1, Int(f1 * Float(self.fftSize) / sampleRate))
-            return (start: bin0, end: min(bin1, self.fftSize / 2))
+            let usesBassFFT = f1 - f0 < sampleRate / Float(self.fft.size)
+            let size = usesBassFFT ? self.bassFFT.size : self.fft.size
+            let bin0 = max(1, Int((f0 * Float(size) / sampleRate).rounded()))
+            let bin1 = max(bin0 + 1, Int((f1 * Float(size) / sampleRate).rounded()))
+            return BandMapping(
+                bins: bin0 ..< min(bin1, size / 2),
+                usesBassFFT: usesBassFFT,
+                tiltDecibels: Self.tiltPerOctave * log2((f0 * f1).squareRoot() / 1000)
+            )
         }
         self.lastSampleRate = sampleRate
     }
 
-    /// Single-window analysis for tests and short buffers.
+    /// Single-window analysis of the buffer's most recent samples, for tests and short buffers.
     func analyze(_ buffer: AVAudioPCMBuffer) -> [Float] {
         guard let mono = self.makeMonoSamples(from: buffer) else {
             return Array(repeating: 0, count: self.bandCount)
         }
-
-        var window = Array(repeating: Float(0), count: self.fftSize)
-        let sampleCount = min(mono.count, self.fftSize)
-        if sampleCount == self.fftSize {
-            window = mono
-        } else {
-            window.replaceSubrange(0 ..< sampleCount, with: mono.prefix(sampleCount))
-        }
-
-        return self.bands(fromWindow: window, sampleRate: Float(buffer.format.sampleRate))
+        let recent = mono.suffix(self.bassFFT.size)
+        let shortCount = min(recent.count, self.fftSize)
+        // Short buffers are followed by silence in the short window, as before.
+        self.fft.transform(recent.suffix(shortCount) + [Float](repeating: 0, count: self.fftSize - shortCount))
+        self.bassFFT.transform([Float](repeating: 0, count: self.bassFFT.size - recent.count) + recent)
+        return self.bands(sampleRate: Float(buffer.format.sampleRate))
     }
 
     private func analyzeStreaming(
@@ -214,27 +206,22 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
         var latestBands: [Float]?
         for (index, sample) in mono.enumerated() {
             self.windowRing[self.ringWriteIndex] = sample
-            self.ringWriteIndex = (self.ringWriteIndex + 1) % self.fftSize
+            self.ringWriteIndex = (self.ringWriteIndex + 1) % self.windowRing.count
             self.samplesUntilFFT += 1
 
             if self.samplesUntilFFT >= self.hopSize {
                 self.samplesUntilFFT = 0
-                let bands = self.bands(
-                    fromWindow: self.linearizedWindow(),
-                    sampleRate: Float(buffer.format.sampleRate)
-                )
+                let older = self.windowRing.count - self.ringWriteIndex
+                self.recentSamples.replaceSubrange(..<older, with: self.windowRing[self.ringWriteIndex...])
+                self.recentSamples.replaceSubrange(older..., with: self.windowRing[..<self.ringWriteIndex])
+                self.bassFFT.transform(self.recentSamples[...])
+                self.fft.transform(self.recentSamples.suffix(self.fftSize))
+                let bands = self.bands(sampleRate: Float(buffer.format.sampleRate))
                 latestBands = bands
                 onHop?(bands, index + 1)
             }
         }
         return latestBands
-    }
-
-    private func linearizedWindow() -> [Float] {
-        for index in 0 ..< self.fftSize {
-            self.windowScratch[index] = self.windowRing[(self.ringWriteIndex + index) % self.fftSize]
-        }
-        return self.windowScratch
     }
 
     private func makeMonoSamples(from buffer: AVAudioPCMBuffer) -> [Float]? {
@@ -259,48 +246,23 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
         return mono
     }
 
-    private func bands(fromWindow windowSamples: [Float], sampleRate: Float) -> [Float] {
-        guard let fftSetup else {
-            return Array(repeating: 0, count: self.bandCount)
-        }
-
-        if self.bandMappings.isEmpty || abs(sampleRate - self.lastSampleRate) > 1 {
+    /// Reads the bands from the latest transform of both windows.
+    private func bands(sampleRate: Float) -> [Float] {
+        if abs(sampleRate - self.lastSampleRate) > 1 {
             self.prepareBandMappings(sampleRate: sampleRate)
         }
 
-        guard windowSamples.count == self.fftSize else { return Array(repeating: 0, count: self.bandCount) }
-
-        // Window directly into reusable scratch (was: copy the input, then window in place
-        // — one fftSize allocation per hop).
-        vDSP_vmul(windowSamples, 1, self.window, 1, &self.windowedScratch, 1, vDSP_Length(self.fftSize))
-
-        self.realBuffer.withUnsafeMutableBufferPointer { realPtr in
-            self.imagBuffer.withUnsafeMutableBufferPointer { imagPtr in
-                guard let realBase = realPtr.baseAddress, let imagBase = imagPtr.baseAddress else {
-                    return
-                }
-                var splitComplex = DSPSplitComplex(realp: realBase, imagp: imagBase)
-                self.windowedScratch.withUnsafeBytes { rawBuffer in
-                    guard let baseAddress = rawBuffer.bindMemory(to: DSPComplex.self).baseAddress else {
-                        return
-                    }
-                    vDSP_ctoz(baseAddress, 2, &splitComplex, 1, vDSP_Length(self.fftSize / 2))
-                }
-
-                vDSP_fft_zrip(fftSetup, &splitComplex, 1, self.log2n, FFTDirection(FFT_FORWARD))
-                vDSP_zvmags(&splitComplex, 1, &self.magnitudes, 1, vDSP_Length(self.fftSize / 2))
-            }
-        }
-
-        var bands = [Float](repeating: 0, count: bandCount)
-        for (index, mapping) in self.bandMappings.enumerated() {
-            let slice = self.magnitudes[mapping.start ..< mapping.end]
-            let peak = slice.max() ?? 0
-            bands[index] = self.normalizedMagnitude(peak)
+        let bands = self.bandMappings.map { mapping in
+            // A long-window bin holds a quarter of the noise power of a short one, so bass bands add
+            // their bins up; taking the peak would leave a step where the two windows meet.
+            let power = mapping.usesBassFFT
+                ? self.bassFFT.powers[mapping.bins].reduce(0, +)
+                : self.fft.powers[mapping.bins].max() ?? 0
+            return self.normalizedMagnitude(power, tiltDecibels: mapping.tiltDecibels)
         }
 
         if let onRawBins {
-            onRawBins(self.magnitudes.map(self.quantizedByte), Double(sampleRate))
+            onRawBins(self.fft.powers.map(self.quantizedByte), Double(sampleRate))
         }
 
         return bands
@@ -386,10 +348,9 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
         return (left, right)
     }
 
-    private func normalizedMagnitude(_ magnitude: Float) -> Float {
-        guard magnitude > 0 else { return 0 }
-        let normalizedPower = magnitude / self.rawBinReferenceMagnitude
-        let decibels = 10 * log10(normalizedPower)
+    private func normalizedMagnitude(_ power: Float, tiltDecibels: Float) -> Float {
+        guard power > 0 else { return 0 }
+        let decibels = 10 * log10(power) + tiltDecibels
         let floor: Float = -72
         let ceiling: Float = 0
         let clamped = min(max(decibels, floor), ceiling)
@@ -399,18 +360,76 @@ final class FFTSpectrumAnalyzer: @unchecked Sendable {
     /// Quantizes a raw squared-magnitude FFT bin to a byte using the same dB window
     /// (`minDecibels` −100, `maxDecibels` −30) that `AnalyserNode.getByteFrequencyData`
     /// uses by default, so downstream consumers built against that Web Audio API shape
-    /// need no rescaling. `magnitude` is first normalized against
-    /// `rawBinReferenceMagnitude` so 0 dB lines up with full digital scale, the same
+    /// need no rescaling. `WindowedFFT.powers` puts 0 dB at full digital scale, the same
     /// reference point `minDecibels`/`maxDecibels` assume.
-    private func quantizedByte(_ magnitude: Float) -> UInt8 {
-        guard magnitude > 0 else { return 0 }
-        let normalizedPower = magnitude / self.rawBinReferenceMagnitude
-        let decibels = 10 * log10(normalizedPower)
+    private func quantizedByte(_ power: Float) -> UInt8 {
+        guard power > 0 else { return 0 }
+        let decibels = 10 * log10(power)
         let minDecibels: Float = -100
         let maxDecibels: Float = -30
         let clamped = min(max(decibels, minDecibels), maxDecibels)
         let normalized = (clamped - minDecibels) / (maxDecibels - minDecibels)
         return UInt8((normalized * 255).rounded().clamped(to: 0 ... 255))
+    }
+}
+
+/// A Hann-windowed real FFT with reusable buffers, touched only on the analyzer's serial queue.
+private final class WindowedFFT {
+    let size: Int
+    /// Bin powers of the last transform, scaled so a full-scale, bin-aligned sinusoid reads 1. The
+    /// scale is `windowSum^2` for vDSP's real-packed convention, verified against a calibration tone.
+    private(set) var powers: [Float]
+    private let log2n: vDSP_Length
+    private let setup: FFTSetup?
+    private var window: [Float]
+    private var windowed: [Float]
+    private var real: [Float]
+    private var imaginary: [Float]
+    private var powerScale: Float
+
+    init(size: Int) {
+        self.size = size
+        self.log2n = vDSP_Length(log2(Float(size)))
+        self.setup = vDSP_create_fftsetup(self.log2n, FFTRadix(kFFTRadix2))
+        self.window = [Float](repeating: 0, count: size)
+        self.windowed = [Float](repeating: 0, count: size)
+        self.real = [Float](repeating: 0, count: size / 2)
+        self.imaginary = [Float](repeating: 0, count: size / 2)
+        self.powers = [Float](repeating: 0, count: size / 2)
+        vDSP_hann_window(&self.window, vDSP_Length(size), Int32(vDSP_HANN_NORM))
+        self.powerScale = 1 / pow(self.window.reduce(0, +), 2)
+    }
+
+    deinit {
+        if let setup {
+            vDSP_destroy_fftsetup(setup)
+        }
+    }
+
+    /// `samples` must hold exactly `size` values.
+    func transform(_ samples: ArraySlice<Float>) {
+        guard let setup else { return }
+        let half = vDSP_Length(self.size / 2)
+        samples.withUnsafeBufferPointer { source in
+            guard let base = source.baseAddress else { return }
+            vDSP_vmul(base, 1, self.window, 1, &self.windowed, 1, vDSP_Length(self.size))
+        }
+        self.real.withUnsafeMutableBufferPointer { realPtr in
+            self.imaginary.withUnsafeMutableBufferPointer { imaginaryPtr in
+                guard let realBase = realPtr.baseAddress, let imaginaryBase = imaginaryPtr.baseAddress else { return }
+                var split = DSPSplitComplex(realp: realBase, imagp: imaginaryBase)
+                self.windowed.withUnsafeBytes { raw in
+                    guard let base = raw.bindMemory(to: DSPComplex.self).baseAddress else { return }
+                    vDSP_ctoz(base, 2, &split, 1, half)
+                }
+                vDSP_fft_zrip(setup, &split, 1, self.log2n, FFTDirection(FFT_FORWARD))
+                vDSP_zvmags(&split, 1, &self.powers, 1, half)
+            }
+        }
+        self.powers.withUnsafeMutableBufferPointer { powers in
+            guard let base = powers.baseAddress else { return }
+            vDSP_vsmul(base, 1, &self.powerScale, base, 1, half)
+        }
     }
 }
 

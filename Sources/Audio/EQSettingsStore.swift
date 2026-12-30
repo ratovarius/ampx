@@ -78,6 +78,12 @@ final class EQSettingsStore {
         self.presetsKey = presetsKey
     }
 
+    /// ReplayGain volume normalization; off until the user turns it on.
+    var normalizesVolume: Bool {
+        get { self.userDefaults.bool(forKey: "AmpXNormalizesVolume") }
+        set { self.userDefaults.set(newValue, forKey: "AmpXNormalizesVolume") }
+    }
+
     func loadSettings() -> EQSettings {
         guard let data = userDefaults.data(forKey: settingsKey),
               let settings = try? JSONDecoder().decode(EQSettings.self, from: data),

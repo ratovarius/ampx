@@ -1,4 +1,5 @@
 @testable import AmpX
+import AppKit
 import QuartzCore
 import XCTest
 
@@ -97,5 +98,41 @@ final class EQCurveViewTests: XCTestCase {
         view.setCurve(bandValues: bands, preampValue: -0.25, animated: false)
         XCTAssertEqual(view.displayedBandValues, bands)
         XCTAssertEqual(view.displayedPreampValue, -0.25)
+    }
+
+    func testGraphMarksZeroAcrossAndPreampOnlyAtTheEdge() throws {
+        let view = self.makeView()
+        view.setCurve(bandValues: Array(repeating: 1, count: AmpXEQBands.bandCount), preampValue: -0.5, animated: false)
+        let height = view.bounds.height
+        let zeroY = AmpXEQBands.curveY(forNormalizedGain: 0, height: height)
+        let preampY = AmpXEQBands.curveY(forNormalizedGain: -0.5, height: height)
+        let image = try self.render(view)
+
+        for x in [view.bounds.width * 0.25, view.bounds.width * 0.75] {
+            let zero = self.pixel(image, x: x, y: zeroY)
+            XCTAssertGreaterThan(zero.alphaComponent, 0.2, "0 dB line")
+            XCTAssertGreaterThan(zero.blueComponent, zero.redComponent * 0.8, "neutral, not the curve's gold")
+            XCTAssertLessThan(self.pixel(image, x: x, y: preampY).alphaComponent, 0.05, "no preamp line across the graph")
+        }
+        let marker = self.pixel(image, x: 1, y: preampY)
+        XCTAssertGreaterThan(marker.alphaComponent, 0.8, "preamp marker")
+        XCTAssertGreaterThan(marker.redComponent, marker.blueComponent * 2, "gold")
+    }
+
+    private func render(_ view: NSView) throws -> NSBitmapImageRep {
+        let scale: CGFloat = 4
+        let image = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        image.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: image)
+        return image
+    }
+
+    private func pixel(_ image: NSBitmapImageRep, x: CGFloat, y: CGFloat) -> NSColor {
+        let scale = CGFloat(image.pixelsWide) / image.size.width
+        return image.colorAt(x: Int(x * scale), y: Int(y * scale)) ?? .clear
     }
 }

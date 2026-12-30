@@ -185,16 +185,18 @@ final class EntheaWKHostView: NSView, WKNavigationDelegate {
         self.applyRenderAndPushPolicy()
     }
 
-    /// Push playlist playhead + kick analysis / cover art when the current track URL changes.
-    func updatePlayback(trackURL: URL?, seconds: TimeInterval, isPlaying: Bool, isTheater: Bool) {
+    /// Push playlist playhead, drops and cover art of the current track. `marks` is nil while they are looked up.
+    func updatePlayback(
+        trackURL: URL?, marks: TrackMarks? = .empty, duration: Double = 0, seconds: TimeInterval, isPlaying: Bool, isTheater: Bool
+    ) {
         self.isPlaying = isPlaying
         self.isTheater = isTheater
         self.lastSeconds = seconds
         if trackURL != self.lastTrackURL {
             self.lastTrackURL = trackURL
-            self.trackBridge.trackDidChange(url: trackURL)
             self.loadCoverArt(for: trackURL)
         }
+        self.trackBridge.trackDidChange(url: trackURL, marks: marks, duration: duration)
         self.trackBridge.tickPosition(seconds: seconds, paused: !isPlaying)
         self.applyRenderAndPushPolicy()
     }

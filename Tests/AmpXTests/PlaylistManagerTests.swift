@@ -6,13 +6,13 @@ final class PlaylistManagerTests: XCTestCase {
     private var mockPlayer: MockAudioPlayer!
     private var manager: PlaylistManager!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
         self.mockPlayer = MockAudioPlayer()
-        self.manager = PlaylistManager(
+        self.manager = try PlaylistManager(
             audioPlayer: self.mockPlayer,
             restoreBookmarks: false,
             restorePlaylist: false,
+            bookmarkStore: self.isolatedBookmarkStore(),
             alertPresenter: SilentPlaylistAlertPresenter()
         )
     }
@@ -29,6 +29,79 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.manager.currentIndex, -1)
         XCTAssertEqual(self.mockPlayer.playCallCount, 0)
         XCTAssertEqual(self.mockPlayer.loadTrackCalls.count, 0)
+    }
+
+    // MARK: - Play with nothing loaded
+
+    private final class PickerSpy: PlaylistManager {
+        var showFilePickerCallCount = 0
+
+        override func showFilePicker() {
+            self.showFilePickerCallCount += 1
+        }
+    }
+
+    private func makePickerSpy() -> PickerSpy {
+        PickerSpy(
+            audioPlayer: self.mockPlayer, restoreBookmarks: false, restorePlaylist: false,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+    }
+
+    func testPlayWithAnEmptyPlaylistAsksForFiles() {
+        let manager = self.makePickerSpy()
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(manager.showFilePickerCallCount, 1)
+    }
+
+    func testPlayWithNoCurrentTrackPlaysTheFirst() {
+        let manager = self.makePickerSpy()
+        manager.nextInterceptor = {
+            XCTFail("Play is not Next: Automix must not mix here")
+            return true
+        }
+        manager.addTracks(self.makeTracks(2))
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        waitForMainQueue()
+        XCTAssertEqual(manager.currentIndex, 0)
+        XCTAssertEqual(self.mockPlayer.playCallCount, 1)
+        XCTAssertEqual(manager.showFilePickerCallCount, 0)
+    }
+
+    func testPlayWithNoCurrentTrackAndShufflePlaysOne() {
+        let manager = self.makePickerSpy()
+        manager.shuffleEnabled = true
+        manager.addTracks(self.makeTracks(2))
+        XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertTrue([0, 1].contains(manager.currentIndex))
+    }
+
+    /// Also after the playlist was emptied by removing its tracks in the middle of an earlier order.
+    func testPlayWithShufflePlaysEveryTrackOnce() {
+        let manager = self.makePickerSpy()
+        manager.shuffleEnabled = true
+        for round in 1 ... 2 {
+            manager.addTracks(self.makeTracks(6))
+            XCTAssertTrue(manager.startIfNothingLoaded(isActive: false))
+            var played = [manager.currentIndex]
+            for _ in 1 ..< 6 {
+                manager.advanceAfterTrackFinished()
+                played.append(manager.currentIndex)
+            }
+            XCTAssertEqual(Set(played), Set(0 ..< 6), "round \(round): \(played)")
+            manager.removeTracks(at: IndexSet(0 ..< 6))
+            XCTAssertEqual(manager.currentIndex, -1)
+        }
+    }
+
+    func testPlayLeavesACurrentOrActiveTrackAlone() {
+        let manager = self.makePickerSpy()
+        XCTAssertFalse(manager.startIfNothingLoaded(isActive: true), "the startup sound can still be paused")
+        manager.addTracks(self.makeTracks(2))
+        manager.playTrack(at: 1)
+        XCTAssertFalse(manager.startIfNothingLoaded(isActive: false))
+        XCTAssertEqual(manager.currentIndex, 1)
+        XCTAssertEqual(manager.showFilePickerCallCount, 0)
     }
 
     func testAddTracksDoesNotAutoPlay() {
@@ -48,7 +121,7 @@ final class PlaylistManagerTests: XCTestCase {
         }
 
         self.manager.tracks = [Track(title: "Trash Me", artist: "Artist", url: fileURL)]
-        XCTAssertTrue(self.manager.removeTrackFromDisk(at: 0, confirm: { _ in true }))
+        XCTAssertTrue(self.manager.removeTracksFromDisk(at: [0], confirm: { _ in true }))
 
         XCTAssertTrue(self.manager.tracks.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
@@ -269,6 +342,17 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.manager.currentIndex, 1)
     }
 
+    func testMoveTracksGathersTheRowsIntoOneBlockAndFollowsTheCurrentTrack() {
+        self.manager.tracks = self.makeTracks(6)
+        self.manager.currentIndex = 3
+        self.manager.moveTracks(at: [0, 3], to: 2)
+        XCTAssertEqual(self.manager.tracks.map(\.title), [1, 2, 0, 3, 4, 5].map { "Track \($0)" })
+        XCTAssertEqual(self.manager.currentIndex, 3)
+        self.manager.moveTracks(at: [2, 3], to: 99)
+        XCTAssertEqual(self.manager.tracks.map(\.title), [1, 2, 4, 5, 0, 3].map { "Track \($0)" })
+        XCTAssertEqual(self.manager.currentIndex, 5)
+    }
+
     func testPersistStateSavesTrackOrderAndModes() throws {
         let suiteName = "winamp-persist-\(UUID().uuidString)"
         let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -327,7 +411,7 @@ final class PlaylistManagerTests: XCTestCase {
             alertPresenter: SilentPlaylistAlertPresenter()
         )
 
-        waitForMainQueue(after: 0.5)
+        waitForMainQueue(until: { !manager.tracks.isEmpty && self.mockPlayer.loadTrackCalls.count == 1 })
 
         XCTAssertEqual(manager.tracks.count, 1)
         XCTAssertEqual(manager.currentIndex, 0)
@@ -377,8 +461,9 @@ final class PlaylistManagerTests: XCTestCase {
             alertPresenter: SilentPlaylistAlertPresenter()
         )
 
+        XCTAssertFalse(manager.shouldPlayStartupSoundOnLaunch, "launch asks before the saved tracks are in")
         // Bookmark resolution is async; wait until the restored track lands.
-        waitForMainQueue(after: 0.5)
+        waitForMainQueue(until: { !manager.tracks.isEmpty })
         XCTAssertFalse(manager.tracks.isEmpty)
         XCTAssertFalse(manager.shouldPlayStartupSoundOnLaunch)
     }
@@ -413,7 +498,7 @@ final class PlaylistManagerTests: XCTestCase {
             alertPresenter: SilentPlaylistAlertPresenter()
         )
 
-        waitForMainQueue(after: 0.5)
+        waitForMainQueue(until: { !manager.tracks.isEmpty })
 
         XCTAssertEqual(manager.tracks.count, 1)
         XCTAssertEqual(manager.tracks.first?.url?.path, fileURL.path)
@@ -481,7 +566,7 @@ final class PlaylistManagerTests: XCTestCase {
             alertPresenter: SilentPlaylistAlertPresenter()
         )
 
-        waitForMainQueue(after: 0.5)
+        waitForMainQueue(until: { !manager.tracks.isEmpty })
 
         XCTAssertEqual(manager.tracks.count, 1)
         XCTAssertEqual(stateStore.loadState()?.trackPaths, [fileURL.path])
@@ -612,5 +697,96 @@ final class PlaylistManagerTests: XCTestCase {
         XCTAssertEqual(self.manager.tracks[0].url?.lastPathComponent, "loaded-track.wav")
         XCTAssertFalse(self.manager.tracks.contains { $0.title.hasPrefix("Track ") })
         XCTAssertEqual(self.manager.currentIndex, -1)
+    }
+
+    // MARK: - Pair marks (Rehearse Transitions)
+
+    private func markedManager(_ stateStore: PlaylistStateStore) -> PlaylistManager {
+        PlaylistManager(
+            audioPlayer: self.mockPlayer,
+            restoreBookmarks: false,
+            restorePlaylist: false,
+            stateStore: stateStore,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+    }
+
+    func testPairMarksPersistByIncomingPath() throws {
+        let suiteName = "winamp-marks-\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let stateStore = PlaylistStateStore(userDefaults: userDefaults)
+        let manager = self.markedManager(stateStore)
+        manager.addTracks(self.makeTracks(3))
+        manager.setPairMark(.good, forIncoming: manager.tracks[1])
+        manager.setPairMark(.practise, forIncoming: manager.tracks[2])
+        XCTAssertEqual(manager.pairMark(forIncoming: manager.tracks[1]), .good)
+        XCTAssertNil(manager.pairMark(forIncoming: manager.tracks[0]))
+        XCTAssertEqual(stateStore.loadState()?.pairMarks, ["/tmp/1.mp3": .good, "/tmp/2.mp3": .practise])
+
+        manager.setPairMark(nil, forIncoming: manager.tracks[2])
+        XCTAssertEqual(stateStore.loadState()?.pairMarks, ["/tmp/1.mp3": .good])
+    }
+
+    func testRemovingATrackDropsItsMark() throws {
+        let suiteName = "winamp-marks-\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let stateStore = PlaylistStateStore(userDefaults: userDefaults)
+        let manager = self.markedManager(stateStore)
+        manager.addTracks(self.makeTracks(3))
+        let removed = manager.tracks[1]
+        manager.setPairMark(.good, forIncoming: removed)
+        manager.removeTrack(at: 1)
+        XCTAssertNil(stateStore.loadState()?.pairMarks?["/tmp/1.mp3"])
+        manager.addTracks([removed])
+        XCTAssertNil(manager.pairMark(forIncoming: removed))
+    }
+
+    func testPairMarksRestore() throws {
+        let suiteName = "winamp-marks-restore-\(UUID().uuidString)"
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let bookmarkStore = SecurityScopedBookmarkStore(userDefaults: userDefaults)
+        let stateStore = PlaylistStateStore(userDefaults: userDefaults)
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("marks-\(UUID().uuidString).mp3")
+        FileManager.default.createFile(atPath: fileURL.path, contents: Data([0x00]))
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        bookmarkStore.saveBookmark(for: fileURL)
+        let path = fileURL.standardizedFileURL.path
+        stateStore.saveState(PersistedPlaylistState(
+            trackPaths: [path], currentIndex: 0, shuffleEnabled: false, repeatEnabled: false, pairMarks: [path: .good]
+        ))
+        let manager = PlaylistManager(
+            audioPlayer: self.mockPlayer,
+            restoreBookmarks: true,
+            restorePlaylist: true,
+            bookmarkStore: SecurityScopedBookmarkStore(userDefaults: userDefaults),
+            stateStore: stateStore,
+            alertPresenter: SilentPlaylistAlertPresenter()
+        )
+        waitForMainQueue(until: { !manager.tracks.isEmpty })
+        XCTAssertEqual(manager.pairMark(forIncoming: manager.tracks[0]), .good)
+        XCTAssertEqual(stateStore.loadState()?.pairMarks, [path: .good])
+    }
+
+    func testPairMarkGlyphs() {
+        XCTAssertEqual(PlaylistRowLayout.pairMarkGlyph(.good), "✓")
+        XCTAssertEqual(PlaylistRowLayout.pairMarkGlyph(.practise), "•")
+        XCTAssertNil(PlaylistRowLayout.pairMarkGlyph(nil))
+        let row = CGRect(x: 0, y: 0, width: 275, height: 13)
+        let mark = PlaylistRowLayout.pairMarkRect(in: row)
+        XCTAssertLessThanOrEqual(mark.maxX, PlaylistRowLayout.autoTagRect(in: row).minX)
+        XCTAssertGreaterThan(mark.minX, PlaylistRowLayout.titleRect(in: row).minX)
+    }
+
+    func testAddAndPlayKeepsTheListAndStartsTheFirstNewTrack() {
+        self.manager.tracks = self.makeTracks(2)
+        let added = self.makeTracks(2)
+        self.manager.addAndPlay(added)
+        XCTAssertEqual(self.manager.tracks.count, 4)
+        XCTAssertEqual(self.manager.currentIndex, 2)
+        self.manager.addAndPlay([])
+        XCTAssertEqual(self.manager.currentIndex, 2)
     }
 }

@@ -38,4 +38,24 @@ final class ReplayGainTests: XCTestCase {
         let huge = ReplayGain(trackGainDB: 99, albumGainDB: nil, trackPeak: nil, albumPeak: nil)
         XCTAssertLessThanOrEqual(huge.normalizationGain(preferAlbum: false), 4.0)
     }
+
+    /// MP3 gains live in ID3 `TXXX` frames, named by their description.
+    func testReadsGainFromAnMP3() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Library")
+        let tagged = try [UInt8](Data(contentsOf: fixtures.appendingPathComponent("tagged-v24.mp3")))
+        let oldTagSize = tagged[6 ..< 10].reduce(0) { $0 << 7 | Int($1) } + 10
+
+        func frame(_ name: String, _ value: String) -> [UInt8] {
+            let body = [0] + Array(name.utf8) + [0] + Array(value.utf8)
+            return Array("TXXX".utf8) + [0, 0, 0, UInt8(body.count), 0, 0] + body
+        }
+        let frames = frame("REPLAYGAIN_TRACK_GAIN", "-6.48 dB") + frame("replaygain_track_peak", "0.9")
+        let header = Array("ID3".utf8) + [3, 0, 0, 0, 0, 0, UInt8(frames.count)]
+        let url = try LibraryTestSupport.temporaryDirectory(self).appendingPathComponent("gain.mp3")
+        try Data(header + frames + tagged[oldTagSize...]).write(to: url)
+
+        let gain = await ReplayGainReader.read(from: url)
+        XCTAssertEqual(gain.trackGainDB, -6.48)
+        XCTAssertEqual(gain.trackPeak, 0.9)
+    }
 }

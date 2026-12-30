@@ -6,6 +6,17 @@ final class AmpXModuleView: NSView {
     let header: AmpXModuleHeaderView
     let compactContent: AmpXCompactModuleView?
 
+    /// Takes music dropped anywhere on the window, collapsed or not; nil refuses everything.
+    var onDropFiles: (([URL]) -> Void)? {
+        didSet {
+            if self.onDropFiles == nil {
+                unregisterDraggedTypes()
+            } else {
+                registerForDraggedTypes([.fileURL])
+            }
+        }
+    }
+
     private(set) var presentation: AmpXHostPresentation = .normal
     private var savedNormalFrame: CGRect = .zero
 
@@ -27,7 +38,7 @@ final class AmpXModuleView: NSView {
             addSubview(compactContent)
         }
         setAccessibilityRole(.group)
-        setAccessibilityLabel(self.accessibilityModuleLabel(for: moduleID))
+        setAccessibilityLabel(moduleID.title)
         self.wireFocusTraversal()
     }
 
@@ -92,8 +103,8 @@ final class AmpXModuleView: NSView {
     }
 
     override func draw(_: NSRect) {
-        guard self.presentation == .normal, !(self.isContentCollapsed && self.compactContent != nil) else { return }
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard self.presentation == .normal, !(self.isContentCollapsed && self.compactContent != nil),
+              let context = NSGraphicsContext.current?.cgContext else { return }
         let backingScale = window?.backingScaleFactor ?? 1
         self.skin.panelFrame(
             bounds,
@@ -150,9 +161,9 @@ final class AmpXModuleView: NSView {
         width > 0 ? width / AmpXMetrics.compositionWidth : 1
     }
 
-    /// Only the Playlist keeps 1:1 content points at any width.
+    /// The Playlist and the Library keep 1:1 content points at any width.
     static func stretchesHorizontally(_ moduleID: AmpXModuleID) -> Bool {
-        moduleID == .playlist
+        moduleID == .playlist || moduleID == .library
     }
 
     func setContentCollapsed(_ collapsed: Bool) {
@@ -161,6 +172,7 @@ final class AmpXModuleView: NSView {
         let ownedFocus = responder.map { $0 === self || $0.isDescendant(of: self) } ?? false
         self.content.cancelInteractions()
         self.compactContent?.cancelInteractions()
+        self.header.isModuleCollapsed = collapsed
         if collapsed {
             self.content.setEffectivelyVisible(false)
             if let responder, responder.isDescendant(of: self.content) {
@@ -195,6 +207,9 @@ final class AmpXModuleView: NSView {
         if self.isContentCollapsed, let compactContent {
             return compactContent.expandButton
         }
+        if !self.isContentCollapsed, let view = self.content.preferredFocusView {
+            return view
+        }
         return self.header
     }
 
@@ -215,19 +230,29 @@ final class AmpXModuleView: NSView {
         }
     }
 
+    // MARK: - Dropped files
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        Self.files(in: sender).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let files = Self.files(in: sender)
+        guard let onDropFiles = self.onDropFiles, !files.isEmpty else { return false }
+        onDropFiles(files)
+        return true
+    }
+
+    /// The dragged files the Playlist can use.
+    static func files(in drag: NSDraggingInfo) -> [URL] {
+        let urls = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return (urls ?? []).filter(PlaylistManager.canImport)
+    }
+
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         if self.isContentCollapsed, let compactContent {
             return compactContent.accessibilityCustomActions()
         }
         return self.header.accessibilityCustomActions()
-    }
-
-    private func accessibilityModuleLabel(for moduleID: AmpXModuleID) -> String {
-        switch moduleID {
-        case .player: "Player"
-        case .equalizer: "Equalizer"
-        case .playlist: "Playlist"
-        case .enthea: "ENTHEA"
-        }
     }
 }

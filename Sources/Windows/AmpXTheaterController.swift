@@ -42,9 +42,7 @@ final class AmpXTheaterController: NSObject, NSWindowDelegate {
     }
 
     func enter() {
-        guard !self.isActive else { return }
-        guard let hosts, let view = hosts.moduleView(for: .enthea) else { return }
-        guard !hosts.state.closed.contains(.enthea) else { return }
+        guard !self.isActive, let hosts, let view = hosts.moduleView(for: .enthea), !hosts.state.closed.contains(.enthea) else { return }
 
         // Theater presentation needs expanded content; expand before extracting the view.
         if hosts.state.collapsed.contains(.enthea) {

@@ -69,6 +69,21 @@ final class EntheaHostLifecycleTests: XCTestCase {
         XCTAssertTrue(content.subviews.allSatisfy { !($0 is EntheaWKHostView) })
     }
 
+    func testAsksForThePlayingTracksMarks() {
+        let player = AudioPlayer(installRemoteCommands: false)
+        let url = URL(fileURLWithPath: "/no/such/file.mp3")
+        player.currentTrack = Track(title: "", artist: "", duration: 0, url: url)
+        var asked: Set<URL> = []
+        let content = EntheaModuleContent(
+            skin: ClassicModernSkin(), audioPlayer: player,
+            marks: { asked.insert($0); return nil }, isTheater: { false }, onToggleTheater: {}
+        )
+        content.reopenHost()
+        content.setEffectivelyVisible(true)
+        XCTAssertEqual(asked, [url])
+        content.closeHost()
+    }
+
     func testDelayedCallbackCannotResurrectClosedHost() {
         let content = EntheaModuleContent(
             skin: ClassicModernSkin(),

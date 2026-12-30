@@ -9,6 +9,8 @@ final class AmpXMiniVisualizerPerformanceTests: XCTestCase {
     /// with the build/hardware; CI scheduling is not used as a hard timing assertion.
     func testRecordNativeMiniFrameCosts() throws {
         guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("No Metal device") }
+        // Every style on the runner's virtual GPU takes 1–2 minutes, past the default per-test allowance.
+        self.executionTimeAllowance = 300
         for style in AmpXMiniVisualizerStyle.allCases {
             let renderer = try XCTUnwrap(AmpXMiniVisualizerRenderer())
             var frame = AmpXMiniVisualizerFrame()
@@ -83,6 +85,7 @@ final class AmpXMiniVisualizerPerformanceTests: XCTestCase {
         well.tick(at: 1)
         XCTAssertGreaterThan(renderer.statistics.submittedFrames, 0)
         let surface = try XCTUnwrap(well.subviews.compactMap { $0 as? MTKView }.first)
+        XCTAssertFalse(surface.isHidden)
         let previousDrawable = try XCTUnwrap(surface.currentDrawable).drawableID
         well.tick(at: 1.02)
         let nextDrawable = try XCTUnwrap(surface.currentDrawable).drawableID
@@ -167,6 +170,8 @@ final class AmpXMiniVisualizerPerformanceTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertTrue(well.isContinuousRenderingPaused)
+        let surface = try XCTUnwrap(well.subviews.compactMap { $0 as? MTKView }.first)
+        XCTAssertTrue(surface.isHidden)
         let parkedSubmissions = renderer.statistics.submittedFrames
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertEqual(renderer.statistics.submittedFrames, parkedSubmissions)

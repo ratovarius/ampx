@@ -73,44 +73,50 @@ struct ClassicModernSkin: AmpXSkin {
         let panelRect = self.snapped(rect, backingScale: backingScale)
         context.setFillColor(Palette.panel.cgColor)
         context.fill(panelRect)
-        self.drawBands(in: panelRect, unit: 0.5, context: context, edges: Edges(
-            top: [rgb(42, 51, 66), rgb(79, 92, 120), rgb(71, 84, 118), rgb(76, 90, 122), rgb(31, 44, 67)],
-            left: [rgb(55, 65, 91), rgb(57, 69, 98), rgb(47, 57, 85), rgb(57, 71, 99), rgb(70, 89, 121), rgb(31, 39, 59)],
-            bottom: [
-                rgb(25, 31, 49), rgb(48, 59, 86), rgb(41, 52, 79), rgb(42, 53, 81),
-                rgb(42, 53, 81), rgb(45, 56, 84), rgb(34, 44, 67), rgb(13, 21, 41),
-            ],
-            right: [rgb(40, 48, 70), rgb(57, 69, 98), rgb(47, 57, 85), rgb(57, 71, 99), rgb(64, 80, 110), rgb(31, 39, 59)]
-        ))
+        self.drawBands(in: panelRect, unit: 0.5, context: context, edges: Frame.rim)
 
         guard let contentFrame else { return }
         let frame = self.snapped(contentFrame, backingScale: backingScale)
-        context.setFillColor(rgb(8, 12, 24).cgColor)
-        context.fill(frame.insetBy(dx: -0.5, dy: -0.5))
-        self.drawVerticalGradient(
+        let gap = frame.insetBy(dx: -0.5, dy: -0.5)
+        context.addPath(self.roundedPath(gap, radius: Frame.radius + 0.5))
+        context.setFillColor(rgb(6, 9, 18).cgColor)
+        context.fillPath()
+        context.saveGState()
+        context.addPath(self.roundedPath(frame, radius: Frame.radius))
+        context.clip()
+        self.drawGradient(
             in: frame,
-            stops: [(0, rgb(27, 38, 62)), (1, rgb(23, 32, 54))],
+            stops: [(0, rgb(29, 40, 65)), (1, rgb(23, 32, 54))],
             context: context
         )
-        let frameSide = [
-            rgb(42, 55, 78), rgb(46, 60, 84), rgb(35, 45, 67), rgb(51, 61, 86),
-            rgb(80, 91, 118), rgb(91, 104, 132), rgb(44, 55, 81),
-        ]
-        self.drawBands(in: frame, unit: 0.5, context: context, edges: Edges(
-            top: [rgb(60, 72, 97), rgb(80, 99, 130), rgb(67, 82, 110), rgb(26, 35, 55)],
-            left: frameSide,
-            bottom: [rgb(81, 94, 127), rgb(101, 115, 148), rgb(47, 56, 82), rgb(11, 15, 31)],
-            right: frameSide
-        ))
+        context.restoreGState()
+        self.drawRoundedBands(in: frame, radius: Frame.radius, unit: 0.5, context: context, edges: Frame.bead)
+    }
+
+    /// Every side has the same number of bands, so the bands meet at the corners.
+    private enum Frame {
+        static let radius: CGFloat = 2
+        static let rim = Edges(
+            top: [rgb(30, 37, 52), rgb(104, 120, 150), rgb(78, 92, 122), rgb(64, 78, 107), rgb(48, 60, 86), rgb(12, 17, 30)],
+            left: [rgb(28, 35, 50), rgb(92, 107, 136), rgb(70, 84, 112), rgb(59, 72, 100), rgb(46, 57, 82), rgb(13, 18, 31)],
+            bottom: [rgb(8, 12, 22), rgb(38, 48, 70), rgb(48, 60, 85), rgb(54, 67, 94), rgb(66, 80, 108), rgb(34, 44, 66)],
+            right: [rgb(10, 14, 25), rgb(42, 52, 75), rgb(52, 64, 90), rgb(56, 69, 96), rgb(63, 76, 104), rgb(31, 41, 62)]
+        )
+        static let bead = Edges(
+            top: [rgb(66, 80, 107), rgb(112, 129, 160), rgb(82, 97, 126), rgb(44, 55, 80), rgb(13, 19, 34)],
+            left: [rgb(60, 73, 99), rgb(101, 117, 147), rgb(75, 89, 117), rgb(42, 53, 77), rgb(15, 21, 37)],
+            bottom: [rgb(40, 50, 73), rgb(72, 86, 115), rgb(98, 113, 143), rgb(60, 73, 99), rgb(30, 40, 62)],
+            right: [rgb(43, 54, 78), rgb(77, 91, 121), rgb(93, 108, 138), rgb(57, 70, 96), rgb(28, 38, 59)]
+        )
     }
 
     /// Midnight Hardware: one navy key material for every button and handle. Hover lifts the face and
-    /// brightens the bevel; a press darkens both but keeps the bevel raised.
+    /// brightens the bevel; a press reverses the light and shadow.
     private enum Hardware {
         static let radius: CGFloat = 2
         static let face: [(CGFloat, NSColor)] = [(0, rgb(49, 64, 89)), (0.48, rgb(39, 53, 78)), (1, rgb(30, 42, 64))]
-        static let hovered: [(CGFloat, NSColor)] = [(0, rgb(57, 72, 97)), (0.48, rgb(47, 61, 86)), (1, rgb(38, 50, 72))]
-        static let pressed: [(CGFloat, NSColor)] = [(0, rgb(39, 54, 79)), (0.48, rgb(31, 45, 69)), (1, rgb(24, 36, 56))]
+        static let hovered: [(CGFloat, NSColor)] = [(0, rgb(78, 95, 124)), (0.48, rgb(64, 80, 108)), (1, rgb(50, 64, 90))]
+        static let pressed: [(CGFloat, NSColor)] = [(0, rgb(24, 36, 56)), (0.48, rgb(31, 45, 69)), (1, rgb(39, 54, 79))]
         static let edges = Edges(
             top: [rgb(6, 9, 16), rgb(93, 112, 141), rgb(62, 79, 106)],
             left: [rgb(6, 9, 16), rgb(76, 95, 124), rgb(52, 69, 96)],
@@ -126,8 +132,7 @@ struct ClassicModernSkin: AmpXSkin {
             bottom: [rgb(11, 6, 14), rgb(122, 46, 14), rgb(203, 80, 9), rgb(200, 93, 13)],
             right: [rgb(11, 6, 14), rgb(150, 70, 15), rgb(215, 110, 20)]
         )
-        static let hoverBands: CGFloat = 1.12
-        static let pressedBands: CGFloat = 0.78
+        static let hoverBands: CGFloat = 1.7
     }
 
     func raisedFace(_ rect: CGRect, style: AmpXFaceStyle, in context: CGContext, backingScale: CGFloat) {
@@ -138,25 +143,25 @@ struct ClassicModernSkin: AmpXSkin {
 
         switch style {
         case .normal:
-            self.drawVerticalGradient(in: face, stops: Hardware.face, context: context)
+            self.drawGradient(in: face, stops: Hardware.face, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges)
         case .hovered:
-            self.drawVerticalGradient(in: face, stops: Hardware.hovered, context: context)
+            self.drawGradient(in: face, stops: Hardware.hovered, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.scaled(Hardware.hoverBands))
         case .pressed:
-            self.drawVerticalGradient(in: face, stops: Hardware.pressed, context: context)
-            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.scaled(Hardware.pressedBands))
+            self.drawGradient(in: face, stops: Hardware.pressed, context: context)
+            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.edges.recessed)
         case .menu:
-            self.drawVerticalGradient(in: face, stops: Hardware.menuFace, context: context)
+            self.drawGradient(in: face, stops: Hardware.menuFace, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges)
         case .menuHovered:
-            self.drawVerticalGradient(in: face, stops: Hardware.menuHovered, context: context)
+            self.drawGradient(in: face, stops: Hardware.menuHovered, context: context)
             self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.scaled(Hardware.hoverBands))
         case .menuPressed:
-            self.drawVerticalGradient(in: face, stops: Hardware.menuPressed, context: context)
-            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.scaled(Hardware.pressedBands))
+            self.drawGradient(in: face, stops: Hardware.menuPressed, context: context)
+            self.drawBands(in: face, unit: 0.5, context: context, edges: Hardware.menuEdges.recessed)
         case .surface:
-            self.drawVerticalGradient(
+            self.drawGradient(
                 in: face,
                 stops: [(0, rgb(39, 51, 76)), (1, rgb(31, 42, 64))],
                 context: context
@@ -213,7 +218,7 @@ struct ClassicModernSkin: AmpXSkin {
         let color = TrackColor(r: ramp.r, g: ramp.g, b: ramp.b)
         // Winamp's full-width bar: the ramp color spans the whole track; only its color follows the value.
         self.drawTrackShell(track, context: context) { inner in
-            self.drawVerticalGradient(in: inner, stops: [
+            self.drawGradient(in: inner, stops: [
                 (0, rgb(color.r * 0.88, color.g * 0.85, color.b)),
                 (0.2, rgb(color.r, color.g, color.b)),
                 (0.8, rgb(color.r, color.g, color.b)),
@@ -228,38 +233,34 @@ struct ClassicModernSkin: AmpXSkin {
 
     func neutralTrack(_ rect: CGRect, in context: CGContext, backingScale: CGFloat) {
         self.drawTrackShell(self.snapped(rect, backingScale: backingScale), context: context) { inner in
-            self.drawVerticalGradient(in: inner, stops: [(0, rgb(12, 18, 33)), (1, rgb(17, 26, 44))], context: context)
+            self.drawGradient(in: inner, stops: [(0, rgb(12, 18, 33)), (1, rgb(17, 26, 44))], context: context)
         }
     }
 
     /// Shared track construction: a 0.5 pt steel ring, a lower lip 1 pt down, a black channel and the fill
     /// inset 1.5 pt, all on the 2 pt key radius.
     private func drawTrackShell(_ track: CGRect, context: CGContext, fill: (CGRect) -> Void) {
-        func rounded(_ rect: CGRect, _ radius: CGFloat) -> CGPath {
-            let r = min(radius, rect.width / 2, rect.height / 2)
-            return CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
-        }
         let radius = Hardware.radius
-        context.addPath(rounded(track.insetBy(dx: -0.5, dy: -0.5), radius + 0.5))
+        context.addPath(self.roundedPath(track.insetBy(dx: -0.5, dy: -0.5), radius: radius + 0.5))
         context.setFillColor(rgb(58, 70, 90).cgColor)
         context.fillPath()
-        context.addPath(rounded(track.offsetBy(dx: 0, dy: 1), radius))
+        context.addPath(self.roundedPath(track.offsetBy(dx: 0, dy: 1), radius: radius))
         context.setFillColor(rgb(88, 106, 130).cgColor)
         context.fillPath()
-        context.addPath(rounded(track, radius))
+        context.addPath(self.roundedPath(track, radius: radius))
         context.setFillColor(rgb(2, 3, 6).cgColor)
         context.fillPath()
 
         let inner = track.insetBy(dx: 1.5, dy: 1.5)
         guard inner.width > 0, inner.height > 0 else { return }
         context.saveGState()
-        context.addPath(rounded(inner, 0.5))
+        context.addPath(self.roundedPath(inner, radius: 0.5))
         context.clip()
         fill(inner)
         context.restoreGState()
     }
 
-    /// Every handle is a key: the shared face, plus three grip cuts across its travel.
+    /// Seek and scrollbar handles are keys with three grip cuts across their travel; value sliders carry the slotted cap.
     func metallicThumb(
         _ rect: CGRect,
         material: AmpXThumbMaterial,
@@ -268,14 +269,29 @@ struct ClassicModernSkin: AmpXSkin {
         backingScale: CGFloat
     ) {
         let thumb = self.snapped(rect, backingScale: backingScale)
+        if material == .cap || material == .levelCap {
+            self.drawCap(thumb, vertical: material.travelsVertically, style: style, context: context)
+            return
+        }
         self.raisedFace(thumb, style: style, in: context, backingScale: backingScale)
-        let sink: CGFloat = style.isPressed ? 0.5 : 0
+        let sink: CGFloat = style.isPressed ? AmpXButton.pressedInkOffset : 0
         context.setFillColor(self.faceInk.cgColor)
         for offset: CGFloat in [-3, 0, 3] {
             let cut = material.travelsVertically
                 ? CGRect(x: thumb.midX - 4, y: thumb.midY + offset - 0.5 + sink, width: 8, height: 1)
                 : CGRect(x: thumb.midX + offset - 0.5, y: thumb.midY - 4 + sink, width: 1, height: 8)
-            context.fill(cut)
+            if material == .engraved || material == .steelLevel {
+                let pixel = 1 / backingScale
+                context.setFillColor(self.borderDark.cgColor)
+                context.fill(cut)
+                context.setFillColor(self.faceInkDim.cgColor)
+                let highlight = material.travelsVertically
+                    ? CGRect(x: cut.minX + pixel, y: cut.maxY, width: cut.width, height: pixel)
+                    : CGRect(x: cut.maxX, y: cut.minY + pixel, width: pixel, height: cut.height)
+                context.fill(highlight)
+            } else {
+                context.fill(cut)
+            }
         }
     }
 
@@ -292,6 +308,10 @@ struct ClassicModernSkin: AmpXSkin {
         var left: [NSColor]
         var bottom: [NSColor]
         var right: [NSColor]
+
+        var recessed: Edges {
+            Edges(top: self.bottom, left: self.right, bottom: self.top, right: self.left)
+        }
 
         /// Every band's RGB multiplied by `factor`, clamped to 1.
         func scaled(_ factor: CGFloat) -> Edges {
@@ -341,6 +361,32 @@ struct ClassicModernSkin: AmpXSkin {
         }
     }
 
+    /// Draws edge bands that follow a rounded outline, so each band runs unbroken around the corners.
+    private func drawRoundedBands(in rect: CGRect, radius: CGFloat, unit: CGFloat, context: CGContext, edges: Edges) {
+        let corner = Int((radius / unit).rounded(.up)) + 1
+        let bands = zip(zip(edges.top, edges.left), zip(edges.bottom, edges.right))
+        for (index, ((top, left), (bottom, right))) in bands.enumerated() {
+            let inset = CGFloat(index) * unit
+            let band = rect.insetBy(dx: inset, dy: inset)
+            context.saveGState()
+            context.addPath(self.roundedPath(band, radius: radius - inset))
+            context.addPath(self.roundedPath(band.insetBy(dx: unit, dy: unit), radius: radius - inset - unit))
+            context.clip(using: .evenOdd)
+            self.drawBands(in: band, unit: unit, context: context, edges: Edges(
+                top: Array(repeating: top, count: corner),
+                left: Array(repeating: left, count: corner),
+                bottom: Array(repeating: bottom, count: corner),
+                right: Array(repeating: right, count: corner)
+            ))
+            context.restoreGState()
+        }
+    }
+
+    private func roundedPath(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        let r = max(0, min(radius, rect.width / 2, rect.height / 2))
+        return CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
+    }
+
     private func fillRows(in rect: CGRect, colors: [NSColor], context: CGContext) {
         guard !colors.isEmpty else { return }
         let rowHeight = rect.height / CGFloat(colors.count)
@@ -350,7 +396,7 @@ struct ClassicModernSkin: AmpXSkin {
         }
     }
 
-    private func drawVerticalGradient(in rect: CGRect, stops: [(CGFloat, NSColor)], context: CGContext) {
+    private func drawGradient(in rect: CGRect, stops: [(CGFloat, NSColor)], horizontal: Bool = false, context: CGContext) {
         guard let gradient = CGGradient(
             colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
             colors: stops.map(\.1.cgColor) as CFArray,
@@ -360,8 +406,8 @@ struct ClassicModernSkin: AmpXSkin {
         context.clip(to: rect)
         context.drawLinearGradient(
             gradient,
-            start: CGPoint(x: rect.midX, y: rect.minY),
-            end: CGPoint(x: rect.midX, y: rect.maxY),
+            start: horizontal ? CGPoint(x: rect.minX, y: rect.midY) : CGPoint(x: rect.midX, y: rect.minY),
+            end: horizontal ? CGPoint(x: rect.maxX, y: rect.midY) : CGPoint(x: rect.midX, y: rect.maxY),
             options: []
         )
         context.restoreGState()
@@ -376,6 +422,52 @@ struct ClassicModernSkin: AmpXSkin {
             width: AmpXPixelGrid.align(rect.maxX, backingScale: backingScale) - minX,
             height: AmpXPixelGrid.align(rect.maxY, backingScale: backingScale) - minY
         )
+    }
+}
+
+// MARK: - Slotted slider cap
+
+extension ClassicModernSkin {
+    /// Winamp block: a raised key with a sunken slot across its travel, casting a soft shadow on the track.
+    private enum Cap {
+        static let face: [(CGFloat, NSColor)] = [(0, rgb(78, 95, 125)), (0.5, rgb(52, 67, 94)), (1, rgb(35, 47, 70))]
+        static let hovered: [(CGFloat, NSColor)] = [(0, rgb(98, 119, 156)), (0.5, rgb(65, 84, 118)), (1, rgb(44, 59, 88))]
+        static let pressed: [(CGFloat, NSColor)] = [(0, rgb(30, 40, 60)), (0.5, rgb(44, 57, 80)), (1, rgb(66, 81, 106))]
+        static let edges = Edges(
+            top: [rgb(4, 6, 12), rgb(118, 135, 165)],
+            left: [rgb(4, 6, 12), rgb(118, 135, 165)],
+            bottom: [rgb(4, 6, 12), rgb(24, 33, 50)],
+            right: [rgb(4, 6, 12), rgb(24, 33, 50)]
+        )
+        static let slot = Edges(
+            top: [rgb(7, 10, 19)], left: [rgb(7, 10, 19)], bottom: [rgb(108, 126, 157)], right: [rgb(108, 126, 157)]
+        )
+        static let shadow: [(offset: CGFloat, alpha: CGFloat)] = [(2.5, 0.16), (2, 0.2), (1.5, 0.26), (1, 0.34)]
+    }
+
+    private func drawCap(_ cap: CGRect, vertical: Bool, style: AmpXFaceStyle, context: CGContext) {
+        for layer in Cap.shadow {
+            context.addPath(self.roundedPath(cap.offsetBy(dx: layer.offset * 0.35, dy: layer.offset), radius: 2.5))
+            context.setFillColor(NSColor.black.withAlphaComponent(layer.alpha).cgColor)
+            context.fillPath()
+        }
+        let (face, edges) = switch style {
+        case .pressed: (Cap.pressed, Cap.edges.recessed)
+        case .hovered: (Cap.hovered, Cap.edges.scaled(1.25))
+        default: (Cap.face, Cap.edges)
+        }
+        context.saveGState()
+        context.addPath(self.roundedPath(cap, radius: Hardware.radius))
+        context.clip()
+        self.drawGradient(in: cap, stops: face, horizontal: !vertical, context: context)
+        self.drawBands(in: cap, unit: 0.5, context: context, edges: edges)
+        let sink: CGFloat = style.isPressed ? AmpXButton.pressedInkOffset : 0
+        let slot = cap.insetBy(dx: vertical ? 4 : cap.width / 2 - 2.5, dy: vertical ? cap.height / 2 - 2.5 : 4)
+            .offsetBy(dx: 0, dy: sink)
+        context.setFillColor(rgb(20, 28, 45).cgColor)
+        context.fill(slot)
+        self.drawBands(in: slot, unit: 0.5, context: context, edges: Cap.slot)
+        context.restoreGState()
     }
 }
 
@@ -400,11 +492,17 @@ extension ClassicModernSkin {
         let color = self.levelColor(decibels: decibels)
         let bottom = LevelRGB(r: color.r, g: color.g * 0.96, b: color.b * 0.5)
         self.drawTrackShell(self.snapped(slot, backingScale: backingScale), context: context) { bar in
-            self.drawVerticalGradient(in: bar, stops: [
+            self.drawGradient(in: bar, stops: [
                 (0, rgb(color.r, color.g, min(255, color.b + 40))),
                 (0.05, color.color),
                 (1, bottom.color),
             ], context: context)
+            self.drawGradient(in: bar, stops: [
+                (0, NSColor.black.withAlphaComponent(0.42)),
+                (0.25, NSColor.black.withAlphaComponent(0.16)),
+                (0.55, NSColor.black.withAlphaComponent(0.12)),
+                (1, NSColor.black.withAlphaComponent(0.26)),
+            ], horizontal: true, context: context)
         }
     }
 
@@ -433,7 +531,7 @@ private func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
     NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
 }
 
-private extension NSColor {
+extension NSColor {
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
         let red = CGFloat((hex >> 16) & 0xFF) / 255
         let green = CGFloat((hex >> 8) & 0xFF) / 255

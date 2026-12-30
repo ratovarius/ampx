@@ -143,7 +143,7 @@ final class AmpXMiniVisualizerRenderer {
                 let attachment = descriptor.colorAttachments[0]
                 attachment?.pixelFormat = .bgra8Unorm
                 if pass == .particles {
-                    // Premultiplied source-over. The field pass always writes an opaque background.
+                    // Premultiplied source-over. The field pass overwrites the whole target.
                     attachment?.isBlendingEnabled = true
                     attachment?.sourceRGBBlendFactor = .one
                     attachment?.destinationRGBBlendFactor = .oneMinusSourceAlpha
@@ -188,9 +188,8 @@ final class AmpXMiniVisualizerRenderer {
     ) {
         guard view.device?.registryID == self.device.registryID,
               view.colorPixelFormat == .bgra8Unorm, view.sampleCount == 1,
-              view.drawableSize.width > 0, view.drawableSize.height > 0
-        else { return }
-        guard let slot = self.acquireSlot() else { return }
+              view.drawableSize.width > 0, view.drawableSize.height > 0,
+              let slot = self.acquireSlot() else { return }
         autoreleasepool {
             var submitted = false
             defer {

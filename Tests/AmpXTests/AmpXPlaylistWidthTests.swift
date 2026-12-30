@@ -56,8 +56,8 @@ final class AmpXPlaylistWidthTests: XCTestCase {
         XCTAssertEqual(module.header.frame.height, AmpXMetrics.headerHeight)
 
         let frames = PlaylistModuleContent.layout(viewportHeight: 196, width: 700)
-        XCTAssertEqual(frames.rows.width, 647)
-        XCTAssertEqual(frames.scrollbar.minX, 666)
+        XCTAssertEqual(frames.rows.width, 641)
+        XCTAssertEqual(frames.scrollbar.minX, 663)
         XCTAssertEqual(frames.scrollbar.width, AmpXMetrics.playlistScrollbar.width)
         XCTAssertEqual(frames.footer.width, 700)
     }
@@ -77,6 +77,14 @@ final class AmpXPlaylistWidthTests: XCTestCase {
         let referenceTrailingGap = AmpXMetrics.compositionWidth - AmpXMetrics.playlistFooterButtons[4].rect.maxX
         XCTAssertEqual(listOpts.frame.maxX, 700 - referenceTrailingGap, accuracy: 0.01)
         XCTAssertEqual(listOpts.frame.width, AmpXMetrics.playlistFooterButtons[4].rect.width)
+        let footer = try XCTUnwrap(add.superview as? PlaylistFooterView)
+        XCTAssertEqual(footer.subviews.count, 13)
+        for control in footer.subviews {
+            XCTAssertTrue(footer.bounds.contains(control.frame))
+            for other in footer.subviews where other !== control {
+                XCTAssertFalse(control.frame.intersects(other.frame))
+            }
+        }
     }
 
     func testWideHeaderCentersTitleAndRightAnchorsButtons() throws {

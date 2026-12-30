@@ -8,13 +8,52 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private(set) var state: AmpXModuleState
     let isEntheaEnabled: Bool
     private let suspendedEntheaWasClosed: Bool?
-    private let skin: any AmpXSkin
+    let skin: any AmpXSkin
     private let layoutStore: AmpXLayoutStore
     private let screen: NSScreen
     /// A screen passed in explicitly (tests) pins geometry to it instead of the windows' live screen.
     let pinnedScreen: NSScreen?
     private let audioPlayer: AudioPlayer
     private let playlistManager: PlaylistManager
+    /// The app's library engine owner; nil (tests, pre-launch) shows the Library's empty state.
+    let libraryController: LibraryController?
+    /// Stars in the Playlist and the Library; nil shows none.
+    let ratings: TrackRatings?
+    private let libraryPanels: LibraryPanelPresenting
+    /// Automix's settings and live tempo for the Library window; set by the application once Automix exists.
+    var automixLink: LibraryAutomixLink? {
+        didSet {
+            for view in self.moduleViews.values {
+                (view.content as? LibraryModuleContent)?.automix = self.automixLink
+            }
+        }
+    }
+
+    /// The Automix window's setup steps ask for a library folder.
+    var onAddLibraryFolder: (() -> Void)?
+
+    /// What the Automix window shows and controls; set by the application once Automix exists.
+    var automix: AutomixCoordinator? {
+        didSet {
+            (self.moduleViews[.automix]?.content as? AutomixModuleContent)?.coordinator = self.automix
+            (self.moduleViews[.automix]?.compactContent as? AutomixCompactContent)?.coordinator = self.automix
+            (self.moduleViews[.player]?.content as? PlayerModuleContent)?.followAutomix(self.automix?.settings)
+            self.automix?.isShown = self.isOpen(.automix)
+        }
+    }
+
+    /// What the Rekordbox window shows and controls; set by the application. Nil in tests.
+    var rekordbox: (follower: RekordboxFollower, lights: LightsController)? {
+        didSet {
+            (self.moduleViews[.rekordbox]?.content as? RekordboxModuleContent)?.source = self.rekordbox
+            (self.moduleViews[.rekordbox]?.compactContent as? RekordboxCompactContent)?.source = self.rekordbox
+        }
+    }
+
+    /// The playing track's drops, vocals and sections; set by the application.
+    var playingMarks: PlayingTrackMarks?
+
+    private var libraryResizeStart: CGSize?
     private let playerPresentationState = AmpXPlayerPresentationState()
     /// Closing the Player quits AmpX, as in Winamp. Injectable so tests can observe it.
     private let terminate: () -> Void
@@ -25,6 +64,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     private var frames: [AmpXModuleID: CGRect]
     private var playlistViewportHeight: CGFloat
     private var playlistWidth: CGFloat
+    /// Expanded Library window size (Library Module spec); resized like any window edge.
+    private(set) var librarySize: CGSize
     private var playlistResizeStart: (width: CGFloat, height: CGFloat)?
     /// Open frames when a live window resize began; attached windows reflow from this snapshot.
     private var liveResizeSnapshot: [AmpXModuleID: CGRect]?
@@ -56,6 +97,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         audioPlayer: AudioPlayer = .shared,
         playlistManager: PlaylistManager = .shared,
         entheaEnabled: Bool = AmpXFeatures.entheaEnabled,
+        libraryController: LibraryController? = nil,
+        ratings: TrackRatings? = nil,
+        libraryPanels: LibraryPanelPresenting = AppKitLibraryPanels(),
         terminate: @escaping () -> Void = { NSApp.terminate(nil) }
     ) {
         let resolvedScreen = screen ?? NSScreen.main ?? NSScreen.screens.first!
@@ -70,6 +114,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         self.pinnedScreen = screen
         self.audioPlayer = audioPlayer
         self.playlistManager = playlistManager
+        self.libraryController = libraryController
+        self.ratings = ratings
+        self.libraryPanels = libraryPanels
         self.terminate = terminate
         self.layoutStore = layoutStore ?? AmpXLayoutStore(defaults: .standard, screen: resolvedScreen)
 
@@ -77,6 +124,7 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         self.frames = saved.frames
         self.playlistViewportHeight = saved.playlistViewportHeight
         self.playlistWidth = saved.playlistWidth
+        self.librarySize = saved.librarySize
 
         self.createModuleViews()
     }
@@ -85,6 +133,9 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
 
     /// Shows every open module window at its saved frame (launch and Dock reopen).
     func showAll() {
+        if let player = self.window(for: .player), player.isMiniaturized {
+            player.deminiaturize(nil)
+        }
         for id in AmpXModuleID.allCases where self.isOpen(id) {
             self.showWindow(for: id)
         }
@@ -147,6 +198,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         if id == .enthea {
             (self.moduleViews[id]?.content as? EntheaModuleContent)?.closeHost()
         }
+        if id == .library {
+            // Stops the browser model only; the engine keeps scanning and watching (Library Module spec).
+            (self.moduleViews[id]?.content as? LibraryModuleContent)?.windowDidClose()
+        }
         self.state.close(id)
         self.focusModule(nextFocus)
         self.refreshEffectiveVisibility()
@@ -158,11 +213,32 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         guard id != .enthea || self.isEntheaEnabled else { return }
         self.state.reopen(id)
         self.showWindow(for: id)
+        // A reopened window with nothing focused starts at its preferred view (the Library's table).
+        if let view = self.moduleViews[id], let window = self.window(for: id), window.firstResponder === window {
+            window.makeFirstResponder(view.preferredFocusView)
+        }
         if id == .enthea {
             (self.moduleViews[id]?.content as? EntheaModuleContent)?.reopenHost()
         }
         self.refreshEffectiveVisibility()
         self.persistLayout()
+    }
+
+    /// Brings a module's window to the front, opening, expanding or unminimizing it as needed.
+    @discardableResult
+    func reveal(_ id: AmpXModuleID) -> AmpXModuleView? {
+        // The other windows hide while the Player is minimized.
+        if let player = self.window(for: .player), player.isMiniaturized {
+            player.deminiaturize(nil)
+        }
+        if self.state.closed.contains(id) {
+            self.reopenModule(id)
+        }
+        if self.state.collapsed.contains(id) {
+            self.setCollapsed(id, false)
+        }
+        self.window(for: id)?.makeKeyAndOrderFront(nil)
+        return self.moduleView(for: id)
     }
 
     /// Windowshade: the window keeps its top-left corner; windows attached below or to the right
@@ -187,6 +263,10 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         }
     }
 
+    var showsRemainingTime: Bool {
+        self.playerPresentationState.showRemainingTime
+    }
+
     func performPlayerCommand(_ command: AmpXPlayerCommand) {
         switch command {
         case .toggleTimeMode:
@@ -197,11 +277,17 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     /// ⌘W: closes the key module window (the Player's quits). The theater window exits theater;
     /// any other key window just closes, so ⌘W there never falls through to quitting.
     func closeKeyModule() {
-        guard let keyWindow = NSApp.keyWindow else { return }
+        NSApp.keyWindow.map(self.close)
+    }
+
+    func close(_ keyWindow: NSWindow) {
         if let id = AmpXModuleID.allCases.first(where: { self.window(for: $0) === keyWindow }) {
             self.closeModule(id)
         } else if keyWindow === self.theaterController.window {
             self.theaterController.exit()
+        } else if let help = keyWindow.windowController as? HelpWindowController {
+            // `performClose` only beeps on a window without a close button.
+            help.close()
         } else {
             keyWindow.performClose(nil)
         }
@@ -303,8 +389,14 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     /// Live edge-resize of the Playlist window: size follows the window and attached windows
     /// follow the edge they touch.
     func moduleWindowDidLiveResize(_ id: AmpXModuleID, frame: CGRect) {
-        guard id == .playlist, let snapshot = self.liveResizeSnapshot else { return }
-        if !self.state.collapsed.contains(.playlist) {
+        guard id == .playlist || id == .library, let snapshot = self.liveResizeSnapshot else { return }
+        if id == .library, !self.state.collapsed.contains(.library) {
+            self.librarySize = CGSize(
+                width: max(AmpXMetrics.minimumLibrarySize.width, frame.width),
+                height: max(AmpXMetrics.minimumLibrarySize.height, frame.height)
+            )
+        }
+        if id == .playlist, !self.state.collapsed.contains(.playlist) {
             self.playlistWidth = max(AmpXMetrics.minimumPlaylistWidth, frame.width)
             self.playlistViewportHeight = max(
                 AmpXMetrics.minimumPlaylistViewportHeight,
@@ -324,8 +416,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         for (other, frame) in self.openFrames() {
             self.frames[other] = frame
         }
-        if id == .playlist {
-            self.resizeKeepingAttachments([.playlist])
+        if id == .playlist || id == .library {
+            self.resizeKeepingAttachments([id])
         }
         self.persistLayout()
     }
@@ -391,10 +483,12 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 : AmpXEffectiveVisibility.windowInputs(collapsed: collapsed, closed: closed, window: self.window(for: moduleID))
             moduleView.applyPresentationVisibility(inputs.presentationVisibility(hasCompactPresentation: moduleView.compactContent != nil))
         }
+        self.automix?.isShown = self.isOpen(.automix)
         if let playerContent = self.moduleViews[.player]?.content as? PlayerModuleContent {
             playerContent.updateModuleToggleStates(
                 eqOpen: !self.state.closed.contains(.equalizer),
-                plOpen: !self.state.closed.contains(.playlist)
+                plOpen: !self.state.closed.contains(.playlist),
+                libraryOpen: !self.state.closed.contains(.library)
             )
         }
     }
@@ -406,7 +500,13 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
     }
 
     private func windowSize(for id: AmpXModuleID) -> CGSize {
-        AmpXLayout.moduleSize(id, state: self.state, playlistViewportHeight: self.playlistViewportHeight, playlistWidth: self.playlistWidth)
+        AmpXLayout.moduleSize(
+            id,
+            state: self.state,
+            playlistViewportHeight: self.playlistViewportHeight,
+            playlistWidth: self.playlistWidth,
+            librarySize: self.librarySize
+        )
     }
 
     /// Creates the module's window on first use and shows it at its saved frame, sized for the
@@ -423,7 +523,11 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         controller.install(view, size: size, playlistViewportHeight: self.playlistViewportHeight)
         controller.applyFrame(frame)
         self.frames[id] = frame
+        // Without an initial first responder AppKit rebuilds the key-view loop on first display,
+        // discarding the module's own Tab order.
+        controller.window?.initialFirstResponder = view.preferredFocusView
         controller.showWindow(nil)
+        view.wireFocusTraversal()
     }
 
     /// Resizes `ids` to their current window sizes, keeping each top-left corner, and moves the
@@ -479,12 +583,19 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
                 } else {
                     nil
                 }
+            case .automix:
+                AutomixCompactContent(skin: self.skin, audioPlayer: self.audioPlayer)
+            case .rekordbox:
+                RekordboxCompactContent(skin: self.skin)
             default:
                 nil
             }
             let view = AmpXModuleView(moduleID: moduleID, content: content, skin: skin, compactContent: compact)
             view.setContentCollapsed(self.state.collapsed.contains(moduleID))
             self.wireHeader(for: view)
+            if moduleID == .player || moduleID == .playlist {
+                view.onDropFiles = { [weak self] in self?.playlistManager.importDroppedURLs($0) }
+            }
             self.moduleViews[moduleID] = view
         }
         if !self.state.closed.contains(.enthea) {
@@ -512,9 +623,19 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             EntheaModuleContent(
                 skin: self.skin,
                 audioPlayer: self.audioPlayer,
+                marks: { [weak self] url in
+                    guard let marks = self?.playingMarks else { return .empty }
+                    return marks.marks(for: url)
+                },
                 isTheater: { [weak self] in self?.theaterController.isActive ?? false },
                 onToggleTheater: { [weak self] in self?.toggleTheater() }
             )
+        case .library:
+            self.makeLibraryContent()
+        case .automix:
+            self.makeAutomixContent()
+        case .rekordbox:
+            RekordboxModuleContent(skin: self.skin)
         }
     }
 
@@ -522,12 +643,61 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
         let content = PlaylistModuleContent(
             skin: self.skin,
             manager: self.playlistManager,
-            audioPlayer: self.audioPlayer
+            audioPlayer: self.audioPlayer,
+            ratings: self.ratings
         )
         content.onResizeViewport = { [weak self] phase in
             self?.handlePlaylistResize(phase)
         }
+        content.onShowInLibrary = { [weak self] url in
+            guard let library = self?.reveal(.library)?.content as? LibraryModuleContent else { return }
+            Task { await library.show(url) }
+        }
         return content
+    }
+
+    private func makeAutomixContent() -> AutomixModuleContent {
+        let content = AutomixModuleContent(skin: self.skin, audioPlayer: self.audioPlayer)
+        if let libraryController = self.libraryController {
+            content.follow(rekordboxData: libraryController.$hasRekordboxData.eraseToAnyPublisher())
+        }
+        content.onAddLibraryFolder = { [weak self] in self?.onAddLibraryFolder?() }
+        return content
+    }
+
+    private func makeLibraryContent() -> LibraryModuleContent {
+        let content = LibraryModuleContent(
+            skin: self.skin,
+            controller: self.libraryController,
+            playlist: self.playlistManager,
+            audioPlayer: self.audioPlayer,
+            panels: self.libraryPanels,
+            ratings: self.ratings
+        )
+        content.automix = self.automixLink
+        content.onResizeViewport = { [weak self] phase in
+            self?.handleLibraryResize(phase)
+        }
+        return content
+    }
+
+    /// Library resize-handle drags (the Playlist's strips and grip); saves once when the drag ends.
+    func handleLibraryResize(_ phase: PlaylistResizeHandleView.Phase) {
+        switch phase {
+        case .began:
+            self.libraryResizeStart = self.librarySize
+        case let .changed(delta):
+            guard let start = self.libraryResizeStart else { return }
+            self.librarySize = CGSize(
+                width: max(AmpXMetrics.minimumLibrarySize.width, start.width + delta.width),
+                height: max(AmpXMetrics.minimumLibrarySize.height, start.height + delta.height)
+            )
+            self.resizeKeepingAttachments([.library])
+        case .ended:
+            guard self.libraryResizeStart != nil else { return }
+            self.libraryResizeStart = nil
+            self.persistLayout()
+        }
     }
 
     private func toggleModuleVisibility(_ id: AmpXModuleID) {
@@ -582,7 +752,8 @@ final class AmpXHostCoordinator: AmpXEntheaTheaterHandling {
             state: persistedState,
             frames: self.frames,
             playlistViewportHeight: self.playlistViewportHeight,
-            playlistWidth: self.playlistWidth
+            playlistWidth: self.playlistWidth,
+            librarySize: self.librarySize
         ))
     }
 }

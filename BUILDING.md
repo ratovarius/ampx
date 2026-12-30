@@ -4,7 +4,7 @@
 
 - macOS 26.0+ (run) / 26.4+ recommended for building
 - Xcode 26.4+ (`xcode-select --install` for command line tools)
-- [uv](https://docs.astral.sh/uv/) to generate test fixtures
+- [uv](https://docs.astral.sh/uv/) and FFmpeg (`brew install ffmpeg`, for the Opus and Ogg Vorbis fixtures) to generate test fixtures
 
 ## Build and run
 
@@ -16,13 +16,27 @@
 
 Or open `AmpX.xcodeproj`, pick the **AmpX** scheme and **My Mac**, then press ⌘R.
 
+## rekordbox's database key
+
+Syncing directly with rekordbox needs the key of its encrypted database. It is not in this repository. To build with it, create `Config/Local.xcconfig`, which git ignores:
+
+```
+REKORDBOX_DATABASE_KEY = <key>
+```
+
+A build without it leaves out **Sync with rekordbox…**, and **Follow rekordbox** can't find any track: tracks' data and ratings go through XML files only. That includes the released DMG. [USAGE.md](USAGE.md#rekordbox) compares the two. Each git worktree needs its own copy of the file.
+
 ## Test
 
 ```bash
-./scripts/run-tests.sh
+./scripts/run-tests.sh --suite PlaylistManagerTests  # one class, repeat --suite for more
+./scripts/run-tests.sh --quick                       # development checks
+./scripts/run-tests.sh --integration                 # longer integration and exhaustive checks
+./scripts/run-tests.sh --performance                 # benchmarks
+./scripts/run-tests.sh                               # full suite before a PR
 ```
 
-This generates fixtures in `Tests/Fixtures/` and then runs `xcodebuild test`. Running `xcodebuild test` on its own fails the fixture-based suites.
+Each command generates fixtures in `Tests/Fixtures/` and runs `xcodebuild test`. Quick runs include a short track recognition check and representative library retries. The full run includes all groups. Tests that need a personal music collection still require their opt-in environment variables.
 
 ## Format and lint
 

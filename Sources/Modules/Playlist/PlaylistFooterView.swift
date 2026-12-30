@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 @MainActor
 final class PlaylistFooterView: AmpXDrawingView {
@@ -8,11 +9,22 @@ final class PlaylistFooterView: AmpXDrawingView {
     private let audioPlayer: AudioPlayer
     private let keyboardAdapter: PlaylistKeyboardAdapter
     let listOptionsMenu: PlaylistListOptionsMenu
+    private let menuActions: PlaylistFooterMenuActions
 
     private var footerButtonsViews: [AmpXButton] = []
     private var miniTransportButtons: [AmpXButton] = []
-    private let elapsedTotalReadout: PlaylistFooterTimeReadout
-    private let remainingReadout: PlaylistFooterRemainingReadout
+    private let summaryReadout: PlaylistReadout
+    private let elapsedTotalReadout: PlaylistReadout
+    private let remainingReadout: PlaylistReadout
+    private var cancellables = Set<AnyCancellable>()
+
+    var reference: PlaylistReferencePresentation? {
+        didSet {
+            self.summaryReadout.referenceText = self.reference?.summaryText
+            self.elapsedTotalReadout.referenceText = self.reference?.elapsedTotalText
+            self.remainingReadout.referenceText = self.reference?.remainingText
+        }
+    }
 
     init(
         skin: any AmpXSkin,
@@ -25,8 +37,10 @@ final class PlaylistFooterView: AmpXDrawingView {
         self.audioPlayer = audioPlayer
         self.keyboardAdapter = keyboardAdapter
         self.listOptionsMenu = listOptionsMenu ?? PlaylistListOptionsMenu(manager: manager, keyboardAdapter: keyboardAdapter)
-        self.elapsedTotalReadout = PlaylistFooterTimeReadout(skin: skin)
-        self.remainingReadout = PlaylistFooterRemainingReadout(skin: skin)
+        self.menuActions = PlaylistFooterMenuActions(manager: manager, keyboardAdapter: keyboardAdapter)
+        self.summaryReadout = PlaylistReadout(skin: skin)
+        self.elapsedTotalReadout = PlaylistReadout(skin: skin)
+        self.remainingReadout = PlaylistReadout(skin: skin)
         super.init(skin: skin)
         self.configureControls()
     }
@@ -36,15 +50,10 @@ final class PlaylistFooterView: AmpXDrawingView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func setEffectivelyVisible(_ visible: Bool) {
-        self.elapsedTotalReadout.setEffectivelyVisible(visible)
-        self.remainingReadout.setEffectivelyVisible(visible)
-    }
-
-    /// Display-only readout texts for deterministic reference presentation; `nil` shows live time.
-    func setReferenceReadouts(elapsedTotal: String?, remaining: String?) {
-        self.elapsedTotalReadout.referenceText = elapsedTotal
-        self.remainingReadout.referenceText = remaining
+    func setPlaybackIcon(_ icon: AmpXIcon?) {
+        for button in self.miniTransportButtons {
+            button.isActive = button.icon == icon
+        }
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -53,15 +62,34 @@ final class PlaylistFooterView: AmpXDrawingView {
     }
 
     private func configureControls() {
-        self.elapsedTotalReadout.audioPlayer = self.audioPlayer
-        self.elapsedTotalReadout.playlistManager = self.manager
-        self.remainingReadout.audioPlayer = self.audioPlayer
+        self.manager.$tracks.sink { [weak self] tracks in
+            self?.summaryReadout.text = Self.summary(for: tracks)
+        }.store(in: &self.cancellables)
+
+        self.audioPlayer.$currentTrack
+            .map { [weak audioPlayer] track -> AnyPublisher<TimeInterval, Never> in
+                guard let audioPlayer, let track else { return Just(0).eraseToAnyPublisher() }
+                // A new track is published before the decoder replaces the previous duration.
+                let initial = track.id == audioPlayer.currentTrack?.id ? audioPlayer.duration : 0
+                return audioPlayer.$duration.dropFirst()
+                    .prepend(initial)
+                    .map { $0 > 0 ? $0 : track.duration }
+                    .eraseToAnyPublisher()
+            }
+            .switchToLatest()
+            .combineLatest(self.audioPlayer.playbackClock.$currentTime.map { $0.rounded(.down) }.removeDuplicates())
+            .sink { [weak self] duration, elapsed in
+                let times = Self.trackTimes(elapsed: elapsed, duration: duration)
+                self?.elapsedTotalReadout.text = times.progress
+                self?.remainingReadout.text = times.remaining
+            }.store(in: &self.cancellables)
 
         for (label, _) in AmpXMetrics.playlistFooterButtons {
             let button = AmpXButton(skin: skin)
             button.label = label
             button.applyKeyLabelStyle()
             button.accessibilityTitle = label
+            button.toolTip = Self.toolTips[label]
             button.action = { [weak self, weak button] in
                 guard let button else { return }
                 self?.showMenu(for: label, button: button)
@@ -75,83 +103,95 @@ final class PlaylistFooterView: AmpXDrawingView {
             button.icon = icon
             button.iconRect = AmpXMetrics.playlistFooterTransport[index].glyph
             button.accessibilityTitle = self.miniTransportLabel(for: icon)
-            button.action = self.transportAction(for: icon)
-            if icon == .play {
-                button.iconColor = skin.green
-                button.isActive = true
-            }
+            button.toolTip = AmpXTransportActions.toolTip(for: icon)
+            button.action = AmpXTransportActions.make(for: icon, audioPlayer: self.audioPlayer, playlistManager: self.manager)
             self.miniTransportButtons.append(button)
             addSubview(button)
         }
 
+        addSubview(self.summaryReadout)
         addSubview(self.elapsedTotalReadout)
         addSubview(self.remainingReadout)
         self.layoutControls()
     }
 
-    /// Extra width beyond the reference; the right group keeps its trailing anchor (spec Revision 9).
-    private var rightAnchorOffset: CGFloat {
-        max(0, bounds.width - AmpXMetrics.compositionWidth)
+    static let toolTips = [
+        "ADD": "Add files or folders",
+        "REM": "Remove tracks",
+        "SEL": "Select tracks",
+        "MISC": "Sort tracks and show their info",
+        "LIST OPTS": "Start, save or load a playlist",
+    ]
+
+    static func summary(for tracks: [Track]) -> String {
+        let total = tracks.reduce(0.0) { $0 + ($1.duration.isFinite ? max(0, $1.duration) : 0) }
+        let noun = tracks.count == 1 ? "track" : "tracks"
+        return "\(tracks.count) \(noun) · \(AmpXTimeFormatting.format(total))"
     }
 
-    /// Left-anchored controls keep their reference x; the right group shifts with the trailing edge.
-    private func anchored(_ rect: CGRect) -> CGRect {
-        rect.minX >= AmpXMetrics.playlistFooterRightGroupMinX
-            ? rect.offsetBy(dx: self.rightAnchorOffset, dy: 0)
-            : rect
+    static func trackTimes(elapsed: TimeInterval, duration: TimeInterval) -> (progress: String, remaining: String) {
+        guard duration.isFinite, duration > 0 else { return ("0:00 / --:--", "--:-- left") }
+        let total = duration.rounded(.down)
+        let current = min(total, max(0, elapsed.rounded(.down)))
+        let progress = AmpXTimeFormatting.format(current) + " / " + AmpXTimeFormatting.format(total)
+        return (progress, "−" + AmpXTimeFormatting.format(total - current) + " left")
     }
 
     private func layoutControls() {
-        for (index, item) in AmpXMetrics.playlistFooterButtons.enumerated() where index < self.footerButtonsViews.count {
-            footerButtonsViews[index].frame = self.anchored(item.rect)
+        let extra = max(0, bounds.width - AmpXMetrics.compositionWidth)
+        for (button, item) in zip(self.footerButtonsViews, AmpXMetrics.playlistFooterButtons) {
+            button.frame = item.rect.offsetBy(dx: item.label == "LIST OPTS" ? extra : 0, dy: 0)
         }
-        for (index, item) in AmpXMetrics.playlistFooterTransport.enumerated() where index < self.miniTransportButtons.count {
-            miniTransportButtons[index].frame = self.anchored(item.frame)
+        for (button, item) in zip(self.miniTransportButtons, AmpXMetrics.playlistFooterTransport) {
+            button.frame = item.frame.offsetBy(dx: extra, dy: 0)
         }
-        self.elapsedTotalReadout.frame = self.anchored(AmpXMetrics.playlistFooterCounterWell)
-        self.remainingReadout.frame = self.anchored(AmpXMetrics.playlistFooterRemainingWell)
+        var summary = AmpXMetrics.playlistFooterSummaryWell
+        summary.size.width += extra
+        self.summaryReadout.frame = summary
+        var progress = AmpXMetrics.playlistFooterCounterWell
+        progress.size.width += extra
+        self.elapsedTotalReadout.frame = progress
+        self.remainingReadout.frame = AmpXMetrics.playlistFooterRemainingWell.offsetBy(dx: extra, dy: 0)
     }
 
     private func showMenu(for label: String, button: AmpXButton) {
-        let menu = NSMenu()
-        switch label {
-        case "ADD":
-            menu.addItem(self.menuItem(title: "Add File…", action: #selector(PlaylistFooterMenuActions.addFile)))
-            menu.addItem(self.menuItem(title: "Add Directory…", action: #selector(PlaylistFooterMenuActions.addDirectory)))
-        case "REM":
-            menu.addItem(self.menuItem(title: "Remove", action: #selector(PlaylistFooterMenuActions.removeSelected)))
-            menu.addItem(self.menuItem(title: "Crop", action: #selector(PlaylistFooterMenuActions.cropSelected)))
-            menu.addItem(self.menuItem(title: "Clear Playlist", action: #selector(PlaylistFooterMenuActions.clearPlaylist)))
-        case "SEL":
-            menu.addItem(self.menuItem(title: "Select All", action: #selector(PlaylistFooterMenuActions.selectAll)))
-            menu.addItem(self.menuItem(title: "Select None", action: #selector(PlaylistFooterMenuActions.selectNone)))
-            menu.addItem(self.menuItem(title: "Invert Selection", action: #selector(PlaylistFooterMenuActions.invertSelection)))
-        case "MISC":
-            menu.addItem(self.menuItem(title: "Sort by Title", action: #selector(PlaylistFooterMenuActions.sortByTitle)))
-            menu.addItem(self.menuItem(title: "Sort by Filename", action: #selector(PlaylistFooterMenuActions.sortByFilename)))
-            menu.addItem(self.menuItem(title: "Sort by Path", action: #selector(PlaylistFooterMenuActions.sortByPath)))
-            menu.addItem(.separator())
-            menu.addItem(self.menuItem(title: "Reverse", action: #selector(PlaylistFooterMenuActions.reverseTracks)))
-            menu.addItem(self.menuItem(title: "Randomize", action: #selector(PlaylistFooterMenuActions.randomizeTracks)))
-            menu.addItem(.separator())
-            menu.addItem(self.menuItem(title: "File Info", action: #selector(PlaylistFooterMenuActions.fileInfo)))
-        case "LIST OPTS":
-            self.listOptionsMenu.show(relativeTo: button)
-            return
-        default:
-            return
-        }
-
-        let actions = PlaylistFooterMenuActions(
-            manager: manager,
-            keyboardAdapter: keyboardAdapter
-        )
-        menu.items.forEach { $0.target = actions }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
+        self.makeMenu(for: label)?.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
     }
 
-    private func menuItem(title: String, action: Selector) -> NSMenuItem {
-        NSMenuItem(title: title, action: action, keyEquivalent: "")
+    func makeMenu(for label: String) -> NSMenu? {
+        typealias Actions = PlaylistFooterMenuActions
+        typealias Key = AmpXMenuCatalog.Key
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, key: String = "", _ modifiers: NSEvent.ModifierFlags = []) {
+            menu.addItem(titled: title, action: action, target: self.menuActions, keyEquivalent: key, modifiers: modifiers)
+        }
+        switch label {
+        case "ADD":
+            add(AmpXMenuCatalog.FileItem.addFiles.rawValue, #selector(Actions.addFiles), key: "l")
+            add("Add Folder…", #selector(Actions.addFolder), key: "l", .shift)
+        case "REM":
+            add("Remove", #selector(Actions.removeSelected), key: Key.delete)
+            add("Crop", #selector(Actions.cropSelected), key: Key.delete, .command)
+            add("Clear Playlist", #selector(Actions.clearPlaylist), key: Key.delete, [.command, .shift])
+        case "SEL":
+            add("Select All", #selector(Actions.selectAll), key: "a", .command)
+            add("Select None", #selector(Actions.selectNone))
+            add("Invert Selection", #selector(Actions.invertSelection), key: "i", .command)
+        case "MISC":
+            add("Sort by Title", #selector(Actions.sortByTitle), key: "1", [.command, .shift])
+            add("Sort by Filename", #selector(Actions.sortByFilename), key: "2", [.command, .shift])
+            add("Sort by Path", #selector(Actions.sortByPath), key: "3", [.command, .shift])
+            menu.addItem(.separator())
+            add("Reverse", #selector(Actions.reverseTracks), key: "r", .command)
+            add("Randomize", #selector(Actions.randomizeTracks), key: "r", [.command, .shift])
+            menu.addItem(.separator())
+            add("Get Info", #selector(Actions.getInfo), key: "3", .option)
+        case "LIST OPTS":
+            return self.listOptionsMenu.makeMenu()
+        default:
+            return nil
+        }
+        return menu
     }
 
     private func miniTransportLabel(for icon: AmpXIcon) -> String {
@@ -162,23 +202,6 @@ final class PlaylistFooterView: AmpXDrawingView {
         case .stop: "Stop"
         case .next: "Next"
         default: "Transport"
-        }
-    }
-
-    private func transportAction(for icon: AmpXIcon) -> (() -> Void)? {
-        switch icon {
-        case .previous:
-            { [weak manager] in manager?.previous() }
-        case .play:
-            { [weak audioPlayer] in audioPlayer?.playOrResume() }
-        case .pause:
-            { [weak audioPlayer] in audioPlayer?.pause() }
-        case .stop:
-            { [weak audioPlayer] in audioPlayer?.stop() }
-        case .next:
-            { [weak manager] in manager?.next() }
-        default:
-            nil
         }
     }
 }
@@ -193,11 +216,11 @@ private final class PlaylistFooterMenuActions: NSObject {
         self.keyboardAdapter = keyboardAdapter
     }
 
-    @objc func addFile() {
+    @objc func addFiles() {
         self.manager.showFilePicker()
     }
 
-    @objc func addDirectory() {
+    @objc func addFolder() {
         self.manager.showFolderPicker()
     }
 
@@ -246,71 +269,30 @@ private final class PlaylistFooterMenuActions: NSObject {
         self.manager.randomizeTracks()
     }
 
-    @objc func fileInfo() {
+    @objc func getInfo() {
         PlaylistChromeActions.presentFileInfo(manager: self.manager, selection: self.keyboardAdapter.selection)
     }
 }
 
 @MainActor
-private final class PlaylistFooterTimeReadout: AmpXContinuousView {
-    weak var audioPlayer: AudioPlayer?
-    weak var playlistManager: PlaylistManager?
+private final class PlaylistReadout: AmpXDrawingView {
+    var text = "" {
+        didSet { needsDisplay = true }
+    }
 
     var referenceText: String? {
         didSet { needsDisplay = true }
     }
 
     override func draw(_: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let backingScale = window?.backingScaleFactor ?? 1
-        skin.displayWell(bounds, in: context, backingScale: backingScale)
-
-        let text: String
-        if let referenceText {
-            text = referenceText
-        } else {
-            guard let audioPlayer else { return }
-            let total = self.playlistManager?.tracks.reduce(0) { $0 + $1.duration } ?? audioPlayer.duration
-            let current = audioPlayer.playbackClock.currentTime
-            text = "\(AmpXTimeFormatting.format(current))/\(AmpXTimeFormatting.format(total))"
+        guard let context = NSGraphicsContext.current?.cgContext, bounds.width > 6 else { return }
+        skin.displayWell(bounds, in: context, backingScale: window?.backingScaleFactor ?? 1)
+        var label = AmpXLabel(text: self.referenceText ?? self.text, color: skin.green, fontSize: AmpXMetrics.playlistFooterReadoutFontSize)
+        let width = label.measuredSize(skin: skin).width
+        if width > bounds.width - 6 {
+            label.fontSize *= (bounds.width - 6) / width
         }
-        let label = AmpXLabel(text: text, color: skin.green, fontSize: AmpXMetrics.playlistFooterReadoutFontSize)
         let ink = label.inkBounds(skin: skin)
-        let origin = AmpXMetrics.playlistFooterCounterInk
-        // Measured ink start, kept inside the well when the live text is wider than the reference.
-        let x = min(origin.x - ink.minX, bounds.maxX - 3 - ink.maxX)
-        label.draw(x: max(bounds.minX + 3, x), baseline: origin.y, context: context, skin: skin)
-    }
-}
-
-@MainActor
-private final class PlaylistFooterRemainingReadout: AmpXContinuousView {
-    weak var audioPlayer: AudioPlayer?
-
-    var referenceText: String? {
-        didSet { needsDisplay = true }
-    }
-
-    override func draw(_: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let backingScale = window?.backingScaleFactor ?? 1
-        skin.displayWell(bounds, in: context, backingScale: backingScale)
-
-        let text: String
-        if let referenceText {
-            text = referenceText
-        } else {
-            guard let audioPlayer else { return }
-            let remaining = max(0, audioPlayer.duration - audioPlayer.playbackClock.currentTime)
-            text = AmpXTimeFormatting.format(-remaining, showNegative: true)
-        }
-        let label = AmpXLabel(text: text, color: skin.green, fontSize: AmpXMetrics.playlistFooterReadoutFontSize)
-        let ink = label.inkBounds(skin: skin)
-        label.draw(
-            x: bounds.midX - ink.midX,
-            baseline: AmpXMetrics.playlistFooterRemainingBaseline,
-            context: context,
-            skin: skin
-        )
+        label.draw(x: bounds.midX - ink.midX, baseline: bounds.midY + ink.midY, context: context, skin: skin)
     }
 }

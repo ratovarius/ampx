@@ -8,6 +8,8 @@ enum AmpXWindowChrome {
         window.styleMask = [.borderless, .resizable, .miniaturizable]
         window.collectionBehavior = []
         window.toolbar = nil
+        // Menus opened from the module follow the window: dark, whatever the system appearance.
+        window.appearance = NSAppearance(named: .darkAqua)
 
         self.hideNativeButtons(in: window)
 
@@ -15,6 +17,13 @@ enum AmpXWindowChrome {
         window.hasShadow = true
         window.isMovableByWindowBackground = false
         window.contentMinSize = NSSize(width: 490 * 0.85, height: minimumHeaderHeight)
+    }
+
+    /// Brings the visible windows in front of other apps, keeping their order.
+    static func raise(frontToBack windows: [NSWindow]) {
+        for window in windows.reversed() where window.isVisible {
+            window.orderFront(nil)
+        }
     }
 
     private static func hideNativeButtons(in window: NSWindow) {

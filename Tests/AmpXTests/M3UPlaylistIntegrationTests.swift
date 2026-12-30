@@ -29,9 +29,10 @@ final class M3UPlaylistIntegrationTests: XCTestCase {
         let m3uURL = self.tempDirectory.appendingPathComponent("playlist.m3u")
         try m3uContent.write(to: m3uURL, atomically: true, encoding: .utf8)
 
-        let manager = PlaylistManager(
+        let manager = try PlaylistManager(
             restoreBookmarks: false,
             restorePlaylist: false,
+            bookmarkStore: self.isolatedBookmarkStore(),
             alertPresenter: SilentPlaylistAlertPresenter()
         )
         let tracks = await manager.loadM3UPlaylist(from: m3uURL)

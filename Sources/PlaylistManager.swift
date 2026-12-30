@@ -2,12 +2,14 @@ import AppKit
 import Combine
 import Foundation
 import os
+import UniformTypeIdentifiers
 
 private let playlistLogger = Logger(subsystem: "com.ampx.macos", category: "Playlist")
 
 @MainActor
 class PlaylistManager: ObservableObject {
-    static let shared = PlaylistManager()
+    /// Shares the app's one bookmark store with the library, so enqueued library tracks keep access after relaunch.
+    static let shared = PlaylistManager(bookmarkStore: .shared)
 
     @Published var tracks: [Track] = []
     @Published var currentIndex: Int = -1
@@ -35,8 +37,38 @@ class PlaylistManager: ObservableObject {
 
     @Published private(set) var lastSaveErrorMessage: String?
 
+    /// Rehearse Transitions marks, by the incoming track's standardized path. Persisted with the Playlist.
+    @Published private(set) var pairMarks: [String: PairMark] = [:]
+    /// Rehearse only the transitions marked `.practise`. Not persisted.
+    @Published var rehearseMarkedOnly = false
+
+    /// Tracks the Automix continuation appended, marked `AUTO` in their rows. Not persisted.
+    @Published private(set) var autoTrackIDs: Set<UUID> = []
+    /// Files of `AUTO` picks the user removed: the continuation never picks them again this session.
+    private(set) var removedAutoURLs: Set<URL> = []
+    /// Asked first by `next()`; returns true when it handled Next (Automix completing a blend).
+    var nextInterceptor: (@MainActor () -> Bool)?
+
+    /// Emits on any change to what plays next: the tracks, the current track, Shuffle or Repeat.
+    var playlistChanged: AnyPublisher<Void, Never> {
+        Publishers.Merge4(
+            self.$tracks.map { _ in () },
+            self.$currentIndex.map { _ in () },
+            self.$shuffleEnabled.map { _ in () },
+            self.$repeatEnabled.map { _ in () }
+        )
+        .eraseToAnyPublisher()
+    }
+
     private var playRequestGeneration = 0
-    private var isRestoringState = false
+    /// While added files are being read; they join the playlist together at the end.
+    @Published private(set) var isAddingTracks = false
+    private var importsInProgress = 0 {
+        didSet { self.isAddingTracks = self.importsInProgress > 0 }
+    }
+
+    /// While the saved playlist loads at launch.
+    @Published private(set) var isRestoringState = false
 
     // Shuffle management
     private var shuffledIndices: [Int] = []
@@ -81,7 +113,7 @@ class PlaylistManager: ObservableObject {
 
     /// Startup chime plays only on a fresh launch with no restored playlist.
     var shouldPlayStartupSoundOnLaunch: Bool {
-        self.tracks.isEmpty
+        self.tracks.isEmpty && !self.isRestoringState
     }
 
     func addTrack(_ track: Track) {
@@ -98,8 +130,33 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// Inserts the tracks before the one with `id`, or adds them to the end when it is nil or gone.
+    private func insertTracks(_ newTracks: [Track], before id: UUID?) {
+        guard let id, let index = self.tracks.firstIndex(where: { $0.id == id }) else {
+            self.addTracks(newTracks)
+            return
+        }
+        self.tracks.insert(contentsOf: newTracks, at: index)
+        if self.currentIndex >= index {
+            self.currentIndex += newTracks.count
+        }
+        if self.shuffleEnabled {
+            self.generateShuffledIndices()
+        }
+        self.persistState()
+    }
+
+    /// Keeps the list and plays the first of the added tracks.
+    func addAndPlay(_ newTracks: [Track]) {
+        guard !newTracks.isEmpty else { return }
+        let first = self.tracks.count
+        self.addTracks(newTracks)
+        self.playTrack(at: first)
+    }
+
     func removeTrack(at index: Int) {
         guard index >= 0, index < self.tracks.count else { return }
+        self.recordRemovedAuto([self.tracks[index]])
         self.tracks.remove(at: index)
 
         // Regenerate shuffle order if shuffle is enabled
@@ -122,54 +179,63 @@ class PlaylistManager: ObservableObject {
 
     func presentTrackInfo(at index: Int) {
         guard index >= 0, index < self.tracks.count else { return }
-        let track = self.tracks[index]
+        self.presentTrackInfo(for: self.tracks[index])
+    }
+
+    func presentTrackInfo(for track: Track) {
         guard let url = track.url else { return }
-
         _ = self.bookmarkStore.ensureAccess(for: url)
-
-        let alert = NSAlert()
-        alert.messageText = "\(track.artist) — \(track.title)"
-        alert.informativeText = TrackInfoFormatter.summary(for: track)
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        self.alertPresenter.presentInfo(
+            title: "\(track.artist) — \(track.title)", message: TrackInfoFormatter.summary(for: track)
+        )
     }
 
+    /// Moves the tracks' files to the Trash after one confirmation and removes the trashed ones from the list.
     @discardableResult
-    func removeTrackFromDisk(at index: Int, confirm: ((URL) -> Bool)? = nil) -> Bool {
-        guard index >= 0, index < self.tracks.count else { return false }
-        let track = self.tracks[index]
-        guard let url = track.url else { return false }
+    func removeTracksFromDisk(at indices: IndexSet, confirm: (([URL]) -> Bool)? = nil) -> Bool {
+        var files: [URL] = []
+        for index in indices where index < self.tracks.count {
+            if let url = self.tracks[index].url, !files.contains(url) {
+                files.append(url)
+            }
+        }
+        guard !files.isEmpty else { return false }
 
-        guard self.bookmarkStore.ensureAccess(for: url) else {
+        if let locked = files.first(where: { !self.bookmarkStore.ensureAccess(for: $0) }) {
             self.showFileActionError(
-                title: "Cannot Remove File",
-                message: "AmpX does not have permission to modify this file. Re-add it from its folder to grant access."
+                title: "Cannot Move to Trash",
+                message: "AmpX does not have permission to modify “\(locked.lastPathComponent)”. "
+                    + "Re-add it from its folder to grant access."
             )
             return false
         }
+        guard confirm?(files) ?? Self.confirmTrash(for: files) else { return false }
 
-        let shouldTrash = confirm?(url) ?? Self.confirmTrash(for: url)
-        guard shouldTrash else { return false }
-
+        var trashed = Set<URL>()
         do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            self.removeTrack(at: index)
-            return true
+            for url in files {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                trashed.insert(url)
+            }
         } catch {
-            playlistLogger.error("Failed to trash \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            self.showFileActionError(
-                title: "Could Not Move to Trash",
-                message: error.localizedDescription
-            )
-            return false
+            playlistLogger.error("Failed to trash a file: \(error.localizedDescription, privacy: .public)")
+            self.showFileActionError(title: "Could Not Move to Trash", message: error.localizedDescription)
         }
+        self.removeTracks(at: indices.filteredIndexSet { index in
+            index < self.tracks.count && self.tracks[index].url.map(trashed.contains) == true
+        })
+        return !trashed.isEmpty
     }
 
-    private static func confirmTrash(for url: URL) -> Bool {
+    private static func confirmTrash(for files: [URL]) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Move to Trash?"
-        alert.informativeText = "“\(url.lastPathComponent)” will be moved to the Trash and removed from the playlist."
+        if files.count == 1, let file = files.first {
+            alert.messageText = "Move to Trash?"
+            alert.informativeText = "“\(file.lastPathComponent)” will be moved to the Trash and removed from the playlist."
+        } else {
+            alert.messageText = "Move \(files.count) Files to Trash?"
+            alert.informativeText = "They will be moved to the Trash and removed from the playlist."
+        }
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Move to Trash")
         alert.addButton(withTitle: "Cancel")
@@ -182,6 +248,7 @@ class PlaylistManager: ObservableObject {
 
     /// Empties the list but, like Winamp, lets the current track keep playing to its end.
     func clearPlaylist() {
+        self.recordRemovedAuto(self.tracks)
         self.tracks.removeAll()
         self.currentIndex = -1
         self.shuffledIndices.removeAll()
@@ -201,8 +268,7 @@ class PlaylistManager: ObservableObject {
 
         self.audioPlayer.loadTrack(track) { [weak self] success in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                guard requestId == self.playRequestGeneration else { return }
+                guard let self, requestId == self.playRequestGeneration else { return }
                 if success {
                     if self.shuffleEnabled {
                         if let shufflePos = self.shuffledIndices.firstIndex(of: index) {
@@ -228,17 +294,21 @@ class PlaylistManager: ObservableObject {
             return
         }
 
-        let track = self.tracks.remove(at: sourceIndex)
-        self.tracks.insert(track, at: destinationIndex)
+        self.moveTracks(at: [sourceIndex], to: destinationIndex)
+    }
 
-        if self.currentIndex == sourceIndex {
-            self.currentIndex = destinationIndex
-        } else if sourceIndex < self.currentIndex, destinationIndex >= self.currentIndex {
-            self.currentIndex -= 1
-        } else if sourceIndex > self.currentIndex, destinationIndex <= self.currentIndex {
-            self.currentIndex += 1
+    /// Gathers the rows into one block, in their order, whose first row lands at `start`.
+    func moveTracks(at indices: IndexSet, to start: Int) {
+        guard let last = indices.last, last < self.tracks.count else { return }
+        var order = self.tracks.indices.filter { !indices.contains($0) }
+        order.insert(contentsOf: indices, at: min(max(start, 0), order.count))
+        guard order != Array(self.tracks.indices) else { return }
+
+        let current = order.firstIndex(of: self.currentIndex)
+        self.tracks = order.map { self.tracks[$0] }
+        if let current {
+            self.currentIndex = current
         }
-
         if self.shuffleEnabled {
             self.generateShuffledIndices()
         }
@@ -251,6 +321,7 @@ class PlaylistManager: ObservableObject {
         let currentID = self.currentTrack?.id
         let removingCurrent = self.currentIndex >= 0 && indices.contains(self.currentIndex)
         let fallbackIndex = indices.min() ?? 0
+        self.recordRemovedAuto(indices.filter { $0 < self.tracks.count }.map { self.tracks[$0] })
 
         self.tracks = self.tracks.enumerated().compactMap { indices.contains($0.offset) ? nil : $0.element }
 
@@ -282,26 +353,8 @@ class PlaylistManager: ObservableObject {
 
     /// Move all selected tracks as an ordered block by one row (`delta` = −1 or +1).
     func moveSelectedTracks(indices: IndexSet, by delta: Int) {
-        guard delta == -1 || delta == 1, !indices.isEmpty else { return }
-        let sorted = indices.sorted()
-        let selectedTracks = sorted.map { self.tracks[$0] }
-        let currentID = self.currentTrack?.id
-
-        let remaining = self.tracks.enumerated().compactMap { indices.contains($0.offset) ? nil : $0.element }
-        let nonSelectedBefore = self.tracks[..<sorted[0]].indices.filter { !indices.contains($0) }.count
-        let insertAt = min(max(nonSelectedBefore + delta, 0), remaining.count)
-
-        var rebuilt = remaining
-        rebuilt.insert(contentsOf: selectedTracks, at: insertAt)
-        self.tracks = rebuilt
-
-        if let currentID {
-            self.currentIndex = self.tracks.firstIndex(where: { $0.id == currentID }) ?? -1
-        }
-        if self.shuffleEnabled {
-            self.generateShuffledIndices()
-        }
-        self.persistState()
+        guard delta == -1 || delta == 1, let first = indices.first else { return }
+        self.moveTracks(at: indices, to: first + delta)
     }
 
     enum TrackSortKey {
@@ -358,7 +411,29 @@ class PlaylistManager: ObservableObject {
     /// User-requested next track. Like Winamp, a manual skip past the end wraps to the
     /// start (or a fresh shuffle order) instead of stopping; only auto-advance honors repeat.
     func next() {
+        if self.nextInterceptor?() == true {
+            return
+        }
         self.advance(forward: true, wrap: true)
+    }
+
+    /// Play when no track is current: starts the Playlist, or asks for files when it is empty and none are being added.
+    /// True when Play is dealt with.
+    func startIfNothingLoaded(isActive: Bool) -> Bool {
+        guard !isActive, self.currentIndex < 0, !self.isRestoringState else { return false }
+        if self.tracks.isEmpty {
+            if !self.isAddingTracks {
+                self.showFilePicker()
+            }
+            return true
+        }
+        if self.shuffleEnabled {
+            // No track is current, so the order starts with one that hasn't played: step onto it, not past it.
+            self.generateShuffledIndices()
+            self.shuffleCurrentIndex = -1
+        }
+        self.advance(forward: true, wrap: true)
+        return true
     }
 
     func previous() {
@@ -422,21 +497,23 @@ class PlaylistManager: ObservableObject {
 
     private func advanceSequential(forward: Bool, wrap: Bool) {
         if forward {
-            let nextIndex = self.currentIndex + 1
-
-            if nextIndex >= self.tracks.count {
-                if wrap {
-                    self.playTrack(at: 0)
-                } else {
-                    self.audioPlayer.stop()
-                }
-            } else {
+            if let nextIndex = self.sequentialNextIndex(wrap: wrap) {
                 self.playTrack(at: nextIndex)
+            } else {
+                self.audioPlayer.stop()
             }
         } else {
             let prevIndex = self.currentIndex > 0 ? self.currentIndex - 1 : (wrap ? self.tracks.count - 1 : 0)
             self.playTrack(at: prevIndex)
         }
+    }
+
+    private func sequentialNextIndex(wrap: Bool) -> Int? {
+        let nextIndex = self.currentIndex + 1
+        if nextIndex < self.tracks.count {
+            return nextIndex
+        }
+        return wrap && !self.tracks.isEmpty ? 0 : nil
     }
 
     private func generateShuffledIndices() {
@@ -487,18 +564,39 @@ class PlaylistManager: ObservableObject {
         self.stateStore
     }
 
+    func pairMark(forIncoming track: Track) -> PairMark? {
+        track.url.flatMap { self.pairMarks[$0.standardizedFileURL.path] }
+    }
+
+    /// Whether any track is marked `.practise` as the incoming one of a pair.
+    var hasPairsToPractise: Bool {
+        self.tracks.dropFirst().contains { self.pairMark(forIncoming: $0) == .practise }
+    }
+
+    func setPairMark(_ mark: PairMark?, forIncoming track: Track) {
+        guard let path = track.url?.standardizedFileURL.path else { return }
+        self.pairMarks[path] = mark
+        self.persistState()
+    }
+
     func persistStateForTests() {
         self.persistState()
     }
 
     private func persistState() {
         let paths = self.tracks.compactMap { $0.url?.standardizedFileURL.path }
+        // A removed track takes its mark with it.
+        let kept = Set(paths)
+        if self.pairMarks.keys.contains(where: { !kept.contains($0) }) {
+            self.pairMarks = self.pairMarks.filter { kept.contains($0.key) }
+        }
         self.stateStore.saveState(
             PersistedPlaylistState(
                 trackPaths: paths,
                 currentIndex: self.currentIndex,
                 shuffleEnabled: self.shuffleEnabled,
-                repeatEnabled: self.repeatEnabled
+                repeatEnabled: self.repeatEnabled,
+                pairMarks: self.pairMarks.isEmpty ? nil : self.pairMarks
             )
         )
     }
@@ -511,6 +609,7 @@ class PlaylistManager: ObservableObject {
         let savedIndex = state.currentIndex
         let savedShuffle = state.shuffleEnabled
         let savedRepeat = state.repeatEnabled
+        let savedMarks = state.pairMarks ?? [:]
 
         Task.detached(priority: .userInitiated) { [bookmarkStore] in
             var restoredTracks: [Track] = []
@@ -549,6 +648,7 @@ class PlaylistManager: ObservableObject {
                 }
 
                 self.tracks = restoredTracks
+                self.pairMarks = savedMarks
                 self.repeatEnabled = savedRepeat
                 self.currentIndex = min(max(savedIndex, 0), restoredTracks.count - 1)
                 self.shuffleEnabled = savedShuffle
@@ -562,7 +662,8 @@ class PlaylistManager: ObservableObject {
                             trackPaths: loadedPaths + accessDeniedPaths,
                             currentIndex: self.currentIndex,
                             shuffleEnabled: self.shuffleEnabled,
-                            repeatEnabled: self.repeatEnabled
+                            repeatEnabled: self.repeatEnabled,
+                            pairMarks: savedMarks.isEmpty ? nil : savedMarks
                         )
                     )
                 } else {
@@ -620,36 +721,67 @@ class PlaylistManager: ObservableObject {
         self.m3uEntry(for: trackURL, relativeTo: playlistFile)
     }
 
-    func importDroppedURL(_ url: URL) {
+    /// A drop of several items. Audio files load in one ordered batch, and a file already covered by a
+    /// saved bookmark (e.g. a Library root, bookmarked when the drag began) saves no bookmark of its own:
+    /// each save re-resolves the whole store, so per-file saves on a large drop would stall the app.
+    /// `index` is the row they land before, even if the list changes while they load; nil adds them to the end.
+    func importDroppedURLs(_ urls: [URL], at index: Int? = nil) {
+        let nextID = index.flatMap { self.tracks.indices.contains($0) ? self.tracks[$0].id : nil }
+        var files: [URL] = []
+        for url in urls {
+            var isDirectory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            guard exists, !isDirectory.boolValue, M3UParser.isSupportedAudioExtension(url.pathExtension) else {
+                self.importDroppedURL(url, before: nextID)
+                continue
+            }
+            if !self.bookmarkStore.isCoveredByBookmark(url) {
+                self.bookmarkStore.saveBookmark(for: url)
+            }
+            files.append(url)
+        }
+        guard !files.isEmpty else { return }
+        self.importTracksInBackground({ [files] in
+            var tracks: [Track] = []
+            for url in files {
+                await tracks.append(Track.load(from: url))
+            }
+            return tracks
+        }, before: nextID)
+    }
+
+    /// A folder, an M3U playlist or a supported audio file.
+    static func canImport(_ url: URL) -> Bool {
+        M3UParser.isSupportedAudioExtension(url.pathExtension) || M3UParser.isM3UExtension(url.pathExtension)
+            || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
+    func importDroppedURL(_ url: URL, before nextID: UUID? = nil) {
         let ext = url.pathExtension
 
         if M3UParser.isM3UExtension(ext) {
             self.fileService.bookmarkM3UResources(for: url)
-            self.importTracksInBackground { [fileService] in
+            self.importTracksInBackground({ [fileService] in
                 await fileService.loadM3UPlaylist(from: url)
-            }
+            }, before: nextID)
             return
         }
 
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
             self.bookmarkStore.saveBookmark(for: url)
-            self.addTracksFromFolder(url)
+            self.addTracksFromFolder(url, before: nextID)
             return
         }
 
         guard M3UParser.isSupportedAudioExtension(ext) else { return }
         self.bookmarkStore.saveBookmark(for: url)
-        self.addTrackFromURL(url)
+        self.importTracksInBackground({ await [Track.load(from: url)] }, before: nextID)
     }
 
-    private func addTrackFromURL(_ url: URL) {
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let track = await Track.load(from: url)
-            await MainActor.run {
-                self?.addTrack(track)
-            }
-        }
+    /// Add Files panel types: the single audio extension set plus `m3u`, so the panel and folder import agree.
+    static var addFilesPanelContentTypes: [UTType] {
+        (M3UParser.supportedExtensions.sorted() + ["m3u"]).compactMap { UTType(filenameExtension: $0) }
     }
 
     func showFilePicker() {
@@ -657,15 +789,23 @@ class PlaylistManager: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.mp3, .wav, .init(filenameExtension: "flac"), .init(filenameExtension: "m3u")].compactMap { $0 }
+        panel.allowedContentTypes = Self.addFilesPanelContentTypes
 
         panel.begin { [weak self] response in
             guard let self, response == .OK else { return }
-            self.importPickedURLs(panel.urls)
+            self.importPickedURLs(panel.urls) { [weak self] in self?.addTracks($0) }
         }
     }
 
-    private func importPickedURLs(_ urls: [URL]) {
+    /// Finder's Open With: adds the files and plays the first of them.
+    func openFiles(_ urls: [URL]) {
+        let supported = urls.filter {
+            M3UParser.isM3UExtension($0.pathExtension) || M3UParser.isSupportedAudioExtension($0.pathExtension)
+        }
+        self.importPickedURLs(supported) { [weak self] in self?.addAndPlay($0) }
+    }
+
+    private func importPickedURLs(_ urls: [URL], completion: @escaping @MainActor @Sendable ([Track]) -> Void) {
         for url in urls {
             if M3UParser.isM3UExtension(url.pathExtension) {
                 self.fileService.bookmarkM3UResources(for: url)
@@ -674,8 +814,7 @@ class PlaylistManager: ObservableObject {
             }
         }
 
-        let fileService = self.fileService
-        Task.detached(priority: .userInitiated) { [weak self] in
+        self.importTracksInBackground({ [fileService] in
             var newTracks: [Track] = []
             for url in urls {
                 if M3UParser.isM3UExtension(url.pathExtension) {
@@ -686,10 +825,8 @@ class PlaylistManager: ObservableObject {
                     await newTracks.append(Track.load(from: url))
                 }
             }
-            await MainActor.run {
-                self?.addTracks(newTracks)
-            }
-        }
+            return newTracks
+        }, completion: completion)
     }
 
     func loadM3UPlaylist(from url: URL) async -> [Track]? {
@@ -702,7 +839,7 @@ class PlaylistManager: ObservableObject {
         }
 
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap { $0 }
+        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap(\.self)
         panel.nameFieldStringValue = "playlist.m3u"
         panel.title = "Save Playlist As"
         panel.message = "Choose a name and location for your playlist"
@@ -717,12 +854,33 @@ class PlaylistManager: ObservableObject {
         }
     }
 
+    /// File ▸ Export Playlist for rekordbox… (Export for rekordbox spec).
+    func exportForRekordbox() {
+        guard !self.tracks.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "m3u8")].compactMap(\.self)
+        panel.nameFieldStringValue = RekordboxPlaylistExport.defaultFileName(playlistName: nil, date: Date())
+        panel.title = "Export Playlist for rekordbox"
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try RekordboxPlaylistExport.content(for: self.tracks).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            playlistLogger.error("Failed to export playlist: \(error.localizedDescription, privacy: .public)")
+            self.showFileActionError(
+                title: "Could Not Export Playlist",
+                message: "Could not export the playlist. Check the folder permissions and try again."
+            )
+        }
+    }
+
     func showLoadM3UPicker() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap { $0 }
+        panel.allowedContentTypes = [.init(filenameExtension: "m3u")].compactMap(\.self)
         panel.title = "Load Playlist"
         panel.message = "Choose an M3U playlist to load"
 
@@ -735,6 +893,8 @@ class PlaylistManager: ObservableObject {
     }
 
     func replacePlaylist(fromM3U url: URL) async {
+        self.importsInProgress += 1
+        defer { self.importsInProgress -= 1 }
         self.fileService.bookmarkM3UResources(for: url)
         let loaded = await self.fileService.loadM3UPlaylist(from: url) ?? []
         self.clearPlaylist()
@@ -757,22 +917,81 @@ class PlaylistManager: ObservableObject {
         }
     }
 
-    private func addTracksFromFolder(_ folder: URL) {
-        self.importTracksInBackground { [fileService] in
+    private func addTracksFromFolder(_ folder: URL, before nextID: UUID? = nil) {
+        self.importTracksInBackground({ [fileService] in
             let fileURLs = fileService.collectAudioFiles(in: folder)
             var tracks: [Track] = []
             for url in fileURLs {
                 await tracks.append(Track.load(from: url))
             }
             return tracks
-        }
+        }, before: nextID)
     }
 
-    private func importTracksInBackground(_ loadTracks: @escaping @Sendable () async -> [Track]?) {
+    /// `completion` gets what was loaded, if anything; without one the tracks go before the track with `nextID`, or at the end.
+    private func importTracksInBackground(
+        _ loadTracks: @escaping @Sendable () async -> [Track]?,
+        before nextID: UUID? = nil,
+        completion: (@MainActor @Sendable ([Track]) -> Void)? = nil
+    ) {
+        self.importsInProgress += 1
         Task.detached(priority: .userInitiated) {
-            guard let tracks = await loadTracks(), !tracks.isEmpty else { return }
+            let tracks = await loadTracks() ?? []
             await MainActor.run { [weak self] in
-                self?.addTracks(tracks)
+                guard let self else { return }
+                if let completion, !tracks.isEmpty {
+                    completion(tracks)
+                } else if !tracks.isEmpty {
+                    self.insertTracks(tracks, before: nextID)
+                }
+                self.importsInProgress -= 1
+            }
+        }
+    }
+}
+
+// MARK: - Automix
+
+extension PlaylistManager {
+    /// The index `advanceAfterTrackFinished` would play, without changing anything. Nil after the last track with
+    /// Repeat off, and at the end of a shuffle order (Repeat then reshuffles at random).
+    func nextTrackIndex() -> Int? {
+        guard !self.tracks.isEmpty else { return nil }
+        guard self.shuffleEnabled else { return self.sequentialNextIndex(wrap: self.repeatEnabled) }
+        let position = self.shuffleCurrentIndex + 1
+        return position < self.shuffledIndices.count ? self.shuffledIndices[position] : nil
+    }
+
+    /// Appends the continuation's pick, marked `AUTO`. With Shuffle on it goes right after the current position in
+    /// the shuffle order, so it plays next and the played part of the order is kept (no reshuffle).
+    func appendAutoTrack(_ track: Track) {
+        self.tracks.append(track)
+        self.autoTrackIDs.insert(track.id)
+        if self.shuffleEnabled {
+            if self.shuffledIndices.isEmpty {
+                self.generateShuffledIndices()
+            } else {
+                self.shuffledIndices.insert(self.tracks.count - 1, at: min(self.shuffleCurrentIndex + 1, self.shuffledIndices.count))
+            }
+        }
+        self.persistState()
+    }
+
+    /// The Automix transport switch: `index` is now playing, already loaded on the incoming deck.
+    func advanceToIncoming(index: Int) {
+        guard index >= 0, index < self.tracks.count else { return }
+        self.playRequestGeneration += 1
+        self.currentIndex = index
+        if self.shuffleEnabled, let position = self.shuffledIndices.firstIndex(of: index) {
+            self.shuffleCurrentIndex = position
+        }
+        self.persistState()
+    }
+
+    private func recordRemovedAuto(_ removed: [Track]) {
+        for track in removed where self.autoTrackIDs.remove(track.id) != nil {
+            if let url = track.url {
+                self.removedAutoURLs.insert(url)
             }
         }
     }

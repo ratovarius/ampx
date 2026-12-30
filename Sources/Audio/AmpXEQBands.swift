@@ -26,7 +26,7 @@ enum AmpXEQBands {
         return freqs.indices.map { index in
             let leftGap = index > 0 ? octaveGap(freqs[index - 1], freqs[index]) : nil
             let rightGap = index < freqs.count - 1 ? octaveGap(freqs[index], freqs[index + 1]) : nil
-            let gaps = [leftGap, rightGap].compactMap { $0 }
+            let gaps = [leftGap, rightGap].compactMap(\.self)
             let mean = gaps.reduce(0, +) / Float(gaps.count)
             // AVAudioUnitEQ accepts 0.05…5.0 octaves.
             return min(max(mean, 0.05), 5.0)
@@ -48,7 +48,7 @@ enum AmpXEQBands {
     }
 
     /// One curve knot per band, at the band's slider value. Preamp is not folded in: the
-    /// graph draws it as its own line, so each knot mirrors exactly one slider.
+    /// graph marks it at the edge, so each knot mirrors exactly one slider.
     static func responseCurvePoints(bandValues: [Float], width: CGFloat, height: CGFloat) -> [CGPoint] {
         (0 ..< min(bandValues.count, self.bandCount)).map { index in
             CGPoint(

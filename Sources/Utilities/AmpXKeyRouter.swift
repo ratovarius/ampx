@@ -16,6 +16,7 @@ struct AmpXFocusContext: Equatable {
 enum AmpXKeyRoute: Equatable {
     case control
     case playlist
+    case library
     case enthea
     case global
     case unhandled
@@ -34,7 +35,6 @@ enum AmpXPlayerCommand: Equatable {
 @MainActor
 enum AmpXKeyRouter {
     private static let seekStep: TimeInterval = 5
-    private static let volumeStep: Float = 0.05
 
     static func route(event: NSEvent, context: AmpXFocusContext) -> AmpXKeyRoute {
         if self.moduleCommand(for: event) != nil || self.playerCommand(for: event) != nil {
@@ -50,6 +50,16 @@ enum AmpXKeyRouter {
 
         if context.module == .playlist, context.playlistEditingEnabled, self.matchesPlaylistKey(event, flags: flags) {
             return .playlist
+        }
+
+        if context.module == .library, context.playlistEditingEnabled, self.matchesLibraryKey(event, flags: flags) {
+            // While search has focus only ⌘F is the Library's; the rest belong to the text.
+            let commandF = flags == [.command] && key == 3
+            return !context.textResponderActive || commandF ? .library : .unhandled
+        }
+        // A text field keeps the caret keys.
+        if context.textResponderActive, flags.isEmpty, (123 ... 126).contains(key) {
+            return .unhandled
         }
 
         if context.module == .enthea, self.matchesEntheaKey(event, flags: flags) {
@@ -90,6 +100,7 @@ enum AmpXKeyRouter {
         context: AmpXFocusContext,
         controlHandler: () -> Void,
         playlistHandler: () -> Void,
+        libraryHandler: () -> Void = {},
         entheaHandler: () -> Void,
         globalHandler: () -> Void
     ) -> Bool {
@@ -99,6 +110,9 @@ enum AmpXKeyRouter {
             return true
         case .playlist:
             playlistHandler()
+            return true
+        case .library:
+            libraryHandler()
             return true
         case .enthea:
             entheaHandler()
@@ -125,6 +139,8 @@ enum AmpXKeyRouter {
             self.dispatchControl(event, window: window)
         case .playlist:
             self.dispatchPlaylist(event, playlistManager: playlistManager)
+        case .library:
+            self.libraryContent(in: window)?.handleKey(event) ?? false
         case .enthea:
             self.dispatchEnthea(event, entheaTheater: entheaTheater)
         case .global:
@@ -181,6 +197,23 @@ enum AmpXKeyRouter {
         )
     }
 
+    /// Rehearse Transitions' marks: G (good) and R (practise), without modifiers, outside text fields.
+    static func rehearsalMark(for event: NSEvent, context: AmpXFocusContext) -> PairMark? {
+        guard !context.textResponderActive, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            return nil
+        }
+        switch event.keyCode {
+        case 5: return .good
+        case 15: return .practise
+        default: return nil
+        }
+    }
+
+    /// Help takes the whole keyboard itself, so its keys don't reach the player.
+    static func yieldsKeys(to window: NSWindow?) -> Bool {
+        window?.windowController is HelpWindowController
+    }
+
     @discardableResult
     static func handle(
         _ event: NSEvent,
@@ -189,9 +222,15 @@ enum AmpXKeyRouter {
         playlistManager: PlaylistManager?,
         entheaTheater: AmpXEntheaTheaterHandling?,
         moduleCommandHandler: ((AmpXModuleCommand) -> Void)?,
-        playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil
+        playerCommandHandler: ((AmpXPlayerCommand) -> Void)? = nil,
+        rehearsal: RehearsalCoordinator? = nil
     ) -> NSEvent? {
-        guard let window, window.isKeyWindow else { return event }
+        guard let window, window.isKeyWindow, !self.yieldsKeys(to: window) else { return event }
+
+        if let rehearsal, rehearsal.isOn, let mark = self.rehearsalMark(for: event, context: self.focusContext(from: window)) {
+            rehearsal.mark(mark)
+            return nil
+        }
 
         if let entheaTheater, entheaTheater.isInTheater {
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -220,7 +259,18 @@ enum AmpXKeyRouter {
             playlistManager: playlistManager,
             entheaTheater: entheaTheater
         )
+        if !handled, context.textResponderActive, self.isSingleKeyShortcut(event) {
+            // The menu bar would otherwise take the key before the text field sees it.
+            window.firstResponder?.keyDown(with: event)
+            return nil
+        }
         return handled ? nil : event
+    }
+
+    /// A global key without ⌘ or ⌃ (or a rehearsal's G), which types a character or moves the caret in a text field.
+    private static func isSingleKeyShortcut(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        return self.matchesGlobalKey(event, flags: flags, playlistFocused: false) || (flags.isEmpty && event.keyCode == 5)
     }
 
     private static func matchesControlKey(_ key: UInt16, control: AmpXControlFocus) -> Bool {
@@ -266,6 +316,34 @@ enum AmpXKeyRouter {
         }
 
         return false
+    }
+
+    /// ↑↓ Home End PageUp PageDown (± ⇧), ↩ and ⌘↩, ⌘A and ⌘F, and Esc (closes the rekordbox report).
+    private static func matchesLibraryKey(_ event: NSEvent, flags: NSEvent.ModifierFlags) -> Bool {
+        switch event.keyCode {
+        case 53:
+            flags.isEmpty
+        case 125, 126, 115, 119, 116, 121:
+            flags.isEmpty || flags == [.shift]
+        case 36, 76:
+            flags.isEmpty || flags == [.command]
+        case 0, 3:
+            flags == [.command]
+        default:
+            false
+        }
+    }
+
+    /// The Library content that owns the key window's first responder.
+    private static func libraryContent(in window: NSWindow?) -> LibraryModuleContent? {
+        var view = window?.firstResponder as? NSView
+        while let current = view {
+            if let moduleView = current as? AmpXModuleView {
+                return moduleView.content as? LibraryModuleContent
+            }
+            view = current.superview
+        }
+        return nil
     }
 
     private static func matchesEntheaKey(_ event: NSEvent, flags: NSEvent.ModifierFlags) -> Bool {
@@ -329,7 +407,7 @@ enum AmpXKeyRouter {
     }
 
     private static func isTextResponder(_ responder: NSResponder?) -> Bool {
-        responder is NSTextView || responder is NSTextField
+        responder is NSTextView || responder is NSTextField || responder is AmpXTextInput
     }
 
     @discardableResult
@@ -511,6 +589,12 @@ enum AmpXKeyRouter {
         let noMods = flags.isEmpty
         let key = event.keyCode
 
+        if noMods, key == 49 || key == 7,
+           AmpXTransportActions.startsPlaylist(audioPlayer: audioPlayer, playlistManager: playlistManager)
+        {
+            return true
+        }
+
         if noMods, key == 49 {
             audioPlayer?.togglePlayPause()
             return true
@@ -573,10 +657,10 @@ enum AmpXKeyRouter {
         if noMods, !playlistFocused {
             switch key {
             case 126:
-                self.adjustVolume(audioPlayer, by: self.volumeStep)
+                audioPlayer?.stepVolume(up: true)
                 return true
             case 125:
-                self.adjustVolume(audioPlayer, by: -self.volumeStep)
+                audioPlayer?.stepVolume(up: false)
                 return true
             default:
                 break
@@ -598,11 +682,6 @@ enum AmpXKeyRouter {
     private static func seek(_ player: AudioPlayer?, by delta: TimeInterval) {
         guard let player else { return }
         player.seek(to: player.currentTime + delta)
-    }
-
-    private static func adjustVolume(_ player: AudioPlayer?, by delta: Float) {
-        guard let player else { return }
-        player.setVolume(player.volume + delta)
     }
 }
 

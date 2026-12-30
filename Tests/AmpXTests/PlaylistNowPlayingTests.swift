@@ -8,6 +8,16 @@ final class PlaylistNowPlayingTests: XCTestCase {
     private let skin = ClassicModernSkin()
     private let rowHeight = PlaylistRowLayout.rowHeight
 
+    func testPlaylistTotalAndPlaybackTimesAreIndependent() {
+        let tracks = [Track(title: "First", artist: "A", duration: 381), Track(title: "Second", artist: "B", duration: 611)]
+        XCTAssertEqual(PlaylistFooterView.summary(for: tracks), "2 tracks · 16:32")
+        XCTAssertEqual(PlaylistFooterView.summary(for: [tracks[1]]), "1 track · 10:11")
+        let times = PlaylistFooterView.trackTimes(elapsed: 83.9, duration: 611)
+        XCTAssertEqual(times.progress, "1:23 / 10:11")
+        XCTAssertEqual(times.remaining, "−8:48 left")
+        XCTAssertEqual(PlaylistFooterView.trackTimes(elapsed: 99, duration: 0).remaining, "--:-- left")
+    }
+
     func testPlayingRowTextIsWhiteWhetherOrNotSelected() {
         XCTAssertEqual(PlaylistRowLayout.textColor(isSelected: false, isCurrent: true, skin: self.skin), self.skin.text)
         XCTAssertEqual(PlaylistRowLayout.textColor(isSelected: true, isCurrent: true, skin: self.skin), self.skin.text)
@@ -65,6 +75,23 @@ final class PlaylistNowPlayingTests: XCTestCase {
         XCTAssertEqual(content.scrollOffset, centered, accuracy: 0.001)
     }
 
+    /// Between the Playlist and the Library spec § Scroll during a drag: the drop stays in view.
+    func testAddingAboveThePlayingTrackKeepsTheScrollPosition() throws {
+        let (manager, content) = self.makePlaylist(trackCount: 30)
+        self.waitForDelivery(of: manager.$currentIndex, where: { $0 == 20 }) {
+            manager.currentIndex = 20
+        }
+        XCTAssertGreaterThan(content.scrollOffset, 0)
+        let scrollbar = try XCTUnwrap(content.subviews.compactMap { $0 as? AmpXScrollbar }.first)
+        scrollbar.onScroll?(0)
+        XCTAssertEqual(content.scrollOffset, 0)
+        self.waitForDelivery(of: manager.$currentIndex, where: { $0 == 21 }) {
+            manager.tracks.insert(Track(title: "Dropped", artist: ""), at: 2)
+            manager.currentIndex = 21
+        }
+        XCTAssertEqual(content.scrollOffset, 0)
+    }
+
     private func makePlaylist(trackCount: Int) -> (PlaylistManager, PlaylistModuleContent) {
         let manager = PlaylistManager(
             audioPlayer: MockAudioPlayer(),
@@ -75,7 +102,7 @@ final class PlaylistNowPlayingTests: XCTestCase {
         let content = PlaylistModuleContent(
             skin: self.skin,
             manager: manager,
-            audioPlayer: AudioPlayer(installRemoteCommands: false)
+            audioPlayer: AudioPlayer(installRemoteCommands: false, startEngine: false)
         )
         content.setRowViewportHeight(AmpXMetrics.minimumPlaylistViewportHeight)
         self.waitForDelivery(of: manager.$tracks, where: { $0.count == trackCount }) {

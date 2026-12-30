@@ -1,0 +1,2 @@
+// Local.xcconfig is ignored by git: see BUILDING.md.
+#include? "Local.xcconfig"
