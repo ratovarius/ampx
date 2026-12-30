@@ -75,8 +75,13 @@ enum RekordboxSoundAnalysis {
     private static func unpack(_ data: Data) -> [Float]? {
         let bytes = [UInt8](data)
         guard bytes.first == self.packVersion, (bytes.count - 1).isMultiple(of: 4) else { return nil }
-        return stride(from: 1, to: bytes.count, by: 4).map { offset in
-            Float(bitPattern: (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(bytes[offset + $1]) << (UInt32($1) * 8) })
+        // As one expression, this takes Xcode 26's compiler too long.
+        return stride(from: 1, to: bytes.count, by: 4).map { offset -> Float in
+            var bits: UInt32 = 0
+            for index in 0 ..< 4 {
+                bits |= UInt32(bytes[offset + index]) << (index * 8)
+            }
+            return Float(bitPattern: bits)
         }
     }
 }
