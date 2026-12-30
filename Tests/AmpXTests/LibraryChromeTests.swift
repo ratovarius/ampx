@@ -240,6 +240,79 @@ final class LibraryChromeTests: XCTestCase {
         XCTAssertFalse(sidebar.queueButton.isEnabled)
     }
 
+    /// A sidebar with one match and one chapter match, and the middle of the entry whose text starts with `text`.
+    private func dragSidebar() -> LibraryMixesSidebarView {
+        let sidebar = LibraryMixesSidebarView(skin: self.skin)
+        sidebar.frame = CGRect(x: 0, y: 0, width: LibraryMixesSidebarView.width, height: 400)
+        let reference = self.mixRow("ref")
+        sidebar.updateReference(reference)
+        let rows = [self.mixRow("same"), self.mixRow("half", bpm: 64)]
+        sidebar.updateMatches(MixesWell.matches(reference: reference, tempo: 128, rows: rows))
+        return sidebar
+    }
+
+    private func point(on text: String, in sidebar: LibraryMixesSidebarView) throws -> CGPoint {
+        let element = try XCTUnwrap(sidebar.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first {
+            ($0.accessibilityValue() as? String)?.hasPrefix(text) == true
+        })
+        let frame = element.accessibilityFrameInParentSpace()
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    private func mouse(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1, in view: NSView) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(
+            with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
+        ))
+    }
+
+    /// Between the Playlist and the Library spec § Drag from MIXES WELL.
+    func testDraggingAMatchCarriesItsFile() throws {
+        let sidebar = self.dragSidebar()
+        var began: [String] = [], dragged: [String] = []
+        sidebar.onDragBegan = { began.append($0.title) }
+        sidebar.startDrag = { row, _, _ in dragged.append(row.title) }
+        let match = try self.point(on: "Artist – same", in: sidebar)
+        func move(from start: CGPoint, by distances: CGFloat...) throws {
+            try sidebar.mouseDown(with: self.mouse(.leftMouseDown, start, in: sidebar))
+            for distance in distances {
+                let point = CGPoint(x: start.x + distance, y: start.y)
+                try sidebar.mouseDragged(with: self.mouse(.leftMouseDragged, point, in: sidebar))
+            }
+            try sidebar.mouseUp(with: self.mouse(.leftMouseUp, start, in: sidebar))
+        }
+
+        try move(from: match, by: 2)
+        try move(from: self.point(on: "CHANGE CHAPTER", in: sidebar), by: 10)
+        XCTAssertEqual(dragged, [])
+        try sidebar.mouseDragged(with: self.mouse(.leftMouseDragged, match, in: sidebar))
+        XCTAssertEqual(dragged, [], "no press before it")
+
+        try move(from: match, by: 10, 20)
+        XCTAssertEqual(dragged, ["same"])
+        XCTAssertEqual(began, ["same"])
+        try move(from: self.point(on: "Artist – half", in: sidebar), by: 10)
+        XCTAssertEqual(dragged, ["same", "half"])
+    }
+
+    func testADoubleClickThatMovesAddsOnce() throws {
+        let sidebar = self.dragSidebar()
+        var queued: [String] = [], drags = 0
+        sidebar.onQueue = { queued.append($0.title) }
+        sidebar.startDrag = { _, _, _ in drags += 1 }
+        let match = try self.point(on: "Artist – same", in: sidebar)
+        for clicks in [1, 2] {
+            try sidebar.mouseDown(with: self.mouse(.leftMouseDown, match, clicks: clicks, in: sidebar))
+            if clicks == 1 {
+                try sidebar.mouseUp(with: self.mouse(.leftMouseUp, match, clicks: clicks, in: sidebar))
+            }
+        }
+        let away = CGPoint(x: match.x + 10, y: match.y)
+        try sidebar.mouseDragged(with: self.mouse(.leftMouseDragged, away, clicks: 2, in: sidebar))
+        XCTAssertEqual(queued, ["same"])
+        XCTAssertEqual(drags, 0)
+    }
+
     func testSidebarModeToggleReports() {
         let sidebar = LibraryMixesSidebarView(skin: self.skin)
         var modes: [Bool] = []

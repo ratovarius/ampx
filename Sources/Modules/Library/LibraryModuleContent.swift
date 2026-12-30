@@ -95,6 +95,11 @@ final class LibraryModuleContent: AmpXModuleContent {
     var onRekordboxAnalysisGranted: (() -> Void)?
     /// Every library row, for MIXES WELL; refreshed whenever the model publishes rows.
     private var libraryRows: [LibraryRow] = []
+    /// The library rows by path. String equality ignores whether accents are composed.
+    private var rowIDs: [String: UUID] = [:]
+    /// Library rows that are in the Playlist, which MIXES WELL leaves out.
+    private var queuedIDs: Set<UUID> = []
+    private var playlistObservation: AnyCancellable?
     /// The matches for the current reference and tempo; a new request drops the one before.
     private var matchesTask: Task<Void, Never>?
 
@@ -197,6 +202,9 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         self.playerObservation = audioPlayer?.$currentTrack.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateSidebarReference() }
+        }
+        self.playlistObservation = playlist?.$tracks.receive(on: DispatchQueue.main).sink { [weak self] tracks in
+            self?.updateQueued(tracks)
         }
         setAccessibilityRole(.group)
         setAccessibilityLabel("Library")
@@ -301,9 +309,28 @@ final class LibraryModuleContent: AmpXModuleContent {
     private func refreshLibraryRows() {
         self.startTask { content in
             guard let rows = await content.model?.allRows() else { return }
-            content.libraryRows = rows
+            if rows != content.libraryRows {
+                content.libraryRows = rows
+                content.rowIDs = Dictionary(rows.map { (Self.path($0.url), $0.id) }, uniquingKeysWith: { first, _ in first })
+            }
+            content.queuedIDs = content.libraryIDs(of: content.playlist?.tracks ?? [])
             content.updateSidebarReference()
         }
+    }
+
+    private func updateQueued(_ tracks: [Track]) {
+        let ids = self.libraryIDs(of: tracks)
+        guard ids != self.queuedIDs else { return }
+        self.queuedIDs = ids
+        self.updateSidebarReference()
+    }
+
+    private func libraryIDs(of tracks: [Track]) -> Set<UUID> {
+        Set(tracks.compactMap { $0.url.flatMap { self.rowIDs[Self.path($0)] } })
+    }
+
+    private static func path(_ url: URL) -> String {
+        url.standardizedFileURL.path
     }
 
     /// The footer shows scan progress only while a run is going.
@@ -345,8 +372,9 @@ final class LibraryModuleContent: AmpXModuleContent {
             return
         }
         let settings = self.automix?.settings.settings ?? AutomixSettings()
-        self.matchesTask = Task { [weak self, libraryRows] in
-            let matches = await model.matches(reference: row, tempo: tempo, rows: libraryRows, settings: settings)
+        let rows = self.libraryRows.filter { !self.queuedIDs.contains($0.id) }
+        self.matchesTask = Task { [weak self] in
+            let matches = await model.matches(reference: row, tempo: tempo, rows: rows, settings: settings)
             guard !Task.isCancelled else { return }
             self?.sidebar.updateMatches(matches)
         }
@@ -566,6 +594,7 @@ final class LibraryModuleContent: AmpXModuleContent {
         }
         self.table.makeRowMenu = { [weak self] row in self?.rowMenu(for: row) ?? NSMenu() }
         self.table.onDragBegan = { [weak self] rows in self?.registerRoots(of: rows) }
+        self.sidebar.onDragBegan = { [weak self] row in self?.registerRoots(of: [row]) }
         self.sidebar.onQueue = { [weak self] row in self?.startTask { await $0.model?.append([row]) } }
         self.sidebar.onModeChange = { [weak self] followsSelection in
             guard let self else { return }

@@ -190,12 +190,13 @@ final class LibraryModuleContentTests: XCTestCase {
         XCTAssertEqual(content.emptyButton.frame.midX, rows.midX, accuracy: 0.5)
     }
 
-    /// Three tracks that mix with each other; SELECTED is on.
+    /// Tracks that mix with each other; SELECTED is on.
     private func mixingContent(
+        titles: [String] = ["a", "b", "c"],
         matches: (@Sendable (LibraryRow, Double, [LibraryRow], AutomixSettings) async -> MixesWellResult)? = nil,
         updates: AsyncStream<Void>? = nil
     ) async -> LibraryModuleContent {
-        let rows = ["a", "b", "c"].map { title in
+        let rows = titles.map { title in
             LibraryRow(
                 id: UUID(), rootID: UUID(), url: URL(fileURLWithPath: "/Music/\(title).mp3"), title: title, artist: "Artist",
                 album: "", albumArtist: "", genre: title == "c" ? "House" : "Techno", trackNumber: nil, duration: 300, fileSize: 1,
@@ -219,8 +220,32 @@ final class LibraryModuleContentTests: XCTestCase {
         let content = self.makeContent(controller: nil)
         content.attach(model: LibraryBrowserModel(services: services, playlist: self.playlist, bookmarkStore: .shared, beep: {}))
         content.sidebar.selectedButton.action?()
-        await self.eventually { content.table.rows.count == 3 }
+        await self.eventually { content.table.rows.count == titles.count }
         return content
+    }
+
+    /// Between the Playlist and the Library spec § MIXES WELL leaves out.
+    func testMatchesLeaveOutThePlaylist() async throws {
+        let content = await self.mixingContent()
+        try self.pressDown(content)
+        await self.eventually { content.sidebar.lines.contains("Artist – b") && content.sidebar.lines.contains("Artist – c") }
+        self.playlist.addTracks([Track(title: "other name", artist: "", url: URL(fileURLWithPath: "/Music/b.mp3"))])
+        await self.eventually { !content.sidebar.lines.contains("Artist – b") }
+        XCTAssertTrue(content.sidebar.lines.contains("Artist – c"))
+        XCTAssertEqual(content.sidebar.referenceLines.first, "Artist – a")
+        self.playlist.clearPlaylist()
+        await self.eventually { content.sidebar.lines.contains("Artist – b") }
+    }
+
+    func testPlaylistMatchIgnoresUnicodeForm() async throws {
+        let title = "Lubó".precomposedStringWithCanonicalMapping
+        self.playlist.addTracks([Track(
+            title: "x", artist: "", url: URL(fileURLWithPath: "/Music/\(title.decomposedStringWithCanonicalMapping).mp3")
+        )])
+        let content = await self.mixingContent(titles: ["a", "b", title])
+        try self.pressDown(content)
+        await self.eventually { content.sidebar.lines.contains("Artist – b") }
+        XCTAssertFalse(content.sidebar.lines.contains("Artist – \(title)"))
     }
 
     private func pressDown(_ content: LibraryModuleContent) throws {

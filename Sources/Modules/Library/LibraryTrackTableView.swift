@@ -12,7 +12,6 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
     static let sortArrowSpace: CGFloat = 11
     /// Every column but ARTIST and TITLE is dimmed.
     static let secondaryTextAlpha: CGFloat = 0.72
-    private static let dragThreshold: CGFloat = 4
 
     var rows: [LibraryRow] = [] {
         didSet {
@@ -389,18 +388,13 @@ final class LibraryTrackTableView: AmpXControlView, NSDraggingSource {
             return
         }
         guard let start = self.dragStart,
-              hypot(point.x - start.point.x, point.y - start.point.y) > Self.dragThreshold
+              hypot(point.x - start.point.x, point.y - start.point.y) > Self.libraryDragThreshold
         else { return }
         self.dragStart = nil
         let dragged = self.draggedRows(fromRowAt: start.index)
         guard !dragged.isEmpty else { return }
         self.onDragBegan?(dragged)
-        let items = dragged.map { row -> NSDraggingItem in
-            let item = NSDraggingItem(pasteboardWriter: row.url as NSURL)
-            item.setDraggingFrame(CGRect(origin: point, size: CGSize(width: 160, height: Self.rowHeight)), contents: nil)
-            return item
-        }
-        beginDraggingSession(with: items, event: event, source: self)
+        beginDrag(of: dragged, at: point, event: event, source: self)
     }
 
     override func mouseUp(with event: NSEvent) {
