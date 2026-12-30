@@ -6,13 +6,13 @@ final class PlaylistManagerTests: XCTestCase {
     private var mockPlayer: MockAudioPlayer!
     private var manager: PlaylistManager!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
         self.mockPlayer = MockAudioPlayer()
-        self.manager = PlaylistManager(
+        self.manager = try PlaylistManager(
             audioPlayer: self.mockPlayer,
             restoreBookmarks: false,
             restorePlaylist: false,
+            bookmarkStore: self.isolatedBookmarkStore(),
             alertPresenter: SilentPlaylistAlertPresenter()
         )
     }

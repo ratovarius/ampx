@@ -2,7 +2,7 @@
 
 > **⚠️ SUPERSEDED (2026-09).** This document describes the retired Classic multi-window docking
 > system. The current AppKit module-stack architecture is defined in
-> [AmpX UI design spec](superpowers/specs/2026-09-11-ampx-ui-design.md). The sections below are
+> the AmpX UI design spec (2026-09-11). The sections below are
 > preserved for historical context only.
 
 > **Current architecture (2026-08).** Docking is **geometry-primary**: window frames are the

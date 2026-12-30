@@ -24,7 +24,7 @@ Syncing directly with rekordbox needs the key of its encrypted database. It is n
 REKORDBOX_DATABASE_KEY = <key>
 ```
 
-A build without it leaves out **Sync with rekordbox…**: tracks' data and ratings go through XML files only. That includes the released DMG. Each git worktree needs its own copy of the file.
+A build without it leaves out **Sync with rekordbox…**, and **Follow rekordbox** can't find any track: tracks' data and ratings go through XML files only. That includes the released DMG. [USAGE.md](USAGE.md#rekordbox) compares the two. Each git worktree needs its own copy of the file.
 
 ## Test
 

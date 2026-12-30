@@ -32,3 +32,4 @@ Swift formatting is automatic via a `PostToolUse` hook (`scripts/hooks/format-ed
 - Never lower a threshold, turn off a rule or exclude a file to get a green run. If a rule looks wrong, stop and ask.
 - NEVER add `Co-Authored-By:` to commits, PRs, or comments.
 - Push only when asked.
+- Plans, specs and notes in `docs/superpowers/` stay on your Mac. Git ignores the folder: never add it with `git add -f`, and don't link to it from other docs.

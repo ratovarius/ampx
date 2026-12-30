@@ -7,11 +7,10 @@ final class PlaylistRowDragTests: XCTestCase {
     private var manager: PlaylistManager!
     private var adapter: PlaylistKeyboardAdapter!
 
-    override func setUp() {
-        super.setUp()
-        self.manager = PlaylistManager(
+    override func setUp() async throws {
+        self.manager = try PlaylistManager(
             audioPlayer: MockAudioPlayer(), restoreBookmarks: false, restorePlaylist: false,
-            alertPresenter: SilentPlaylistAlertPresenter()
+            bookmarkStore: self.isolatedBookmarkStore(), alertPresenter: SilentPlaylistAlertPresenter()
         )
         self.manager.tracks = ["A", "B", "C", "D", "E", "F"].map { Track(title: $0, artist: "") }
         self.adapter = PlaylistKeyboardAdapter(manager: self.manager)

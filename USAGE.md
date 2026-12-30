@@ -4,6 +4,10 @@ AmpX opens as three windows docked together: **Player**, **Equalizer** and **Pla
 
 New here? Press `⌘?` in the app (**Help → AmpX Help**): it shows how each window works, with pictures to try.
 
+- **Play:** [Add music](#add-music) · [Windows](#windows) · [Player](#player) · [Equalizer](#equalizer) · [Playlist](#playlist) · [Library](#library) · [Ratings](#ratings)
+- **DJ:** [rekordbox](#rekordbox) · [Automix](#automix) · [Lights](#lights)
+- **Look up:** [Keyboard shortcuts](#keyboard-shortcuts) · [Troubleshooting](#troubleshooting)
+
 ## Add music
 
 - Drag files, folders or M3U playlists onto the Player or the Playlist. Dropped between two songs, they land there
@@ -43,8 +47,10 @@ Supported formats: MP3, FLAC, WAV, AIFF, M4A, Opus and Ogg Vorbis.
 
 ## Library
 
-Shows all the music in the folders you choose, to search and filter. Open it with **LIB** on the player (`⌘L`), then add a folder with **FOLDERS → Add Folder…**.
+Shows all the music in the folders you choose, to search and filter. Open it with **LIB** on the player (`⌘L`), then add a folder with **FOLDERS → Add Folder…**. AmpX finds new and changed files in it by itself.
 
+- **Find:** type in the search box (`⌘F`), pick a **GENRE** or **ARTIST**, or set a **BPM** range. **CLEAR** removes every filter.
+- **Columns:** click a column key to sort, and again to reverse. Right-click the keys to choose the columns.
 - Double-click or `Return` replaces the playlist and plays. `⌘↩` or **ADD TO PLAYLIST** adds to the playlist instead.
 - Right-click a track for **Play Now** (adds it and plays, keeping the playlist), **Add to Playlist**, **Get Info** and **Show in Finder**.
 - Drag a track to a place in the playlist. Dragging a selected track takes the whole selection.
@@ -56,7 +62,33 @@ Click the stars beside a track in the Playlist or in the library's **RATING** co
 
 Any track can be rated. The stars are also saved in MP3, AIFF, WAV and FLAC files; for M4A, Ogg and Opus they stay in AmpX.
 
+To share them with rekordbox, see [below](#rekordbox).
+
+## rekordbox
+
+rekordbox analyzes your tracks: tempo, beats, key, sections and vocals. AmpX uses that to match, mix and light them. It never changes your cues, beat grids or playlists.
+
+What works depends on where you got AmpX. The download reads the XML file that rekordbox exports. Reading rekordbox directly takes a key that the download doesn't have, so for that you [build AmpX yourself](BUILDING.md#rekordboxs-database-key).
+
+| | Download | Your own build with the key |
+|---|---|---|
+| BPM, key, beat grids and play counts | From an export | Directly, with no export |
+| Sections, drops, vocals and tracks that sound alike | With access to rekordbox's analysis | The same |
+| Ratings | Through XML files, both ways | Directly, both ways |
+| Automix's equal loudness | From ReplayGain tags | From rekordbox |
+| [Follow rekordbox](#follow-rekordbox) | No | Yes |
+
+### Use an export
+
+1. In rekordbox, choose **File → Export Collection in xml format** and save the file in your music folder, not in a folder inside it.
+2. In the library, add that folder with **FOLDERS → Add Folder…**. AmpX finds the export by itself, and the footer shows `REKORDBOX` and its time.
+3. For sections, drops and vocals, choose **FOLDERS → Allow Access to rekordbox Analysis…** and then the folder it opens at.
+
+Export again when you analyze new tracks or correct a grid. AmpX notices the new file.
+
 ### Sync with rekordbox
+
+*Needs [your own build](#rekordbox).*
 
 In the library, choose **FOLDERS → Sync with rekordbox…** and then the folder it opens at, `~/Library/Pioneer/rekordbox`. From then on AmpX reads rekordbox directly, with no export: BPM, key, beat grids, cues, label, remixer, composer, color, mix name and play count.
 
@@ -71,7 +103,7 @@ Tracks that are already in rekordbox also have the same stars in both:
 
 If the footer says `NOT SYNCED`, click it to see why. AmpX then writes nothing to rekordbox and reads your exports again, except one older than its last direct read.
 
-AmpX only ever writes the rating. Choose the menu item again to turn the sync off. The menu item is there only if AmpX was built with rekordbox's database key (see [BUILDING.md](./BUILDING.md)); without it, everything goes through XML files, as below.
+AmpX only ever writes the rating. Choose the menu item again to turn the sync off.
 
 Before its first write of each day, AmpX copies rekordbox's collection and keeps the last five copies in `~/Library/Containers/com.ampx.macos/Data/Library/Application Support/AmpX/rekordbox backups`. To put one back:
 
@@ -87,7 +119,7 @@ In every library folder that holds a rekordbox export, AmpX keeps a file named `
 
 Set it up once, in rekordbox's **Preferences → Advanced**:
 
-1. **Database → rekordbox xml → Imported Library:** choose `AmpX for rekordbox.xml`. The file appears once AmpX has found an export in that folder (see Automix, steps 1 and 2); keep that export there.
+1. **Database → rekordbox xml → Imported Library:** choose `AmpX for rekordbox.xml`. The file appears once AmpX has found an export in that folder (see [Use an export](#use-an-export)); keep that export there.
 2. Not needed with the sync above. **Others → XML Auto Export:** turn it on and choose the same folder. Each time you quit rekordbox it saves `rekordbox.xml` there, and AmpX reads whichever export is newest. It ignores one older than the last it read.
 
 Then, whenever the library's footer says `TO IMPORT`:
@@ -100,12 +132,20 @@ Cues, beat grids, comments and genres stay as they are. The title, artist, track
 
 Without the sync, ratings changed in rekordbox reach AmpX with the next export. If you changed the same track in both since the last export, AmpX's rating wins.
 
+### Export the playlist
+
+**File → Export Playlist for rekordbox…** saves the playlist as an M3U8 file. In rekordbox, choose **File → Import → Import Playlist**.
+
+### Keep the data in your files
+
+rekordbox doesn't write everything it knows to the files. **FOLDERS → Keep rekordbox Data in File Tags** does: BPM, key, label, remixer, composer and grouping, in MP3, WAV, AIFF, FLAC and M4A files. It shows a summary before it writes for the first time. **Write rekordbox Tags to Selected Tracks** does it once, for the tracks you select.
+
 ## Automix
 
 Automix plays the playlist as one continuous set: it matches tempos, lines up the beats and blends the tracks.
 
 1. In rekordbox, check the tracks' beat grids and choose **File → Export Collection in xml format**. Save the file in your music folder. With [Sync with rekordbox](#sync-with-rekordbox) you can skip this step.
-2. Add that folder with **File → Add Folder to Library…**, or **ADD FOLDER…** in the Automix window. Optional: **FOLDERS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's phrases.
+2. Add that folder with **File → Add Folder to Library…**, or **ADD FOLDER…** in the Automix window. Optional: **FOLDERS → Allow Access to rekordbox Analysis…** in the library places mixes by rekordbox's sections, and shows drops and vocals.
 3. Fill the playlist, open **View → Automix** and press **ON**.
 
 `automix` on the player also opens the window. It is green when Automix is on, and blinks during a mix.
@@ -172,12 +212,36 @@ AmpX can drive [Lightkey](https://lightkeyapp.com) on the same Mac: the lights f
 | 69 | The last 8 beats of a build before a drop | Up |
 | 70 | A fill, until its section ends; not together with 69 | Fill |
 | 71 | The track's genre is Psy-Trance, Psychedelic or Trance | |
+| 73 | The music is paused | |
+| 74 | The music is paused in Drop B, together with 73 | |
 
 Note 67 is a short note on the bass change. Note 60 is one on the downbeat when the beat starts or the look changes; Lightkey doesn't need it while it follows AmpX's tempo.
 
 The beat comes from rekordbox, set up as for [Automix](#automix), which can stay off. The sections also need **FOLDERS → Allow Access to rekordbox Analysis…** in the library; without it every track is Groove. Pausing freezes the look and turns 69 and 70 off; stopping turns the lights off after half a second.
 
 Give 68 a look too, or every second drop is dark. Notes 69 and 70 are meant for a short strobe on top of the look, so give them a higher priority. Strobe can trigger seizures in people with photosensitive epilepsy: keep it to a few beats.
+
+### Follow rekordbox
+
+*Needs [your own build](#rekordbox).*
+
+While you play from rekordbox, on its own or with a controller, AmpX listens to it, finds the track and runs the lights from that track's beats and sections. AmpX only listens: nothing changes in rekordbox. The track doesn't have to be in AmpX's library.
+
+1. Choose **Playback → Follow rekordbox**, and let AmpX record system audio when macOS asks. The sound stays in memory and is never saved.
+2. Turn on **Playback → Lights**, set up as above.
+3. Open **View → Rekordbox** to see the track, its sections, a countdown to the next one and what the lights do.
+
+AmpX usually finds a track in 2 to 4 seconds. The window says what is going on:
+
+| It says | Meaning |
+|---|---|
+| ON THE BEAT | The lights follow the track |
+| SEARCHING | AmpX is looking for the track |
+| HOLDING | Two tracks are playing, or the match is weak. The lights keep their look until one track is clear |
+| PAUSED | The lights are frozen |
+| NO DATA | AmpX can't read rekordbox's tracks, or this one can't be followed: it is streamed, over 30 minutes long or not analyzed |
+
+When AmpX plays music itself, the lights follow AmpX.
 
 ## Keyboard shortcuts
 
@@ -218,3 +282,6 @@ Right-click a playlist row for Play, Get Info, Show in Finder, Show in Library, 
 
 - **A file won't play:** make sure it is a supported format (above), and check the volume and system output device.
 - **A file can't be opened:** add it with Add Files or Add Folder so macOS grants access.
+- **Tracks in the library are marked missing:** their drive or folder can't be reached. Connect the drive or, if you moved the folder, choose **FOLDERS → your folder → Relocate…**.
+- **macOS won't open AmpX:** see [Install](README.md#install).
+- **Something else:** the **Problems** chapter in Help (`⌘?`) has more answers.
